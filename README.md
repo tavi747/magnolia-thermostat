@@ -173,7 +173,7 @@ The card finds the window, relay, master switch and measurement sensors on the t
 |---|---|---|
 | `entity` | | The `climate` entity of a Magnolia Thermostat. Required. |
 | `name` | entity name | Card title. |
-| `fields` | `temperature`, `target`, `power`, `energy_month`, `cost_month`, `window` | Tiles to show, in this order. A tile whose entity doesn't exist is hidden. |
+| `fields` | `temperature`, `target`, `fan`, `power`, `energy_month`, `cost_month`, `window` | Tiles to show, in this order. A tile whose entity doesn't exist is hidden. |
 | `step` | `0.5` | Target change per tap of − or +. |
 | `decimals` | `2` | Most decimals shown on numeric tiles, from 0 to 2. Values above 2 are treated as 2. A sensor's own display precision is used when it is lower. |
 | `show_status`, `show_window`, `show_request`, `show_controls`, `show_apply`, `animations` | `true` | Show or hide each part. `show_apply` is the Apply schedule button. |
@@ -184,7 +184,7 @@ The card finds the window, relay, master switch and measurement sensors on the t
 | `labels` | | Replace tile labels, for example `labels: {energy_month: Month}`. |
 | `entities` | | Override a detected entity, for example `entities: {window: binary_sensor.bathroom_window}`. Keys: `master`, `thermostat_request`, `window`, `heater`, `heat_demand`, `cool_demand`, `power`, `current`, `voltage`, `energy_month`, `energy_today`, `deviation`. |
 
-Available fields: `temperature`, `target`, `humidity`, `ac` (the A/C's mode and fan), `outdoor`, `cool_demand`, `power`, `current`, `voltage`, `energy_today`, `energy_month`, `cost_today`, `cost_month`, `window`, `relay`, `master`, `thermostat_request`, `heat_demand`, `mode`, `thresholds` (the temperatures where the relay turns on and off).
+Available fields: `temperature`, `target`, `humidity`, `fan` (the A/C's fan speed, as the A/C names it; *Off* while the A/C is off), `ac` (the A/C's mode and fan), `outdoor`, `cool_demand`, `power`, `current`, `voltage`, `energy_today`, `energy_month`, `cost_today`, `cost_month`, `window`, `relay`, `master`, `thermostat_request`, `heat_demand`, `mode`, `thresholds` (the temperatures where the relay turns on and off).
 
 All options can be set in the card's visual editor.
 
