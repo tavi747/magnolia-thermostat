@@ -10,7 +10,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
-from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN, Platform
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -19,6 +19,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import (
     ATTR_SOURCE_ENTITY,
+    CONF_AC,
     CONF_HEATER,
     CONF_MASTER,
     CONF_THERMOSTAT_REQUEST,
@@ -26,7 +27,7 @@ from .const import (
     DOMAIN,
     signal_state,
 )
-from .data import MagnoliaThermostatConfigEntry
+from .data import MagnoliaThermostatConfigEntry, remove_stale_entity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -63,11 +64,22 @@ async def async_setup_entry(
     entry: MagnoliaThermostatConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the binary sensors for a thermostat."""
-    entities: list[BinarySensorEntity] = [
-        MirrorBinarySensor(entry, description) for description in MIRRORS
-    ]
-    entities.append(HeatDemandBinarySensor(entry))
+    """Set up the binary sensors for a thermostat.
+
+    The relay and request inputs are optional: their mirrors exist only when set.
+    The cool demand sensor exists only with an A/C.
+    """
+    entities: list[BinarySensorEntity] = []
+    for description in MIRRORS:
+        if entry.options.get(description.option):
+            entities.append(MirrorBinarySensor(entry, description))
+        else:
+            remove_stale_entity(hass, Platform.BINARY_SENSOR, entry.entry_id, description.key)
+    entities.append(DemandBinarySensor(entry, "heat_demand"))
+    if entry.options.get(CONF_AC):
+        entities.append(DemandBinarySensor(entry, "cool_demand"))
+    else:
+        remove_stale_entity(hass, Platform.BINARY_SENSOR, entry.entry_id, "cool_demand")
     async_add_entities(entities)
 
 
@@ -126,13 +138,13 @@ class MirrorBinarySensor(_ThermostatBinarySensor):
         return {ATTR_SOURCE_ENTITY: self._source}
 
 
-class HeatDemandBinarySensor(_ThermostatBinarySensor):
-    """Shows the hysteresis memory: on while the room needs heat."""
+class DemandBinarySensor(_ThermostatBinarySensor):
+    """Shows a hysteresis memory: on while the room needs heat (or cooling)."""
 
-    _attr_translation_key = "heat_demand"
-
-    def __init__(self, entry: MagnoliaThermostatConfigEntry) -> None:
-        super().__init__(entry, "heat_demand")
+    def __init__(self, entry: MagnoliaThermostatConfigEntry, key: str) -> None:
+        super().__init__(entry, key)
+        self._key = key
+        self._attr_translation_key = key
 
     async def async_added_to_hass(self) -> None:
         """Update whenever the thermostat re-evaluates."""
@@ -146,4 +158,4 @@ class HeatDemandBinarySensor(_ThermostatBinarySensor):
     @property
     def is_on(self) -> bool:
         """Return the hysteresis memory."""
-        return self._entry.runtime_data.heat_demand
+        return getattr(self._entry.runtime_data, self._key)

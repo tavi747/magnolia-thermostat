@@ -16,6 +16,11 @@ HUB_TITLE: Final = "Thermostats panel"
 
 # Hub settings: defaults used when a new thermostat is created.
 CONF_DEFAULT_MASTER: Final = "default_master_entity"
+# Hub settings for the A/C: the outdoor temperature sensor, and the outdoor
+# temperatures that decide, in Auto mode, whether an A/C may heat or cool.
+CONF_OUTDOOR: Final = "outdoor_entity"
+CONF_AC_HEAT_BELOW: Final = "ac_heat_below"
+CONF_AC_COOL_ABOVE: Final = "ac_cool_above"
 # The global schedule (see schedule.py), edited in the panel's Settings screen.
 # A thermostat's options use the same key for its own schedule, which it follows
 # instead of the global one while CONF_CUSTOM_SCHEDULE is on.
@@ -29,9 +34,18 @@ CONF_MASTER: Final = "master_entity"
 CONF_THERMOSTAT_REQUEST: Final = "thermostat_request_entity"
 CONF_WINDOW: Final = "window_entity"
 CONF_SENSOR: Final = "temperature_entity"
-CONF_HEATER: Final = "heater_entity"
+CONF_HEATER: Final = "heater_entity"  # underfloor heating relay (optional)
+CONF_AC: Final = "ac_entity"  # A/C climate entity, heats and cools (optional)
 CONF_DEVIATION: Final = "deviation"
 CONF_WINDOW_GRACE: Final = "window_grace"
+# Which devices the thermostat may use. Applied live, like the parameters.
+CONF_FLOOR_ENABLED: Final = "floor_enabled"
+CONF_AC_HEAT_ENABLED: Final = "ac_heat_enabled"
+CONF_AC_COOL_ENABLED: Final = "ac_cool_enabled"
+DEVICE_SWITCH_KEYS: Final = (CONF_FLOOR_ENABLED, CONF_AC_HEAT_ENABLED, CONF_AC_COOL_ENABLED)
+# In Auto mode the A/C cools to the target plus this offset, so heating and
+# cooling never chase each other around one temperature.
+CONF_COOL_OFFSET: Final = "cool_offset"
 
 # Optional measurement inputs, shown as sensors on the thermostat's device.
 CONF_POWER: Final = "power_entity"
@@ -48,6 +62,9 @@ OPTIONAL_SENSOR_KEYS: Final = (
     CONF_ENERGY_TODAY,
 )
 
+# Inputs that may be left out. A thermostat needs a heating relay or an A/C.
+OPTIONAL_INPUT_KEYS: Final = (CONF_THERMOSTAT_REQUEST, CONF_HEATER, CONF_AC)
+
 # Options that name input entities. Changing one of them reloads the entry;
 # changing only a parameter (deviation, window grace) is applied live.
 ENTITY_KEYS: Final = (
@@ -56,17 +73,26 @@ ENTITY_KEYS: Final = (
     CONF_WINDOW,
     CONF_SENSOR,
     CONF_HEATER,
+    CONF_AC,
     *OPTIONAL_SENSOR_KEYS,
 )
 
 DEFAULT_DEVIATION: Final = 0.3
 DEFAULT_WINDOW_GRACE: Final = 60  # seconds
 DEFAULT_TARGET_TEMP: Final = 22.0
+DEFAULT_COOL_OFFSET: Final = 2.0
+DEFAULT_AC_HEAT_BELOW: Final = 20.0
+DEFAULT_AC_COOL_ABOVE: Final = 18.0
 
 MIN_DEVIATION: Final = 0.1
 MAX_DEVIATION: Final = 5.0
 MIN_WINDOW_GRACE: Final = 0
 MAX_WINDOW_GRACE: Final = 3600
+
+MIN_COOL_OFFSET: Final = 0.5
+MAX_COOL_OFFSET: Final = 10.0
+MIN_OUTDOOR_LIMIT: Final = -30.0
+MAX_OUTDOOR_LIMIT: Final = 45.0
 
 MIN_TEMP: Final = 5.0
 MAX_TEMP: Final = 35.0
@@ -76,6 +102,16 @@ TEMP_STEP: Final = 0.1
 CONTROL_INTERVAL: Final = timedelta(minutes=1)
 
 ATTR_HEAT_DEMAND: Final = "heat_demand"
+ATTR_COOL_DEMAND: Final = "cool_demand"
+# A/C state on the climate entity. ac_owned (restored) is on while the thermostat
+# runs the A/C: only then does it switch the A/C off again, so an A/C started by
+# hand is left alone.
+ATTR_AC_OWNED: Final = "ac_owned"
+ATTR_AC_MODE: Final = "ac_mode"  # "heat", "cool" or None: what the thermostat wants
+ATTR_AC_ENTITY: Final = "ac_entity"
+ATTR_FAN_LEVEL: Final = "fan_level"  # the fan level of the period in effect
+ATTR_COOL_TARGET: Final = "cool_target"
+ATTR_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
 # Schedule state on the climate entity. While Override is off the schedule sets
 # the target and mode, and manual changes are refused.
 ATTR_OVERRIDE: Final = "override"
@@ -97,7 +133,8 @@ STATIC_BASE_URL: Final = "/magnolia_thermostat_static"
 CARD_ELEMENT: Final = "magnolia-thermostat-card"
 
 
-SIGNAL_SCHEDULE: Final = f"{DOMAIN}_schedule"  # the global schedule changed
+# The global settings changed: the schedule, the outdoor sensor or its limits.
+SIGNAL_SCHEDULE: Final = f"{DOMAIN}_schedule"
 
 
 def signal_settings(entry_id: str) -> str:

@@ -1,10 +1,16 @@
-"""Override switch: lets a thermostat be controlled by hand instead of by its schedule."""
+"""A thermostat's switches.
+
+Override lets it be controlled by hand instead of by its schedule. The device
+switches turn the use of the underfloor relay, A/C heating and A/C cooling on or
+off; they are stored in the entry's options and apply at once.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import (
@@ -13,8 +19,24 @@ from homeassistant.helpers.dispatcher import (
 )
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN, signal_settings, signal_state
-from .data import MagnoliaThermostatConfigEntry
+from .const import (
+    CONF_AC,
+    CONF_AC_COOL_ENABLED,
+    CONF_AC_HEAT_ENABLED,
+    CONF_FLOOR_ENABLED,
+    CONF_HEATER,
+    DOMAIN,
+    signal_settings,
+    signal_state,
+)
+from .data import MagnoliaThermostatConfigEntry, remove_stale_entity
+
+# Device switch -> the input it needs.
+DEVICE_SWITCHES: dict[str, str] = {
+    CONF_FLOOR_ENABLED: CONF_HEATER,
+    CONF_AC_HEAT_ENABLED: CONF_AC,
+    CONF_AC_COOL_ENABLED: CONF_AC,
+}
 
 
 async def async_setup_entry(
@@ -22,8 +44,14 @@ async def async_setup_entry(
     entry: MagnoliaThermostatConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the Override switch for a thermostat."""
-    async_add_entities([OverrideSwitch(entry)])
+    """Set up the Override switch, and a switch for each device the thermostat has."""
+    entities: list[SwitchEntity] = [OverrideSwitch(entry)]
+    for key, needs in DEVICE_SWITCHES.items():
+        if entry.options.get(needs):
+            entities.append(DeviceSwitch(entry, key))
+        else:
+            remove_stale_entity(hass, Platform.SWITCH, entry.entry_id, key)
+    async_add_entities(entities)
 
 
 class OverrideSwitch(SwitchEntity):
@@ -62,3 +90,43 @@ class OverrideSwitch(SwitchEntity):
         self.async_write_ha_state()
         # The thermostat re-evaluates: back on schedule at once when turned off.
         async_dispatcher_send(self.hass, signal_settings(self._entry.entry_id))
+
+
+class DeviceSwitch(SwitchEntity):
+    """On: the thermostat may use this device (underfloor relay, A/C heating or cooling)."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, entry: MagnoliaThermostatConfigEntry, key: str) -> None:
+        self._entry = entry
+        self._key = key
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
+
+    async def async_added_to_hass(self) -> None:
+        """Follow changes made elsewhere (panel, options dialog)."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_settings(self._entry.entry_id), self.async_write_ha_state
+            )
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return self._entry.options.get(self._key, True) is not False
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self._set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self._set(False)
+
+    def _set(self, value: bool) -> None:
+        # The update listener applies it without a reload (it isn't an input entity).
+        self.hass.config_entries.async_update_entry(
+            self._entry, options={**self._entry.options, self._key: value}
+        )

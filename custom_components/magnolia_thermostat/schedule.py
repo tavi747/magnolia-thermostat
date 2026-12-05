@@ -1,5 +1,8 @@
 """The global heating schedule: temperatures, day profiles, the week and dated overrides.
 
+Each temperature also has an A/C fan level, used while an A/C runs in its periods
+(None leaves the A/C's fan as it is).
+
 The schedule is edited in the panel's Settings screen and kept in the hub entry's
 options. Times are minutes after midnight in 15-minute steps; a day is a list of
 switch points, each starting a period that runs until the next one.
@@ -15,6 +18,8 @@ from typing import Any
 # Temperatures that always exist. "off" has no target: heating is off.
 FIXED_MODES = ("active", "sleep", "away", "off")
 MODE_OFF = "off"
+# A/C fan levels. They are mapped to each A/C's own fan modes (see ac.py).
+FAN_LEVELS = ("auto", "quiet", "low", "medium", "high")
 
 STEP_MINUTES = 15
 MIN_TEMP = 5.0
@@ -40,10 +45,10 @@ _WEEKEND = [{"s": 0, "m": "sleep"}, {"s": 480, "m": "active"}, {"s": 1380, "m": 
 
 DEFAULT_SCHEDULE: dict[str, Any] = {
     "modes": {
-        "active": {"name": "Active", "temp": 22.0, "color": "#F0883E"},
-        "sleep": {"name": "Sleep", "temp": 19.0, "color": "#6E7BDB"},
-        "away": {"name": "Away", "temp": 15.0, "color": "#2BA89A"},
-        "off": {"name": "Off", "temp": None, "color": "#9AA0A6"},
+        "active": {"name": "Active", "temp": 22.0, "color": "#F0883E", "fan": "auto"},
+        "sleep": {"name": "Sleep", "temp": 19.0, "color": "#6E7BDB", "fan": "low"},
+        "away": {"name": "Away", "temp": 15.0, "color": "#2BA89A", "fan": "auto"},
+        "off": {"name": "Off", "temp": None, "color": "#9AA0A6", "fan": None},
     },
     "profiles": [
         {"name": "Workday", "segs": _WORKDAY},
@@ -99,7 +104,13 @@ def _modes(raw: Any) -> dict[str, dict[str, Any]]:
             if not MIN_TEMP <= temp <= MAX_TEMP:
                 raise ValueError(f"{name} must be between {MIN_TEMP:g} and {MAX_TEMP:g} °C")
             temp = round(float(temp), 1)
-        out[mode_id] = {"name": name, "temp": temp, "color": color.upper()}
+        # Schedules saved before fan levels existed have none: the fan is left alone.
+        fan = mode.get("fan")
+        if fan is not None and fan not in FAN_LEVELS:
+            raise ValueError(f"Fan of {name} must be one of {', '.join(FAN_LEVELS)}")
+        if mode_id == MODE_OFF:
+            fan = None
+        out[mode_id] = {"name": name, "temp": temp, "color": color.upper(), "fan": fan}
     missing = [m for m in FIXED_MODES if m not in out]
     if missing:
         raise ValueError(f"Missing temperatures: {', '.join(missing)}")

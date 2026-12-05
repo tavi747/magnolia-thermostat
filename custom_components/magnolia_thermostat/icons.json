@@ -3,30 +3,73 @@
     "binary_sensor": {
       "master": {
         "default": "mdi:power",
-        "state": { "off": "mdi:power-off" }
+        "state": {
+          "off": "mdi:power-off"
+        }
       },
       "thermostat_request": {
         "default": "mdi:fire",
-        "state": { "off": "mdi:fire-off" }
+        "state": {
+          "off": "mdi:fire-off"
+        }
       },
       "heat_demand": {
         "default": "mdi:thermometer-chevron-up",
-        "state": { "off": "mdi:thermometer-check" }
+        "state": {
+          "off": "mdi:thermometer-check"
+        }
+      },
+      "cool_demand": {
+        "default": "mdi:thermometer-chevron-down",
+        "state": {
+          "off": "mdi:thermometer-check"
+        }
       }
     },
     "switch": {
       "override": {
         "default": "mdi:calendar-clock",
-        "state": { "on": "mdi:hand-back-right" }
+        "state": {
+          "on": "mdi:hand-back-right"
+        }
+      },
+      "floor_enabled": {
+        "default": "mdi:heating-coil",
+        "state": {
+          "off": "mdi:heating-coil"
+        }
+      },
+      "ac_heat_enabled": {
+        "default": "mdi:sun-thermometer",
+        "state": {
+          "off": "mdi:sun-thermometer-outline"
+        }
+      },
+      "ac_cool_enabled": {
+        "default": "mdi:snowflake-thermometer",
+        "state": {
+          "off": "mdi:snowflake-off"
+        }
       }
     },
     "sensor": {
-      "energy_month": { "default": "mdi:calendar-month" },
-      "energy_today": { "default": "mdi:calendar-today" }
+      "energy_month": {
+        "default": "mdi:calendar-month"
+      },
+      "energy_today": {
+        "default": "mdi:calendar-today"
+      }
     },
     "number": {
-      "deviation": { "default": "mdi:plus-minus-variant" },
-      "window_grace": { "default": "mdi:window-open-variant" }
+      "deviation": {
+        "default": "mdi:plus-minus-variant"
+      },
+      "window_grace": {
+        "default": "mdi:window-open-variant"
+      },
+      "cool_offset": {
+        "default": "mdi:snowflake-thermometer"
+      }
     }
   }
 }
