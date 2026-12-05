@@ -164,6 +164,11 @@
       "energy_today": {
         "name": "Energy today"
       }
+    },
+    "button": {
+      "apply_schedule": {
+        "name": "Apply schedule"
+      }
     }
   }
 }

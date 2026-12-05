@@ -463,6 +463,7 @@ const P = {
   relay:'<rect x="3" y="8" width="18" height="8" rx="4"/><circle cx="16" cy="12" r="2"/>',
   bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   fan:'<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4C11 6 13 3.5 15.5 4.5S16 9.5 13.4 11.2M13.6 12c4.4-1 6.9 1 5.9 3.5S14.5 16 12.8 13.4M11.2 13.4c-1.7 2.6-6.4 3-6.9.2S7.3 10 11.6 10.4"/>',
+  sync:'<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
   meter:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h5"/>',
   chev:'<path d="M9 6l6 6-6 6"/>', back:'<path d="M15 6l-6 6 6 6"/>', plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
   trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -1168,7 +1169,7 @@ function renderSettings(head, body, backBtn){
       <p class="hint" id="sh-master"></p></li></ul>`;
   h += `<div class="sechead"><h3>A/C</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
     <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
-        <span class="rtxt"><span class="rname">Outdoor temperature sensor</span><span class="rsub">In Auto mode, an A/C starts heating only while it is colder outside than the heating limit, and starts cooling only while it is warmer than the cooling limit. Without it, the room temperature alone decides.</span></span>
+        <span class="rtxt"><span class="rname">Outdoor temperature sensor</span><span class="rsub">In Auto mode, an A/C starts heating only while it is colder outside than the heating limit, and starts cooling only while it is warmer than the cooling limit. Below the heating limit it never cools, in any mode. Without it, the room temperature alone decides.</span></span>
         <span class="chip" data-olive></span></div>
       <input class="in mono" type="text" id="s-outdoor" list="dl-outdoor_entity" data-bind="s.outdoor" value="${esc(d.outdoor)}" placeholder="Not used (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <datalist id="dl-outdoor_entity">${candidates("outdoor_entity").map(c => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>
@@ -1243,6 +1244,7 @@ function statusHtml(t){
     <div class="ovline">
       <button class="ovsw" data-act="override" role="switch" aria-checked="${ov}" ${ovEnt ? "" : "disabled"}><span class="knob" aria-hidden="true"></span>Override</button>
       ${sched}
+      ${t.entities.apply_schedule ? `<button class="btn sm" style="margin-left:auto" data-act="apply-schedule" title="Turn Override off and apply the current period now, including the A/C's mode, setpoint and fan">${svg(P.sync)}Apply schedule</button>` : ""}
     </div>
     ${masterOff ? `<p class="hint" style="grid-column:1/-1;margin:0">The master heating switch is off, so heating is kept off${t.options.ac_entity ? " (the A/C may still cool)" : ""}. Settings can still be changed.</p>` : ""}
     <div class="chips">
@@ -1481,6 +1483,12 @@ const ACT = {
   "override": () => {
     const t = cur(), c = climateOf(t), eid = c?.attributes?.override_entity || t?.entities?.override; if (!eid) return;
     hass().callService("switch", c.attributes.override === true ? "turn_off" : "turn_on", { entity_id: eid })
+      .catch(e => { S.error = errMsg(e); render(); });
+  },
+  "apply-schedule": () => {
+    const t = cur(), eid = t?.entities?.apply_schedule; if (!eid) return;
+    hass().callService("button", "press", { entity_id: eid })
+      .then(() => toast("Schedule applied"))
       .catch(e => { S.error = errMsg(e); render(); });
   },
   "mode": el => {

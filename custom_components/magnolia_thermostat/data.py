@@ -25,6 +25,9 @@ class ThermostatRuntime:
     # Override switch: on = manual control, off = the schedule sets target and mode.
     # Restored by the climate entity, which keeps it in its state attributes.
     override: bool = False
+    # Set by the Apply schedule button: the next evaluation applies the current
+    # period as if it had just started.
+    apply_period: bool = False
 
 
 MagnoliaThermostatConfigEntry = ConfigEntry[ThermostatRuntime]

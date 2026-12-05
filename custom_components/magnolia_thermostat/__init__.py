@@ -19,6 +19,7 @@ from .data import (
 from .panel import async_setup_panel
 
 PLATFORMS: list[Platform] = [
+    Platform.BUTTON,
     Platform.CLIMATE,
     Platform.BINARY_SENSOR,
     Platform.NUMBER,

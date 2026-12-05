@@ -70,6 +70,11 @@
       "cool_offset": {
         "default": "mdi:snowflake-thermometer"
       }
+    },
+    "button": {
+      "apply_schedule": {
+        "default": "mdi:calendar-sync"
+      }
     }
   }
 }
