@@ -16,6 +16,7 @@
           "floor_enabled": "Use the underfloor heating",
           "ac_heat_enabled": "Use the A/C for heating",
           "ac_cool_enabled": "Use the A/C for cooling",
+          "ac_control": "A/C control",
           "deviation": "Allowed deviation",
           "window_grace": "Window grace time",
           "cool_offset": "Cooling offset",
@@ -38,7 +39,8 @@
           "floor_enabled": "Turn off to heat this room with the A/C only.",
           "ac_heat_enabled": "Turn off to never heat with the A/C.",
           "ac_cool_enabled": "Turn off to never cool with the A/C.",
-          "cool_offset": "In Auto mode the A/C cools to the target plus this offset, so heating and cooling don't chase each other."
+          "cool_offset": "In Auto mode the A/C cools to the target plus this offset, so heating and cooling don't chase each other.",
+          "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay."
         }
       },
       "hub": {
@@ -71,6 +73,7 @@
           "floor_enabled": "Use the underfloor heating",
           "ac_heat_enabled": "Use the A/C for heating",
           "ac_cool_enabled": "Use the A/C for cooling",
+          "ac_control": "A/C control",
           "deviation": "Allowed deviation",
           "window_grace": "Window grace time",
           "cool_offset": "Cooling offset",
@@ -91,7 +94,8 @@
           "floor_enabled": "Turn off to heat this room with the A/C only.",
           "ac_heat_enabled": "Turn off to never heat with the A/C.",
           "ac_cool_enabled": "Turn off to never cool with the A/C.",
-          "cool_offset": "In Auto mode the A/C cools to the target plus this offset, so heating and cooling don't chase each other."
+          "cool_offset": "In Auto mode the A/C cools to the target plus this offset, so heating and cooling don't chase each other.",
+          "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay."
         }
       }
     },
@@ -168,6 +172,23 @@
     "button": {
       "apply_schedule": {
         "name": "Apply schedule"
+      }
+    },
+    "select": {
+      "ac_control": {
+        "name": "A/C control",
+        "state": {
+          "setpoint": "A/C regulates itself",
+          "on_off": "On/off by room sensor"
+        }
+      }
+    }
+  },
+  "selector": {
+    "ac_control": {
+      "options": {
+        "setpoint": "A/C regulates itself",
+        "on_off": "On/off by room sensor"
       }
     }
   }

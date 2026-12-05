@@ -18,7 +18,10 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
+    AC_CONTROL_SETPOINT,
+    AC_CONTROLS,
     CONF_AC,
+    CONF_AC_CONTROL,
     CONF_AC_COOL_ENABLED,
     CONF_AC_HEAT_ENABLED,
     CONF_AREA,
@@ -93,6 +96,13 @@ def settings_schema() -> vol.Schema:
         vol.Required(CONF_FLOOR_ENABLED, default=True): selector.BooleanSelector(),
         vol.Required(CONF_AC_HEAT_ENABLED, default=True): selector.BooleanSelector(),
         vol.Required(CONF_AC_COOL_ENABLED, default=True): selector.BooleanSelector(),
+        vol.Required(CONF_AC_CONTROL, default=AC_CONTROL_SETPOINT): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(AC_CONTROLS),
+                translation_key=CONF_AC_CONTROL,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
         vol.Required(CONF_DEVIATION, default=DEFAULT_DEVIATION): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 min=MIN_DEVIATION,

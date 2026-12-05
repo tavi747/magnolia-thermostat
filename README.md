@@ -41,6 +41,11 @@ For example, to heat the living room with the A/C only, turn off **Underfloor he
 
 The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** when it can cool, and **Auto** when it can do both. When the schedule turns a thermostat on, it uses Auto if it has it, else Heat (or Cool).
 
+**A/C control.** Each thermostat with an A/C has an **A/C control** setting (on its page under **Devices**, or the `select.<name>_a_c_control` entity):
+
+- **A/C regulates itself** (default, best for inverter A/Cs): while the thermostat may use it, the A/C stays on and the thermostat only sets its mode (heat or cool), setpoint and fan. The A/C holds the temperature with its own sensor. It is switched off only when the thermostat is off, the window is open, the master switch is off (for heating), or the outdoor temperature rules out its mode. In Auto, the A/C changes between heating and cooling only when the room crosses a threshold (below target − deviation: heat; above the cooling target + deviation: cool), and otherwise keeps its mode.
+- **On/off by room sensor**: the room sensor switches the A/C on and off with the heat and cool demand, like the underfloor relay. The rest of this section describes when.
+
 **Heating.** The A/C heats on the same heat demand as the relay, while the master heating switch is on, the window allows it, and the thermostat is in Heat or Auto. It doesn't wait for the physical thermostat's request.
 
 **Cooling.** Cooling has its own hysteresis around a cooling target. In Cool mode that is the target itself. In Auto it is the target plus the **cooling offset** (default 2 °C), so heating and cooling never chase each other: with a target of 22 °C and a deviation of 0.3 °C, the A/C cools from 24.3 °C down to 23.7 °C. Cooling ignores the master *heating* switch, but stops while the window is open.
@@ -54,7 +59,7 @@ Once running, the A/C keeps going until the room is comfortable, even if the out
 
 **Setpoint and fan.** The A/C gets the target (rounded to its step and kept within its range) and the fan speed of the schedule period in effect (see below). Both are sent when the A/C starts, whenever they change, and at the start of each schedule period, so a change made on the A/C's remote lasts until the next period.
 
-**Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand, until the current schedule period ends. While the thermostat does have demand, and at the start of each period, it takes the A/C over: the A/C gets the period's mode, setpoint and fan, or is switched off when the room needs nothing. (While Override is on, an A/C started by hand is not taken over.) To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off.
+**Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand, until the current schedule period ends. While the thermostat does have demand, and at the start of each period, it takes the A/C over: the A/C gets the period's mode, setpoint and fan, or, with On/off control, is switched off when the room needs nothing. (While Override is on, an A/C started by hand is not taken over.) To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off.
 
 ## Installation
 
@@ -103,7 +108,7 @@ Every thermostat follows the schedule: at each switch time it takes that period'
 
 While a thermostat follows its schedule, its target temperature and mode cannot be changed by hand. Turn on its **Override** switch (on its page, on the dashboard card, or the `switch.<name>_override` entity) to control it by hand; the schedule is ignored until you turn Override off again, and then it applies at once.
 
-To return a thermostat to its schedule right away, press **Apply schedule** (on its page, next to Override, or the `button.<name>_apply_schedule` entity, also usable in automations). It turns Override off and applies the period that is active now as if it had just started: the thermostat takes the period's target and mode, and the A/C gets the period's mode, setpoint and fan, taking over an A/C set by hand, or is switched off when the room needs nothing.
+To return a thermostat to its schedule right away, press **Apply schedule** (on its page, next to Override, or the `button.<name>_apply_schedule` entity, also usable in automations). It turns Override off and applies the period that is active now as if it had just started: the thermostat takes the period's target and mode, and the A/C gets the period's mode, setpoint and fan, taking over an A/C set by hand (with On/off control it is switched off instead when the room needs nothing).
 
 Each thermostat has these fields:
 
@@ -119,6 +124,7 @@ Each thermostat has these fields:
 | A/C (optional) | The `climate` entity of the room's A/C. A thermostat needs a relay, an A/C, or both. |
 | Underfloor heating, A/C heating, A/C cooling | Which devices the thermostat may use. All on by default. |
 | Cooling offset | In Auto, the A/C cools to the target plus this. Default 2 °C. |
+| A/C control | A/C regulates itself (default), or On/off by room sensor. |
 | Allowed deviation | Distance from the target to each threshold. Default 0.3 °C. |
 | Window grace time | How long heating may continue after the window opens. Default 60 s. |
 | Power, Current, Voltage sensors (optional) | Measurements of the heating circuit. Each one appears as a sensor on the thermostat's device. |
@@ -138,6 +144,7 @@ Each room's device has these entities:
 | Heat demand, Cool demand (binary sensors) | The hysteresis memories: on while the room needs heat, or cooling. Cool demand exists only with an A/C. |
 | Master switch, Thermostat request, Window, Underfloor heating relay (binary sensors) | Show the state of each input entity on the device page. The `source_entity` attribute names the entity each one shows. |
 | Underfloor heating, A/C heating, A/C cooling (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |
+| A/C control (configuration select) | A/C regulates itself, or On/off by room sensor. Exists only with an A/C. |
 | Apply schedule (button) | Turns Override off and applies the current schedule period now, including the A/C's settings. |
 | Deviation, Window grace time, Cooling offset (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. Cooling offset exists only with an A/C. |
 | Power, Current, Voltage, Energy this month, Energy today (sensors) | Show the optional measurement inputs, with the source's unit. They exist only for the inputs that are set. The energy sensors have no state class, so they don't appear a second time in the Energy dashboard: use the original sensors there. |

@@ -43,6 +43,14 @@ CONF_FLOOR_ENABLED: Final = "floor_enabled"
 CONF_AC_HEAT_ENABLED: Final = "ac_heat_enabled"
 CONF_AC_COOL_ENABLED: Final = "ac_cool_enabled"
 DEVICE_SWITCH_KEYS: Final = (CONF_FLOOR_ENABLED, CONF_AC_HEAT_ENABLED, CONF_AC_COOL_ENABLED)
+# How the thermostat drives the A/C. "setpoint" (default): the A/C stays on
+# and regulates itself; the thermostat only sets its mode, setpoint and fan,
+# which suits inverter A/Cs. "on_off": the A/C is switched on and off by the
+# room sensor's hysteresis, like the underfloor relay.
+CONF_AC_CONTROL: Final = "ac_control"
+AC_CONTROL_SETPOINT: Final = "setpoint"
+AC_CONTROL_ON_OFF: Final = "on_off"
+AC_CONTROLS: Final = (AC_CONTROL_SETPOINT, AC_CONTROL_ON_OFF)
 # In Auto mode the A/C cools to the target plus this offset, so heating and
 # cooling never chase each other around one temperature.
 CONF_COOL_OFFSET: Final = "cool_offset"
