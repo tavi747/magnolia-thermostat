@@ -1,6 +1,6 @@
 # Magnolia Thermostat
 
-A Home Assistant custom integration that creates a virtual thermostat for each room. The thermostat switches a real heating relay based on a master switch, the physical thermostat, a window sensor and the room temperature.
+A Home Assistant custom integration that creates a virtual thermostat for each room. The thermostat drives the room's underfloor heating relay, its A/C, or both, based on a master switch, the physical thermostat, a window sensor, the room temperature and (for the A/C) the outdoor temperature.
 
 Each room is set up from the UI and becomes its own **device**, so you can put it in an area and show it with the standard thermostat card.
 
@@ -10,8 +10,8 @@ The relay is turned **on** only when all of these are true:
 
 - the room temperature sensor has a numeric value
 - the master heating switch (`input_boolean`) is on
-- the thermostat is in **Heat** mode
-- the physical thermostat's binary sensor is on (it is calling for heat)
+- the thermostat is in **Heat** or **Auto** mode, and **Underfloor heating** is on for it
+- the physical thermostat's binary sensor is on (it is calling for heat), when one is set
 - the window is closed, or was opened less than the grace time ago (default 60 s)
 - there is heat demand
 
@@ -28,6 +28,33 @@ The last value is saved and restored when Home Assistant restarts.
 The relay is switched only when its current state is `on` or `off` and differs from the desired state. A relay that is unavailable is left alone.
 
 The thermostat re-evaluates whenever one of its inputs changes, when the window grace time ends, and every minute as a safety net.
+
+## How it controls the A/C
+
+A thermostat can also drive an A/C: any Home Assistant `climate` entity that heats and cools. A room can have the underfloor relay, the A/C, or both. Three switches on each thermostat (on its page under **Devices**, or the switch entities) choose what it may use:
+
+- **Underfloor heating**: heat with the relay.
+- **A/C heating**: heat with the A/C.
+- **A/C cooling**: cool with the A/C.
+
+For example, to heat the living room with the A/C only, turn off **Underfloor heating** for it.
+
+The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** when it can cool, and **Auto** when it can do both. When the schedule turns a thermostat on, it uses Auto if it has it, else Heat (or Cool).
+
+**Heating.** The A/C heats on the same heat demand as the relay, while the master heating switch is on, the window allows it, and the thermostat is in Heat or Auto. It doesn't wait for the physical thermostat's request.
+
+**Cooling.** Cooling has its own hysteresis around a cooling target. In Cool mode that is the target itself. In Auto it is the target plus the **cooling offset** (default 2 °C), so heating and cooling never chase each other: with a target of 22 °C and a deviation of 0.3 °C, the A/C cools from 24.3 °C down to 23.7 °C. Cooling ignores the master *heating* switch, but stops while the window is open.
+
+**Auto: heating or cooling.** In Auto the thermostat picks the A/C's mode from the room temperature (below the target: heat; above target + offset: cool) and the outdoor temperature, set in **Settings → A/C**:
+
+- the A/C starts **heating** only while it is colder outside than **A/C heats when outside is below** (default 20 °C)
+- it starts **cooling** only while it is warmer outside than **A/C cools when outside is above** (default 18 °C)
+
+Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. Without an outdoor sensor, the room temperature alone decides. The underfloor heating doesn't look at the outdoor temperature.
+
+**Setpoint and fan.** The A/C gets the target (rounded to its step and kept within its range) and the fan speed of the schedule period in effect (see below). Both are sent when the A/C starts and whenever they change, so a change made on the A/C's remote lasts until the next period.
+
+**Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand. While the thermostat does have demand, it takes the A/C over. To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off.
 
 ## Installation
 
@@ -64,13 +91,15 @@ Then add one thermostat per room: on the **Thermostats** page, or on the integra
 
 The gear button at the top of the **Thermostats** page opens **Settings**. There you can pick a default **master heat switch**. Every new thermostat starts with it, on the Thermostats page and in **Add entry**, and you can still choose another one for a thermostat. Changing the default does not change existing thermostats.
 
+Under **A/C**, **Settings** holds the outdoor temperature sensor and the two outdoor limits that Auto uses (see [How it controls the A/C](#how-it-controls-the-ac)).
+
 **Settings** also holds the heating schedule, one plan for all thermostats:
 
-- **Temperatures**: Active (22 °C), Sleep (19 °C), Away (15 °C) and Off, each with its own color. Change their temperatures and colors, or add your own.
+- **Temperatures**: Active (22 °C), Sleep (19 °C), Away (15 °C) and Off, each with its own color. Change their temperatures and colors, or add your own. Each temperature also has an **A/C fan** speed for its periods: Auto, Quiet, Low, Medium, High, or Unchanged (the A/C keeps its own setting). By default Sleep uses Low. Each A/C names its fan speeds its own way; the thermostat uses a speed with a matching name (such as `low`, `mid`, `silent`), else picks from the A/C's speeds in order: Low and Quiet the slowest, Medium the middle one, High the fastest.
 - **Week schedule**: a 24-hour bar per weekday. Drag a handle to move a switch time (15-minute steps), click a period to change its temperature, double-click it to split it. Each day's **Profile** menu applies a saved day profile or saves the day as one; **Copy to** copies the day to other days.
 - **Overrides**: pick dates in the calendar (click for one day, Shift-click for a range, Ctrl-click for separate days) and choose the profile they follow instead of the week, for holidays or trips.
 
-Every thermostat follows the schedule: at each switch time it takes that period's temperature, and an **Off** period turns it off. A thermostat with **Custom schedule** turned on (on its page, under **Schedule**) follows its own schedule instead, edited the same way.
+Every thermostat follows the schedule: at each switch time it takes that period's temperature (and its A/C fan speed), and an **Off** period turns it off. While Override is on, the A/C still uses the fan speed of the current period. A thermostat with **Custom schedule** turned on (on its page, under **Schedule**) follows its own schedule instead, edited the same way.
 
 While a thermostat follows its schedule, its target temperature and mode cannot be changed by hand. Turn on its **Override** switch (on its page, on the dashboard card, or the `switch.<name>_override` entity) to control it by hand; the schedule is ignored until you turn Override off again, and then it applies at once.
 
@@ -81,10 +110,13 @@ Each thermostat has these fields:
 | Room name | Name of the device and the thermostat. `Kitchen` gives `climate.kitchen`. |
 | Area | The area the device is placed in when it is created (optional). |
 | Master heating switch | An `input_boolean` that enables heating for the whole house. |
-| Physical thermostat request | A `binary_sensor` that is on when the wall thermostat calls for heat. |
+| Physical thermostat request (optional) | A `binary_sensor` that is on when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone. |
 | Window sensor | A `binary_sensor` that is on when the window is open. |
 | Room temperature sensor | A temperature `sensor`. |
-| Heating relay | The `switch` or `light` that drives the heating. |
+| Underfloor heating relay (optional) | The `switch` or `light` that drives the underfloor heating. |
+| A/C (optional) | The `climate` entity of the room's A/C. A thermostat needs a relay, an A/C, or both. |
+| Underfloor heating, A/C heating, A/C cooling | Which devices the thermostat may use. All on by default. |
+| Cooling offset | In Auto, the A/C cools to the target plus this. Default 2 °C. |
 | Allowed deviation | Distance from the target to each threshold. Default 0.3 °C. |
 | Window grace time | How long heating may continue after the window opens. Default 60 s. |
 | Power, Current, Voltage sensors (optional) | Measurements of the heating circuit. Each one appears as a sensor on the thermostat's device. |
@@ -100,10 +132,11 @@ Each room's device has these entities:
 
 | Entity | Purpose |
 |---|---|
-| `climate.<room>` | Heat/Off mode, target temperature (5–35 °C, 0.1 steps), current temperature, and the current action (heating, idle or off). |
-| Heat demand (binary sensor) | The hysteresis memory: on while the room needs heat. |
-| Master switch, Thermostat request, Window, Heating relay (binary sensors) | Show the state of each input entity on the device page. The `source_entity` attribute names the entity each one shows. |
-| Deviation, Window grace time (configuration numbers) | The hysteresis parameters. Changes apply immediately, without reloading the thermostat. |
+| `climate.<room>` | Mode (Auto, Heat, Cool or Off, as its devices allow), target temperature (5–35 °C, 0.1 steps), current temperature, and the current action (heating, cooling, idle or off). With an A/C it also has the attributes `ac_mode` (what it wants the A/C to do), `ac_owned`, `cool_target`, `fan_level` and `outdoor_temperature`. |
+| Heat demand, Cool demand (binary sensors) | The hysteresis memories: on while the room needs heat, or cooling. Cool demand exists only with an A/C. |
+| Master switch, Thermostat request, Window, Underfloor heating relay (binary sensors) | Show the state of each input entity on the device page. The `source_entity` attribute names the entity each one shows. |
+| Underfloor heating, A/C heating, A/C cooling (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |
+| Deviation, Window grace time, Cooling offset (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. Cooling offset exists only with an A/C. |
 | Power, Current, Voltage, Energy this month, Energy today (sensors) | Show the optional measurement inputs, with the source's unit. They exist only for the inputs that are set. The energy sensors have no state class, so they don't appear a second time in the Energy dashboard: use the original sensors there. |
 
 ## Dashboard card
@@ -117,11 +150,11 @@ entity: climate.bathroom
 
 The card shows:
 
-- **Status**: *Heating* while the heating relay is on. Otherwise *Idle*, *Off*, *Master off* or *Relay unavailable*.
+- **Status**: *Heating* while the relay or the A/C heats, *Cooling* while the A/C cools. Otherwise *Idle*, *Off*, *Master off* or *Relay unavailable*.
 - **Window indicator**: *Window open* or *Window closed*, from the thermostat's window sensor.
 - **Animation**: an underfloor heating scene. While the master switch is on, a soft light pulse travels along the pipe and the thermostat's LED breathes. While the relay is on, hot water flows through the pipe, the floor glows and heat rises from it. When the window opens, it swings open and cold air flows in. The animation pauses when the card is off screen, and stays still when your device asks for reduced motion.
 - **Tiles**: the values you choose.
-- **− / +** to change the target temperature, and a power button to switch between Heat and Off. Quick taps are sent as a single change.
+- **− / +** to change the target temperature, and a power button to turn the thermostat on (Auto when it has it, else Heat) or off. Quick taps are sent as a single change.
 
 The card finds the window, relay, master switch and measurement sensors on the thermostat's device, so `entity` is the only required option. Select a tile or the window indicator to open its entity.
 
@@ -138,9 +171,9 @@ The card finds the window, relay, master switch and measurement sensors on the t
 | `currency` | Home Assistant's currency | Shown with the cost. |
 | `humidity_entity` | | A humidity sensor, for the `humidity` tile. |
 | `labels` | | Replace tile labels, for example `labels: {energy_month: Month}`. |
-| `entities` | | Override a detected entity, for example `entities: {window: binary_sensor.bathroom_window}`. Keys: `master`, `thermostat_request`, `window`, `heater`, `heat_demand`, `power`, `current`, `voltage`, `energy_month`, `energy_today`, `deviation`. |
+| `entities` | | Override a detected entity, for example `entities: {window: binary_sensor.bathroom_window}`. Keys: `master`, `thermostat_request`, `window`, `heater`, `heat_demand`, `cool_demand`, `power`, `current`, `voltage`, `energy_month`, `energy_today`, `deviation`. |
 
-Available fields: `temperature`, `target`, `humidity`, `power`, `current`, `voltage`, `energy_today`, `energy_month`, `cost_today`, `cost_month`, `window`, `relay`, `master`, `thermostat_request`, `heat_demand`, `mode`, `thresholds` (the temperatures where the relay turns on and off).
+Available fields: `temperature`, `target`, `humidity`, `ac` (the A/C's mode and fan), `outdoor`, `cool_demand`, `power`, `current`, `voltage`, `energy_today`, `energy_month`, `cost_today`, `cost_month`, `window`, `relay`, `master`, `thermostat_request`, `heat_demand`, `mode`, `thresholds` (the temperatures where the relay turns on and off).
 
 All options can be set in the card's visual editor.
 
@@ -148,7 +181,8 @@ All options can be set in the card's visual editor.
 
 The **Thermostats** page in the sidebar is visible to administrators. It lists every thermostat with its current state. For each one, you can:
 
-- see the room temperature, change the target temperature, and switch between Heat and Off
+- see the room temperature, change the target temperature, and switch between its modes (Auto, Heat, Cool, Off)
+- choose which devices it uses (underfloor heating, A/C heating, A/C cooling) and its cooling offset
 - see the live state of each input entity, and change which entity is used
 - change the deviation and window grace time, with a preview of the resulting thresholds
 - rename it, move it to another area, or delete it

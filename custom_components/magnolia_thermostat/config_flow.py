@@ -14,11 +14,16 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.const import CONF_NAME, UnitOfTemperature
-from homeassistant.core import callback
-from homeassistant.helpers import selector
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
+    CONF_AC,
+    CONF_AC_COOL_ENABLED,
+    CONF_AC_HEAT_ENABLED,
     CONF_AREA,
+    CONF_COOL_OFFSET,
+    CONF_FLOOR_ENABLED,
     CONF_CURRENT,
     CONF_DEFAULT_MASTER,
     CONF_DEVIATION,
@@ -33,14 +38,17 @@ from .const import (
     CONF_VOLTAGE,
     CONF_WINDOW,
     CONF_WINDOW_GRACE,
+    DEFAULT_COOL_OFFSET,
     DEFAULT_DEVIATION,
     DEFAULT_WINDOW_GRACE,
     DOMAIN,
     ENTRY_TYPE_HUB,
     HUB_TITLE,
     HUB_UNIQUE_ID,
+    MAX_COOL_OFFSET,
     MAX_DEVIATION,
     MAX_WINDOW_GRACE,
+    MIN_COOL_OFFSET,
     MIN_DEVIATION,
     MIN_WINDOW_GRACE,
     SCHEDULE_KEYS,
@@ -69,16 +77,22 @@ def settings_schema() -> vol.Schema:
         vol.Required(CONF_MASTER): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="input_boolean")
         ),
-        vol.Required(CONF_THERMOSTAT_REQUEST): selector.EntitySelector(
+        vol.Optional(CONF_THERMOSTAT_REQUEST): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="binary_sensor")
         ),
         vol.Required(CONF_WINDOW): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="binary_sensor")
         ),
         vol.Required(CONF_SENSOR): _sensor_selector(SensorDeviceClass.TEMPERATURE),
-        vol.Required(CONF_HEATER): selector.EntitySelector(
+        vol.Optional(CONF_HEATER): selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["switch", "light"])
         ),
+        vol.Optional(CONF_AC): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="climate")
+        ),
+        vol.Required(CONF_FLOOR_ENABLED, default=True): selector.BooleanSelector(),
+        vol.Required(CONF_AC_HEAT_ENABLED, default=True): selector.BooleanSelector(),
+        vol.Required(CONF_AC_COOL_ENABLED, default=True): selector.BooleanSelector(),
         vol.Required(CONF_DEVIATION, default=DEFAULT_DEVIATION): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 min=MIN_DEVIATION,
@@ -99,10 +113,44 @@ def settings_schema() -> vol.Schema:
                 mode=selector.NumberSelectorMode.BOX,
             )
         ),
+        vol.Required(CONF_COOL_OFFSET, default=DEFAULT_COOL_OFFSET): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_COOL_OFFSET,
+                max=MAX_COOL_OFFSET,
+                step=0.1,
+                unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
     }
     for key, device_class in OPTIONAL_SENSOR_CLASSES.items():
         schema[vol.Optional(key)] = _sensor_selector(device_class)
     return vol.Schema(schema)
+
+
+def device_errors(
+    hass: HomeAssistant, options: dict[str, Any], exclude_entry_id: str | None = None
+) -> dict[str, str]:
+    """Check the devices a thermostat drives; return form errors by field.
+
+    A thermostat needs a heating relay or an A/C. Each relay and each A/C may
+    have one thermostat only (two controllers would fight), and the A/C can't be
+    one of this integration's own thermostats.
+    """
+    if not options.get(CONF_HEATER) and not options.get(CONF_AC):
+        return {"base": "no_device"}
+    errors: dict[str, str] = {}
+    ac = options.get(CONF_AC)
+    if ac and (reg := er.async_get(hass).async_get(ac)) is not None and reg.platform == DOMAIN:
+        errors[CONF_AC] = "own_thermostat"
+    for other in hass.config_entries.async_entries(DOMAIN):
+        if other.entry_id == exclude_entry_id or is_hub(other):
+            continue
+        if options.get(CONF_HEATER) and other.options.get(CONF_HEATER) == options[CONF_HEATER]:
+            errors[CONF_HEATER] = "already_configured"
+        if ac and other.options.get(CONF_AC) == ac:
+            errors[CONF_AC] = "ac_already_configured"
+    return errors
 
 
 class MagnoliaThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -121,16 +169,17 @@ class MagnoliaThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is None and HUB_UNIQUE_ID not in self._async_current_ids():
             return await self.async_step_hub()
 
+        errors: dict[str, str] = {}
         if user_input is not None:
-            # One thermostat per relay: two controllers on one relay would fight.
-            self._async_abort_entries_match({CONF_HEATER: user_input[CONF_HEATER]})
-            name = user_input.pop(CONF_NAME)
-            area = user_input.pop(CONF_AREA, None)
-            return self.async_create_entry(
-                title=name,
-                data={CONF_AREA: area} if area else {},
-                options=user_input,
-            )
+            if not (errors := device_errors(self.hass, user_input)):
+                user_input = dict(user_input)
+                name = user_input.pop(CONF_NAME)
+                area = user_input.pop(CONF_AREA, None)
+                return self.async_create_entry(
+                    title=name,
+                    data={CONF_AREA: area} if area else {},
+                    options=user_input,
+                )
 
         schema = vol.Schema(
             {
@@ -144,7 +193,8 @@ class MagnoliaThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
             suggested[CONF_MASTER] = master
         return self.async_show_form(
             step_id="user",
-            data_schema=self.add_suggested_values_to_schema(schema, suggested),
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or suggested),
+            errors=errors,
         )
 
     async def async_step_hub(
@@ -191,13 +241,17 @@ class MagnoliaThermostatOptionsFlow(OptionsFlow):
         removed from the options. The schedule options are not on this form and
         are kept as they are.
         """
+        errors: dict[str, str] = {}
         if user_input is not None:
-            kept = {k: v for k, v in self.config_entry.options.items() if k in SCHEDULE_KEYS}
-            return self.async_create_entry(data={**kept, **user_input})
+            errors = device_errors(self.hass, user_input, self.config_entry.entry_id)
+            if not errors:
+                kept = {k: v for k, v in self.config_entry.options.items() if k in SCHEDULE_KEYS}
+                return self.async_create_entry(data={**kept, **user_input})
 
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                settings_schema(), self.config_entry.options
+                settings_schema(), user_input or self.config_entry.options
             ),
+            errors=errors,
         )

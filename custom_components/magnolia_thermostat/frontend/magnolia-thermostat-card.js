@@ -34,6 +34,9 @@
     master: { label: "Master switch", icon: "mdi:home-thermometer" },
     thermostat_request: { label: "Thermostat request", icon: "mdi:thermostat" },
     heat_demand: { label: "Heat demand", icon: "mdi:fire" },
+    cool_demand: { label: "Cool demand", icon: "mdi:snowflake" },
+    ac: { label: "A/C", icon: "mdi:air-conditioner" },
+    outdoor: { label: "Outside", icon: "mdi:home-thermometer-outline" },
     mode: { label: "Mode", icon: "mdi:power" },
     thresholds: { label: "On / off at", icon: "mdi:arrow-expand-vertical" },
   };
@@ -41,10 +44,11 @@
 
   // Companion entities, keyed by the integration's translation keys.
   const ROLES = [
-    "master", "thermostat_request", "window", "heater", "heat_demand",
+    "master", "thermostat_request", "window", "heater", "heat_demand", "cool_demand",
     "power", "current", "voltage", "energy_month", "energy_today",
-    "deviation", "window_grace",
+    "deviation", "window_grace", "cool_offset",
   ];
+  const MODE_TEXT = { auto: "Auto", heat: "Heat", cool: "Cool", off: "Off" };
 
   const DEFAULTS = {
     fields: DEFAULT_FIELDS,
@@ -71,6 +75,7 @@
   const CSS = `
 :host{display:block;height:100%;
   --ct-heat:var(--state-climate-heat-color,#ff8a3d);
+  --ct-cool:var(--state-climate-cool-color,#2b9af9);
   --ct-cold:var(--state-climate-cool-color,#4fa3ff);
   --ct-ok:var(--success-color,#43a047);
   --ct-tile:rgba(127,127,127,.09)}
@@ -83,6 +88,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .dot{width:10px;height:10px;border-radius:50%;background:var(--disabled-text-color,#9e9e9e);flex:none}
 .heating .main{color:var(--primary-text-color)}
 .heating .main .dot{background:var(--ct-heat);box-shadow:0 0 0 3px color-mix(in srgb,var(--ct-heat) 30%,transparent);animation:ct-pulse 1.8s ease-in-out infinite}
+.cooling .main{color:var(--primary-text-color)}
+.cooling .main .dot{background:var(--ct-cool);box-shadow:0 0 0 3px color-mix(in srgb,var(--ct-cool) 30%,transparent)}
 .idle .main .dot{background:color-mix(in srgb,var(--ct-heat) 45%,var(--disabled-text-color,#9e9e9e))}
 .warn .main .dot{background:var(--warning-color,#ffa726)}
 .req{cursor:pointer}
@@ -713,6 +720,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const roles = this._roles();
       const ids = [this._config.entity, ...Object.values(roles)];
       if (this._config.price_entity) ids.push(this._config.price_entity);
+      const me = h.states[this._config.entity];
+      if (me && me.attributes.ac_entity) ids.push(me.attributes.ac_entity);
       return ids.map((id) => {
         const s = h.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
@@ -741,7 +750,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       <div class="tiles"></div>
     </div>
     <div class="ctl">
-      <button class="mode" aria-label="Heat on / off"><ha-icon icon="mdi:power"></ha-icon></button>
+      <button class="mode" aria-label="Thermostat on / off"><ha-icon icon="mdi:power"></ha-icon></button>
       <button class="minus" aria-label="Lower target temperature"><ha-icon icon="mdi:minus"></ha-icon></button>
       <div class="set"><span class="tv">--</span><span class="tl">Target</span></div>
       <button class="plus" aria-label="Raise target temperature"><ha-icon icon="mdi:plus"></ha-icon></button>
@@ -828,7 +837,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 
       // controls
       el.ctl.classList.toggle("hidden", !c.show_controls);
-      const heatMode = st && st.state === "heat";
+      const heatMode = isKnown(st) && st.state !== "off";
       el.mode.classList.toggle("on", !!heatMode);
       el.mode.setAttribute("aria-pressed", heatMode ? "true" : "false");
       // Following the schedule (Override off): target and mode are locked.
@@ -852,8 +861,9 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     _status(st) {
       if (!isKnown(st)) return { cls: "off", text: "Unavailable" };
       const relay = this._st("heater");
-      const relayOn = relay ? isOn(relay) : st.attributes.hvac_action === "heating";
-      if (relayOn) return { cls: "heating", text: "Heating" };
+      const action = st.attributes.hvac_action;
+      if (action === "cooling") return { cls: "cooling", text: "Cooling" };
+      if (isOn(relay) || action === "heating") return { cls: "heating", text: "Heating" };
       if (relay && !isKnown(relay)) return { cls: "warn", text: "Relay unavailable" };
       if (st.state === "off") return { cls: "off", text: "Off" };
       const master = this._st("master");
@@ -868,9 +878,9 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const heat = relay ? isOn(relay) : !!st && st.attributes.hvac_action === "heating";
       return {
         heat,
-        armed: master ? isOn(master) : !!st && st.state === "heat",
+        armed: master ? isOn(master) : isKnown(st) && st.state !== "off",
         open: isOn(this._st("window")),
-        mode: !!st && st.state === "heat",
+        mode: isKnown(st) && st.state !== "off",
         target: this._targetValue(),
         available: isKnown(st),
       };
@@ -995,7 +1005,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         case "target":
           return { show: true, id, value: temp(this._targetValue()) };
         case "mode":
-          return { show: true, id, value: !isKnown(st) ? "—" : st.state === "heat" ? "Heat" : "Off", cls: st && st.state === "heat" ? "on" : "" };
+          return { show: true, id, value: !isKnown(st) ? "—" : MODE_TEXT[st.state] || st.state, cls: isKnown(st) && st.state !== "off" ? "on" : "" };
         case "humidity":
         case "power":
         case "current":
@@ -1026,6 +1036,16 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
           return this._onOff("thermostat_request", "Calling", "Satisfied");
         case "heat_demand":
           return this._onOff("heat_demand", "Yes", "No");
+        case "cool_demand":
+          return this._onOff("cool_demand", "Yes", "No");
+        case "ac": {
+          const s = a.ac_entity && h.states[a.ac_entity];
+          const fan = s && s.attributes.fan_mode;
+          const value = !isKnown(s) ? "—" : s.state === "off" ? "Off" : `${MODE_TEXT[s.state] || s.state}${fan ? " · " + fan : ""}`;
+          return { show: !!a.ac_entity, id: a.ac_entity, value, cls: isKnown(s) && s.state !== "off" ? "on" : "" };
+        }
+        case "outdoor":
+          return { show: a.outdoor_temperature != null, id, value: temp(num(a.outdoor_temperature)) };
         case "thresholds": {
           const d = this._st("deviation");
           const t = this._targetValue();
@@ -1119,7 +1139,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       if (!isKnown(st)) return;
       this._hass.callService("climate", "set_hvac_mode", {
         entity_id: this._config.entity,
-        hvac_mode: st.state === "heat" ? "off" : "heat",
+        // On: the first mode the thermostat offers (Auto when it can heat and cool).
+        hvac_mode: st.state !== "off" ? "off" : (st.attributes.hvac_modes || ["heat"]).find((m) => m !== "off") || "heat",
       });
     }
 

@@ -1,4 +1,4 @@
-"""Configuration numbers for a thermostat's hysteresis parameters."""
+"""Configuration numbers for a thermostat's parameters: hysteresis and cooling offset."""
 
 from __future__ import annotations
 
@@ -10,25 +10,30 @@ from homeassistant.components.number import (
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.const import EntityCategory, UnitOfTemperature, UnitOfTime
+from homeassistant.const import EntityCategory, Platform, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
+    CONF_AC,
+    CONF_COOL_OFFSET,
     CONF_DEVIATION,
     CONF_WINDOW_GRACE,
+    DEFAULT_COOL_OFFSET,
     DEFAULT_DEVIATION,
     DEFAULT_WINDOW_GRACE,
     DOMAIN,
+    MAX_COOL_OFFSET,
     MAX_DEVIATION,
     MAX_WINDOW_GRACE,
+    MIN_COOL_OFFSET,
     MIN_DEVIATION,
     MIN_WINDOW_GRACE,
     signal_settings,
 )
-from .data import MagnoliaThermostatConfigEntry
+from .data import MagnoliaThermostatConfigEntry, remove_stale_entity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -37,6 +42,7 @@ class ParameterDescription(NumberEntityDescription):
 
     default: float
     as_int: bool = False
+    needs: str | None = None  # an input the parameter is only used with
 
 
 PARAMETERS: tuple[ParameterDescription, ...] = (
@@ -60,6 +66,16 @@ PARAMETERS: tuple[ParameterDescription, ...] = (
         default=DEFAULT_WINDOW_GRACE,
         as_int=True,
     ),
+    ParameterDescription(
+        key=CONF_COOL_OFFSET,
+        translation_key="cool_offset",
+        native_min_value=MIN_COOL_OFFSET,
+        native_max_value=MAX_COOL_OFFSET,
+        native_step=0.1,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        default=DEFAULT_COOL_OFFSET,
+        needs=CONF_AC,
+    ),
 )
 
 
@@ -69,7 +85,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the parameter numbers for a thermostat."""
-    async_add_entities(ParameterNumber(entry, description) for description in PARAMETERS)
+    entities = []
+    for description in PARAMETERS:
+        if description.needs is None or entry.options.get(description.needs):
+            entities.append(ParameterNumber(entry, description))
+        else:
+            remove_stale_entity(hass, Platform.NUMBER, entry.entry_id, description.key)
+    async_add_entities(entities)
 
 
 class ParameterNumber(NumberEntity):

@@ -13,6 +13,8 @@ const PANEL_CSS = `
   --ct-ok-text:color-mix(in srgb,var(--ct-ok) 65%,var(--text));
   --ct-warn-text:color-mix(in srgb,var(--ct-warn) 55%,var(--text));
   --ct-heat-text:color-mix(in srgb,var(--ct-heat) 70%,var(--text));
+  --ct-cool:var(--state-climate-cool-color,#2b9af9);
+  --ct-cool-text:color-mix(in srgb,var(--ct-cool) 70%,var(--text));
   --ct-soft:color-mix(in srgb,var(--accent) 10%,transparent);
   --ct-soft2:color-mix(in srgb,var(--accent) 18%,transparent);
   --ct-field:color-mix(in srgb,var(--text) 5%,var(--surface));
@@ -86,7 +88,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .dev[aria-current="true"]{background:var(--ct-soft2)}
 .dev[aria-current="true"]::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:3px;background:var(--accent)}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;background:var(--text2);box-shadow:0 0 0 3px var(--ct-soft)}
-.dot.st-heat{background:var(--ct-heat)} .dot.st-ok{background:var(--ct-ok)} .dot.st-warn{background:var(--ct-warn)} .dot.st-off{background:transparent;border:2px solid var(--text2);box-shadow:none}
+.dot.st-heat{background:var(--ct-heat)} .dot.st-cool{background:var(--ct-cool)} .dot.st-ok{background:var(--ct-ok)} .dot.st-warn{background:var(--ct-warn)} .dot.st-off{background:transparent;border:2px solid var(--text2);box-shadow:none}
 .dtxt{flex:1;min-width:0;display:flex;flex-direction:column}
 .dname{font-weight:600;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsub{font-size:13px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -115,6 +117,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--ct-soft);color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
 .chip[data-st="on"]{background:rgba(46,139,87,.16);color:var(--ct-ok-text)}
 .chip[data-st="heating"]{background:color-mix(in srgb,var(--ct-heat) 18%,transparent);color:var(--ct-heat-text)}
+.chip[data-st="cooling"]{background:color-mix(in srgb,var(--ct-cool) 18%,transparent);color:var(--ct-cool-text)}
 .chip[data-st="unavailable"],.chip[data-st="unknown"],.chip[data-st="missing"]{background:rgba(201,138,11,.18);color:var(--ct-warn-text)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin:0 0 14px}
 .rows{list-style:none;margin:0 0 14px;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden}
@@ -123,6 +126,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .rtop{display:flex;align-items:center;gap:12px;margin:0 0 10px}
 .ico{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--ct-soft2);color:var(--accent)}
 .ico.heat{background:color-mix(in srgb,var(--ct-heat) 18%,transparent);color:var(--ct-heat-text)}
+.ico.cool{background:color-mix(in srgb,var(--ct-cool) 18%,transparent);color:var(--ct-cool-text)}
 .rtxt{flex:1;min-width:0;display:flex;flex-direction:column}
 .rname{font-weight:600;font-size:16px}
 .rsub{font-size:13px;color:var(--text2)}
@@ -141,6 +145,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--ct-on-accent)}
 .seg button[data-mode="heat"][aria-pressed="true"]{background:var(--ct-heat);color:#fff}
+.seg button[data-mode="cool"][aria-pressed="true"]{background:var(--ct-cool);color:#fff}
+.seg button[data-mode="auto"][aria-pressed="true"]{background:linear-gradient(90deg,var(--ct-heat),var(--ct-cool));color:#fff}
+.cbrow+.cbrow{margin-top:14px}
+.cbrow input:disabled+.rtxt{opacity:.5}
 .ctrls{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 .chips{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
 @media (max-width:520px){.status{grid-template-columns:1fr}}
@@ -240,6 +248,9 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .step button{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--ct-field);font-size:18px;flex:none}
 .sch .step b{font:600 17px var(--mono);min-width:62px;text-align:center;white-space:nowrap}
 .sch .notemp{margin-top:8px;color:var(--text2);height:32px;display:flex;align-items:center}
+.sch .fan{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--text2)}
+.sch .fan select{flex:1;min-width:0;min-height:30px;border:1px solid var(--line);border-radius:8px;background:var(--ct-field);padding:0 6px;font-size:13px}
+.sch .fan.none{visibility:hidden}
 .sch .sw{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .sch .sw button{width:20px;height:20px;border-radius:50%;border:2px solid transparent;padding:0}
 .sch .sw button[aria-pressed="true"]{border-color:var(--text)}
@@ -398,26 +409,38 @@ const PANEL_HTML = `
 </div>
 `;
 
-// The five inputs, in display order. Keys match the integration's options.
+// The inputs, in display order. Keys match the integration's options.
 const INPUTS = [
   { key:"master_entity", label:"Master switch", hint:"input_boolean that enables heating for the whole house.", icon:"power" },
-  { key:"thermostat_request_entity", label:"Thermostat request", hint:"binary_sensor that is on when the wall thermostat calls for heat.", icon:"heat" },
+  { key:"thermostat_request_entity", label:"Thermostat request", hint:"binary_sensor that is on when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.", icon:"heat", optional:true },
   { key:"window_entity", label:"Window sensor", hint:"binary_sensor that is on when the window is open.", icon:"window" },
   { key:"temperature_entity", label:"Temperature sensor", hint:"Temperature sensor of the room.", icon:"thermo" },
-  { key:"heater_entity", label:"Heating relay", hint:"switch or light that drives the heating.", icon:"relay" },
+  { key:"heater_entity", label:"Underfloor heating relay", hint:"switch or light that drives the underfloor heating.", icon:"relay", optional:true },
+  { key:"ac_entity", label:"A/C", hint:"climate entity of the A/C, which can heat and cool.", icon:"snow", optional:true },
   // Optional measurements: shown as sensors on the thermostat's device.
-  { key:"power_entity", label:"Power", hint:"Power sensor of the heating circuit.", icon:"bolt", optional:true },
-  { key:"current_entity", label:"Current", hint:"Current sensor of the heating circuit.", icon:"bolt", optional:true },
-  { key:"voltage_entity", label:"Voltage", hint:"Voltage sensor of the heating circuit.", icon:"bolt", optional:true },
-  { key:"energy_month_entity", label:"Energy this month", hint:"Energy sensor that resets every month.", icon:"meter", optional:true },
-  { key:"energy_today_entity", label:"Energy today", hint:"Energy sensor that resets every day.", icon:"meter", optional:true },
+  { key:"power_entity", label:"Power", hint:"Power sensor of the heating circuit.", icon:"bolt", optional:true, measure:true },
+  { key:"current_entity", label:"Current", hint:"Current sensor of the heating circuit.", icon:"bolt", optional:true, measure:true },
+  { key:"voltage_entity", label:"Voltage", hint:"Voltage sensor of the heating circuit.", icon:"bolt", optional:true, measure:true },
+  { key:"energy_month_entity", label:"Energy this month", hint:"Energy sensor that resets every month.", icon:"meter", optional:true, measure:true },
+  { key:"energy_today_entity", label:"Energy today", hint:"Energy sensor that resets every day.", icon:"meter", optional:true, measure:true },
 ];
-const REQUIRED = INPUTS.filter(i => !i.optional);
-const OPTIONAL = INPUTS.filter(i => i.optional);
+const INPUT_ROWS = INPUTS.filter(i => !i.measure);
+const MEASURES = INPUTS.filter(i => i.measure);
 const PARAMS = {
   deviation: { min:0.1, max:5, step:0.1, def:0.3 },
   window_grace: { min:0, max:3600, step:1, def:60 },
+  cool_offset: { min:0.5, max:10, step:0.1, def:2 },
 };
+// Which devices the thermostat may use, and the input each one needs.
+const DEVICES = [
+  { key:"floor_enabled", needs:"heater_entity", label:"Underfloor heating", hint:"Heat with the underfloor heating relay." },
+  { key:"ac_heat_enabled", needs:"ac_entity", label:"A/C heating", hint:"Heat with the A/C." },
+  { key:"ac_cool_enabled", needs:"ac_entity", label:"A/C cooling", hint:"Cool with the A/C." },
+];
+// A/C fan level of each schedule temperature; mapped to each A/C's own fan modes.
+const FAN_LEVELS = [["", "Unchanged"], ["auto", "Auto"], ["quiet", "Quiet"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]];
+const MODE_LABEL = { auto:"Auto", heat:"Heat", cool:"Cool", off:"Off" };
+const OUTDOOR = { min:-30, max:45 };
 const TARGET = { min:5, max:35, step:0.1 };
 
 function mount(host, root){
@@ -439,10 +462,13 @@ const P = {
   window:'<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M12 3v18M4 12h16"/>',
   relay:'<rect x="3" y="8" width="18" height="8" rx="4"/><circle cx="16" cy="12" r="2"/>',
   bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  fan:'<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4C11 6 13 3.5 15.5 4.5S16 9.5 13.4 11.2M13.6 12c4.4-1 6.9 1 5.9 3.5S14.5 16 12.8 13.4M11.2 13.4c-1.7 2.6-6.4 3-6.9.2S7.3 10 11.6 10.4"/>',
   meter:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h5"/>',
   chev:'<path d="M9 6l6 6-6 6"/>', back:'<path d="M15 6l-6 6 6 6"/>', plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
   trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  snow:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
+  auto:'<path d="M12 3c1 3 4.5 4.5 4.5 9a4.5 4.5 0 0 1-4.5 4.5"/><path d="M12 16.5V21M9 19l3-2.5 3 2.5"/><path d="M7.5 9.5L12 12"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>', alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
 };
 
@@ -460,17 +486,17 @@ function climateOf(t){ return st(t?.entities?.climate); }
 function statusOf(t){
   const c = climateOf(t);
   if (!t.loaded || !c || c.state === "unavailable") return "warn";
-  if (REQUIRED.some(i => { const s = st(t.options[i.key]); return !s || ["unavailable","unknown"].includes(s.state); })) return "warn";
+  if (INPUT_ROWS.some(i => { if (i.optional && !t.options[i.key]) return false; const s = st(t.options[i.key]); return !s || ["unavailable","unknown"].includes(s.state); })) return "warn";
   if (c.state === "off") return "off";
-  return c.attributes.hvac_action === "heating" ? "heat" : "ok";
+  return { heating:"heat", cooling:"cool" }[c.attributes.hvac_action] || "ok";
 }
-const statusLabel = s => ({ heat:"Heating", ok:"Idle", off:"Off", warn:"Needs attention" }[s]);
+const statusLabel = s => ({ heat:"Heating", cool:"Cooling", ok:"Idle", off:"Off", warn:"Needs attention" }[s]);
 function actionText(t){
   const c = climateOf(t);
   if (!t.loaded) return "Not loaded";
   if (!c || c.state === "unavailable") return "Unavailable";
   if (c.state === "off") return "Off";
-  return c.attributes.hvac_action === "heating" ? "Heating" : "Idle";
+  return { heating:"Heating", cooling:"Cooling" }[c.attributes.hvac_action] || "Idle";
 }
 function railSub(t){
   const c = climateOf(t), a = areaName(t.area_id);
@@ -488,7 +514,10 @@ function liveInput(eid){
 /* ---------- draft (unsaved edits of the selected thermostat) ---------- */
 function newDraft(t){
   const text = {}; for (const i of INPUTS) text[i.key] = t.options[i.key] || "";
-  return { id:t.entry_id, name:t.title, area_id:t.area_id || "", options:{ ...t.options }, text,
+  const options = { ...t.options };
+  for (const [k, p] of Object.entries(PARAMS)) if (options[k] == null) options[k] = p.def;
+  for (const dv of DEVICES) options[dv.key] = options[dv.key] !== false;
+  return { id:t.entry_id, name:t.title, area_id:t.area_id || "", options, text,
     custom: !!t.options.custom_schedule, schedule: t.options.schedule ? clone(t.options.schedule) : null };
 }
 // Required inputs need a valid entity; optional ones may also be left empty.
@@ -502,6 +531,7 @@ function draftErrors(d){
   if (!d.name.trim()) e.name = "A name is required.";
   for (const i of INPUTS) { const err = inputError(i, d.text[i.key]); if (err) e[i.key] = err; }
   for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
+  if (!(d.text.heater_entity || "").trim() && !(d.text.ac_entity || "").trim()) e.devices = "Choose an underfloor heating relay, an A/C, or both.";
   return e;
 }
 function draftChanges(d, t){
@@ -511,7 +541,8 @@ function draftChanges(d, t){
   const opts = {};
   // "" clears an optional input.
   for (const i of INPUTS) { const v = (d.text[i.key] || "").trim(); if (v !== (t.options[i.key] || "")) opts[i.key] = v; }
-  for (const k of Object.keys(PARAMS)) { const v = num(d.options[k]); if (v !== num(t.options[k])) opts[k] = v; }
+  for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v !== num(t.options[k] ?? p.def)) opts[k] = v; }
+  for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
   if (d.custom !== !!t.options.custom_schedule) opts.custom_schedule = d.custom;
   if (d.schedule && canon(d.schedule) !== canon(t.options.schedule ?? null)) opts.schedule = d.schedule;
   if (Object.keys(opts).length) body.options = opts;
@@ -524,11 +555,25 @@ const settings = () => S.data?.settings || {};
 const clone = o => JSON.parse(JSON.stringify(o));
 // JSON with sorted keys, so a draft and the saved schedule compare equal whatever their key order.
 const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x);
-function newSettingsDraft(){ return { master: settings().default_master_entity || "", schedule: settings().schedule ? clone(settings().schedule) : null }; }
-function settingsError(d){ const v = d.master.trim(); return !v || isCandidate("master_entity", v) ? null : "Not a valid entity for this input."; }
+function newSettingsDraft(){
+  const s = settings();
+  return { master: s.default_master_entity || "", outdoor: s.outdoor_entity || "", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18,
+    schedule: s.schedule ? clone(s.schedule) : null };
+}
+// Errors by field: master, outdoor, ac_heat_below, ac_cool_above.
+function settingsErrors(d){
+  const e = {}, bad = "Not a valid entity for this input.";
+  const m = d.master.trim(); if (m && !isCandidate("master_entity", m)) e.master = bad;
+  const o = d.outdoor.trim(); if (o && !isCandidate("outdoor_entity", o)) e.outdoor = bad;
+  for (const k of ["ac_heat_below", "ac_cool_above"]) { const v = num(d[k]); if (v === null || v < OUTDOOR.min || v > OUTDOOR.max) e[k] = `Between ${OUTDOOR.min} and ${OUTDOOR.max}.`; }
+  return e;
+}
+const settingsError = d => Object.keys(settingsErrors(d)).length > 0;
 function settingsChanges(d){
-  const v = d.master.trim(), out = {};
-  if (v !== (settings().default_master_entity || "")) out.default_master_entity = v || null;
+  const v = d.master.trim(), out = {}, s = settings();
+  if (v !== (s.default_master_entity || "")) out.default_master_entity = v || null;
+  const o = d.outdoor.trim(); if (o !== (s.outdoor_entity || "")) out.outdoor_entity = o || null;
+  for (const k of ["ac_heat_below", "ac_cool_above"]) { const x = num(d[k]); if (x !== null && x !== num(s[k])) out[k] = x; }
   if (d.schedule && canon(d.schedule) !== canon(settings().schedule)) out.schedule = d.schedule;
   return out;
 }
@@ -608,6 +653,7 @@ const sch = (() => {
       return `<div class="smode" style="--c:${m.color}">
       <div class="mtop"><span class="sdot"></span>${fixed ? `<span class="grow">${esc(m.name)}</span>` : `<input class="nm" id="sch-nm-${k}" data-sx="name" data-k="${k}" value="${esc(m.name)}" maxlength="40" aria-label="Temperature name">`}<input type="color" value="${m.color}" data-sx="color" data-k="${k}" aria-label="${esc(m.name)} color">${fixed ? "" : `<button class="mdel" data-sa="delmode" data-k="${k}" aria-label="Delete ${esc(m.name)}" title="Delete">×</button>`}</div>
       ${m.temp == null ? `<div class="notemp">No heating</div>` : `<div class="step"><button data-sa="temp" data-k="${k}" data-d="-0.5" aria-label="Lower ${esc(m.name)}">−</button><b>${m.temp.toFixed(1)} °C</b><button data-sa="temp" data-k="${k}" data-d="0.5" aria-label="Raise ${esc(m.name)}">+</button></div>`}
+      ${m.temp == null ? `<div class="fan none"></div>` : `<label class="fan" title="A/C fan speed in this temperature's periods">${svg(P.fan)}<select data-sx="fan" data-k="${k}" aria-label="${esc(m.name)} A/C fan">${FAN_LEVELS.map(([v, l]) => `<option value="${v}" ${(m.fan || "") === v ? "selected" : ""}>${v ? "Fan " + l.toLowerCase() : "Fan unchanged"}</option>`).join("")}</select></label>`}
       <div class="sw">${SCH_SWATCH.map(c => `<button style="background:${c}" data-sa="color" data-k="${k}" data-v="${c}" aria-pressed="${c.toLowerCase() === m.color.toLowerCase()}" aria-label="Color ${c}"></button>`).join("")}</div></div>`;
     }).join("") + (n < 20 ? `<button class="addmode" data-sa="addmode">+ Add temperature</button>` : "");
     $("#sch-tsum").innerHTML = Object.values(modes).map(m => `<span><i class="sdot" style="--c:${m.color}"></i>${esc(m.name)}<small>${m.temp == null ? "off" : m.temp.toFixed(1) + "°"}</small></span>`).join("");
@@ -920,6 +966,7 @@ const sch = (() => {
     const x = e.target.dataset?.sx; if (!x || !sc()) return;
     if (x === "color") edit();
     if (x === "name") { const v = e.target.value.trim(); if (v) sc().modes[e.target.dataset.k].name = v; edit(); }
+    if (x === "fan") { sc().modes[e.target.dataset.k].fan = e.target.value || null; edit(); }
     if (x === "cp" && U.pop) cpCount();
   });
   root.addEventListener("submit", e => {
@@ -1068,13 +1115,20 @@ function renderDetail(){
   // Inputs
   const inputRow = i => {
     const lv = liveInput(t.options[i.key]);
-    return `<li class="row"><div class="rtop"><span class="ico ${i.icon === "heat" ? "heat" : ""}">${svg(P[i.icon])}</span>
-        <span class="rtxt"><span class="rname">${esc(i.label)}</span><span class="rsub">${esc(i.hint)}</span></span>
+    return `<li class="row"><div class="rtop"><span class="ico ${{ heat:"heat", snow:"cool" }[i.icon] || ""}">${svg(P[i.icon])}</span>
+        <span class="rtxt"><span class="rname">${esc(i.label)}${i.optional && !i.measure ? " <small>(optional)</small>" : ""}</span><span class="rsub">${esc(i.hint)}</span></span>
         <span class="chip" data-live="${esc(i.key)}" data-st="${esc(lv.st)}">${esc(lv.text)}</span></div>
       ${entityInput("in-" + i.key, i.key, d.text[i.key] ?? "", i.optional)}<p class="hint" id="h-${i.key}"></p></li>`;
   };
-  h += `<div class="sechead"><h3>Inputs</h3></div><ul class="rows" role="list">${REQUIRED.map(inputRow).join("")}</ul>`;
-  h += `<div class="sechead"><h3>Measurements</h3><span class="rsub">optional · shown on the device page</span></div><ul class="rows" role="list">${OPTIONAL.map(inputRow).join("")}</ul>`;
+  h += `<div class="sechead"><h3>Inputs</h3><span class="rsub">an underfloor heating relay, an A/C, or both</span></div><ul class="rows" role="list">${INPUT_ROWS.map(inputRow).join("")}</ul>`;
+
+  // Devices: which of the room's devices the thermostat may use.
+  h += `<div class="sechead"><h3>Devices</h3><span class="rsub">which ones this thermostat may use</span></div><div class="card">${DEVICES.map(dv => `<label class="cbrow" for="dv-${dv.key}">
+      <input type="checkbox" id="dv-${dv.key}" data-bind="device" data-key="${dv.key}" ${d.options[dv.key] !== false ? "checked" : ""}>
+      <span class="rtxt"><span class="rname">${esc(dv.label)}</span><span class="rsub" id="dvh-${dv.key}">${esc(dv.hint)}</span></span></label>`).join("")}
+    <p class="hint" id="h-devices" style="margin:10px 0 0"></p></div>`;
+
+  h += `<div class="sechead"><h3>Measurements</h3><span class="rsub">optional · shown on the device page</span></div><ul class="rows" role="list">${MEASURES.map(inputRow).join("")}</ul>`;
 
   // Hysteresis
   h += `<div class="sechead"><h3>Hysteresis</h3></div><div class="card"><div class="grid2">
@@ -1082,6 +1136,8 @@ function renderDetail(){
         <input class="in" id="p-deviation" type="number" inputmode="decimal" data-bind="param" data-key="deviation" min="0.1" max="5" step="0.1" value="${esc(d.options.deviation)}"><p class="hint" id="h-deviation"></p></div>
       <div class="field"><label class="l" for="p-window_grace">Window grace time (s)</label>
         <input class="in" id="p-window_grace" type="number" inputmode="numeric" data-bind="param" data-key="window_grace" min="0" max="3600" step="1" value="${esc(d.options.window_grace)}"><p class="hint" id="h-window_grace"></p></div>
+      <div class="field"><label class="l" for="p-cool_offset">Cooling offset (°C, A/C)</label>
+        <input class="in" id="p-cool_offset" type="number" inputmode="decimal" data-bind="param" data-key="cool_offset" min="0.5" max="10" step="0.1" value="${esc(d.options.cool_offset)}"><p class="hint" id="h-cool_offset">In Auto, the A/C cools to the target plus this offset.</p></div>
     </div><p class="hint" id="bandHint" style="margin:0"></p></div>`;
 
   // Name & area
@@ -1110,6 +1166,19 @@ function renderSettings(head, body, backBtn){
       <input class="in mono" type="text" id="s-master" list="dl-master_entity" data-bind="s.master" value="${esc(d.master)}" placeholder="No default (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <datalist id="dl-master_entity">${candidates("master_entity").map(c => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>
       <p class="hint" id="sh-master"></p></li></ul>`;
+  h += `<div class="sechead"><h3>A/C</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
+    <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
+        <span class="rtxt"><span class="rname">Outdoor temperature sensor</span><span class="rsub">In Auto mode, an A/C starts heating only while it is colder outside than the heating limit, and starts cooling only while it is warmer than the cooling limit. Without it, the room temperature alone decides.</span></span>
+        <span class="chip" data-olive></span></div>
+      <input class="in mono" type="text" id="s-outdoor" list="dl-outdoor_entity" data-bind="s.outdoor" value="${esc(d.outdoor)}" placeholder="Not used (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <datalist id="dl-outdoor_entity">${candidates("outdoor_entity").map(c => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>
+      <p class="hint" id="sh-outdoor"></p>
+      <div class="grid2" style="margin-top:12px">
+        <div class="field"><label class="l" for="s-heat-below">A/C heats when outside is below (°C)</label>
+          <input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}"><p class="hint" id="sh-ac_heat_below"></p></div>
+        <div class="field"><label class="l" for="s-cool-above">A/C cools when outside is above (°C)</label>
+          <input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}"><p class="hint" id="sh-ac_cool_above"></p></div>
+      </div></li></ul>`;
   if (d.schedule) h += sch.html();
   h += `<div id="saveRoot"></div>`;
   body.innerHTML = h;
@@ -1119,15 +1188,22 @@ function renderSettings(head, body, backBtn){
 // Refresh the hint, live chip and save bar without re-rendering the form.
 function updateSettingsUi(){
   const d = S.sdraft; if (!d) return;
-  const err = settingsError(d), v = d.master.trim();
+  const errs = settingsErrors(d), err = settingsError(d), v = d.master.trim(), o = d.outdoor.trim();
   const h = $("#sh-master");
-  if (h) h.innerHTML = err ? `<span class="bad">${esc(err)}</span>` : v ? inputHint("master_entity", v, null) : "No default: pick the master switch for each new thermostat.";
-  const inp = $("#s-master"); if (inp) inp.setAttribute("aria-invalid", err ? "true" : "false");
+  if (h) h.innerHTML = errs.master ? `<span class="bad">${esc(errs.master)}</span>` : v ? inputHint("master_entity", v, null) : "No default: pick the master switch for each new thermostat.";
+  const inp = $("#s-master"); if (inp) inp.setAttribute("aria-invalid", errs.master ? "true" : "false");
   const chip = root.querySelector("[data-slive]");
-  if (chip) { const lv = liveInput(err ? null : v || null); chip.textContent = lv.text; chip.dataset.st = lv.st; }
+  if (chip) { const lv = liveInput(errs.master ? null : v || null); chip.textContent = lv.text; chip.dataset.st = lv.st; }
+  const oh = $("#sh-outdoor");
+  if (oh) oh.innerHTML = errs.outdoor ? `<span class="bad">${esc(errs.outdoor)}</span>` : o ? inputHint("outdoor_entity", o, null) : "No outdoor sensor: Auto decides from the room temperature alone.";
+  const oin = $("#s-outdoor"); if (oin) oin.setAttribute("aria-invalid", errs.outdoor ? "true" : "false");
+  const ochip = root.querySelector("[data-olive]");
+  if (ochip) { const lv = liveInput(errs.outdoor ? null : o || null); ochip.textContent = lv.text; ochip.dataset.st = lv.st; }
+  for (const k of ["ac_heat_below", "ac_cool_above"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
   const sr = $("#saveRoot"); if (!sr) return;
-  const what = Object.keys(settingsChanges(d)).map(k => k === "schedule" ? "schedule" : "default master switch");
-  sr.innerHTML = what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(" and ")}</span>
+  const names = { schedule:"schedule", default_master_entity:"default master switch", outdoor_entity:"outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit" };
+  const what = Object.keys(settingsChanges(d)).map(k => names[k]);
+  sr.innerHTML = what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
       <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "";
 }
 
@@ -1143,9 +1219,12 @@ function statusHtml(t){
   const a = c.attributes, pend = S.pending[t.entry_id];
   const target = pend !== undefined ? pend : a.temperature;
   const mode = c.state;
-  const demand = st(t.entities.heat_demand);
+  const demand = st(t.entities.heat_demand), cdemand = st(t.entities.cool_demand);
   const act = actionText(t);
   const masterOff = st(t.options.master_entity)?.state === "off";
+  const modes = ["auto", "heat", "cool", "off"].filter(m => (a.hvac_modes || ["heat", "off"]).includes(m));
+  const ac = st(a.ac_entity || t.options.ac_entity), fan = ac?.attributes?.fan_mode;
+  const acText = !ac ? "" : ["unavailable","unknown"].includes(ac.state) ? ac.state : ac.state === "off" ? "off" : `${ac.state}${fan ? " · fan " + fan : ""}${a.ac_owned ? "" : " (by hand)"}`;
   // Override off: the schedule sets target and mode, and the controls are locked.
   const ovEnt = a.override_entity || t.entities.override, ov = a.override === true, lock = !ov ? "disabled" : "";
   const src = a.schedule_source === "custom" ? "Own schedule" : "Global schedule";
@@ -1159,17 +1238,19 @@ function statusHtml(t){
         <span class="val" aria-live="polite">${fmtT(target)} °C</span>
         <button class="iconbtn" data-act="target" data-delta="1" aria-label="Raise target" ${lock}>${svg(P.plus)}</button></div>
       <div class="seg${ov ? "" : " locked"}" role="group" aria-label="Mode">
-        <button data-act="mode" data-mode="heat" aria-pressed="${mode === "heat"}" ${lock}>${svg(P.heat)}Heat</button>
-        <button data-act="mode" data-mode="off" aria-pressed="${mode === "off"}" ${lock}>${svg(P.power)}Off</button></div>
+        ${modes.map(m => `<button data-act="mode" data-mode="${m}" aria-pressed="${mode === m}" ${lock}>${svg(P[{ auto:"auto", heat:"heat", cool:"snow", off:"power" }[m]])}${MODE_LABEL[m]}</button>`).join("")}</div>
     </div>
     <div class="ovline">
       <button class="ovsw" data-act="override" role="switch" aria-checked="${ov}" ${ovEnt ? "" : "disabled"}><span class="knob" aria-hidden="true"></span>Override</button>
       ${sched}
     </div>
-    ${masterOff ? `<p class="hint" style="grid-column:1/-1;margin:0">The master heating switch is off, so the relay is kept off. Settings can still be changed.</p>` : ""}
+    ${masterOff ? `<p class="hint" style="grid-column:1/-1;margin:0">The master heating switch is off, so heating is kept off${t.options.ac_entity ? " (the A/C may still cool)" : ""}. Settings can still be changed.</p>` : ""}
     <div class="chips">
-      <span class="chip" data-st="${act === "Heating" ? "heating" : ""}">${esc(act)}</span>
+      <span class="chip" data-st="${{ Heating:"heating", Cooling:"cooling" }[act] || ""}">${esc(act)}</span>
       <span class="chip" data-st="${demand?.state === "on" ? "on" : demand ? "" : "missing"}">Heat demand: ${esc(demand ? demand.state : "—")}</span>
+      ${cdemand ? `<span class="chip" data-st="${cdemand.state === "on" ? "on" : ""}">Cool demand: ${esc(cdemand.state)}</span>` : ""}
+      ${ac ? `<span class="chip" data-st="${{ heat:"heating", cool:"cooling" }[ac.state] || ""}">A/C: ${esc(acText)}</span>` : ""}
+      ${a.outdoor_temperature != null ? `<span class="chip">Outside: ${fmtT(a.outdoor_temperature)} °C</span>` : ""}
     </div>`;
 }
 
@@ -1180,10 +1261,12 @@ function entityInput(id, key, value, optional){
 function areaSelect(id, bind, value){
   return `<select class="in" id="${esc(id)}" data-bind="${bind}"><option value="">No area</option>${S.data.areas.map(a => `<option value="${esc(a.area_id)}" ${a.area_id === value ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`;
 }
-function bandText(opts, target){
-  const dev = num(opts.deviation), tg = num(target);
+function bandText(opts, target, hasAc){
+  const dev = num(opts.deviation), tg = num(target), off = num(opts.cool_offset);
   if (dev === null || tg === null) return "";
-  return `With the current target of ${tg.toFixed(1)} °C, heating starts at or below <b>${(tg - dev).toFixed(2)} °C</b> and stops at or above <b>${(tg + dev).toFixed(2)} °C</b>.`;
+  let txt = `With the current target of ${tg.toFixed(1)} °C, heating starts at or below <b>${(tg - dev).toFixed(2)} °C</b> and stops at or above <b>${(tg + dev).toFixed(2)} °C</b>.`;
+  if (hasAc && off !== null) { const ct = tg + off; txt += ` In Auto, the A/C cools from <b>${(ct + dev).toFixed(2)} °C</b> down to <b>${(ct - dev).toFixed(2)} °C</b>; in Cool, from ${(tg + dev).toFixed(2)} °C down to ${(tg - dev).toFixed(2)} °C.`; }
+  return txt;
 }
 function inputHint(key, text, err){
   if (err) return `<span class="bad">${esc(err)}</span>`;
@@ -1199,10 +1282,17 @@ function updateDraftUi(){
     const h = $("#h-" + i.key); if (h) h.innerHTML = inputHint(i.key, d.text[i.key] || "", errs[i.key]);
     const inp = $("#in-" + i.key); if (inp) inp.setAttribute("aria-invalid", errs[i.key] ? "true" : "false");
   }
-  for (const k of [...Object.keys(PARAMS), "name"]) {
+  for (const k of ["deviation", "window_grace", "name"]) {
     const h = $("#h-" + k); if (h) h.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : "";
   }
-  const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature);
+  const ch = $("#h-cool_offset"); if (ch) ch.innerHTML = errs.cool_offset ? `<span class="bad">${esc(errs.cool_offset)}</span>` : "In Auto, the A/C cools to the target plus this offset.";
+  const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature, !!(d.text.ac_entity || "").trim());
+  const dh = $("#h-devices"); if (dh) dh.innerHTML = errs.devices ? `<span class="bad">${esc(errs.devices)}</span>` : "";
+  for (const dv of DEVICES) {
+    const cb = $("#dv-" + dv.key), has = !!(d.text[dv.needs] || "").trim(); if (!cb) continue;
+    cb.disabled = !has;
+    const sub = $("#dvh-" + dv.key); if (sub) sub.textContent = has ? dv.hint : `Set the ${dv.needs === "ac_entity" ? "A/C" : "underfloor heating relay"} input to use it.`;
+  }
   const changes = draftChanges(d, t), n = Object.keys(changes).length + (changes.options ? Object.keys(changes.options).length - 1 : 0);
   const bad = Object.keys(errs).length > 0;
   const sr = $("#saveRoot"); if (!sr) return;
@@ -1229,7 +1319,7 @@ function renderSheet(){
         <p class="hint" id="nh-${i.key}">${esc(i.hint)}</p></div>`).join("") +
       `<div class="grid2"><div class="field"><label class="l" for="n-dev">Deviation (°C)</label><input class="in" id="n-dev" type="number" step="0.1" min="0.1" max="5" data-bind="n.param" data-key="deviation" value="${esc(n.options.deviation)}"></div>
         <div class="field"><label class="l" for="n-grace">Window grace time (s)</label><input class="in" id="n-grace" type="number" step="1" min="0" max="3600" data-bind="n.param" data-key="window_grace" value="${esc(n.options.window_grace)}"></div></div>
-      <p class="hint" style="margin:0">The thermostat starts in Off mode with a target of 22 °C.</p>`;
+      <p class="hint" style="margin:0">Choose an underfloor heating relay, an A/C, or both. The thermostat starts in Off mode with a target of 22 °C. Which devices it uses, and the A/C&rsquo;s cooling offset, can be changed on its page.</p>`;
     foot = `<button class="btn" data-act="sheet-close">Cancel</button><button class="btn primary" id="n-go" data-act="do-new" ${newReady() && !S.busy ? "" : "disabled"}>${S.busy ? "Creating…" : "Create thermostat"}</button>`;
   } else if (s.type === "delete") {
     const t = thermo(s.id); if (!t) { S.sheet = null; r.innerHTML = ""; return; }
@@ -1248,6 +1338,7 @@ function newReady(){
   const n = S.sheet?.draft; if (!n) return false;
   if (!n.name.trim()) return false;
   if (INPUTS.some(i => inputError(i, n.text[i.key]))) return false;
+  if (!(n.text.heater_entity || "").trim() && !(n.text.ac_entity || "").trim()) return false;
   return Object.entries(PARAMS).every(([k, p]) => { const v = num(n.options[k]); return v !== null && v >= p.min && v <= p.max; });
 }
 function updateNewUi(){
@@ -1332,7 +1423,7 @@ function updateLive(){
     if (same) [...sc.querySelectorAll("[data-act]")].find(same)?.focus({ preventScroll:true });
   }
   const ha = root.querySelector("[data-headact]"); if (ha) ha.textContent = actionText(t);
-  const band = $("#bandHint"); if (band && S.draft) band.innerHTML = bandText(S.draft.options, c?.attributes?.temperature);
+  const band = $("#bandHint"); if (band && S.draft) band.innerHTML = bandText(S.draft.options, c?.attributes?.temperature, !!(S.draft.text.ac_entity || "").trim());
 }
 
 /* ---------- target temperature (debounced) ---------- */
@@ -1343,7 +1434,7 @@ function stepTarget(delta){
   const next = Math.min(TARGET.max, Math.max(TARGET.min, Math.round((base + delta * TARGET.step) * 10) / 10));
   S.pending[t.entry_id] = next;
   const v = $("#statusCard .val"); if (v) v.textContent = `${fmtT(next)} °C`;
-  const band = $("#bandHint"); if (band && S.draft) band.innerHTML = bandText(S.draft.options, next);
+  const band = $("#bandHint"); if (band && S.draft) band.innerHTML = bandText(S.draft.options, next, !!(S.draft.text.ac_entity || "").trim());
   clearTimeout(targetTimers[t.entry_id]);
   const eid = t.entities.climate, id = t.entry_id;
   targetTimers[id] = setTimeout(() => {
@@ -1404,10 +1495,10 @@ const ACT = {
     const ok = await act(() => api("PATCH", "magnolia_thermostat/thermostats/" + t.entry_id, body), "Saved " + (d.name.trim() || t.title));
     if (ok) { const nt = cur(); if (nt) S.draft = newDraft(nt); render(); }
   },
-  "new": () => openSheet({ type:"new", draft:{ name:"", area_id:"", text:{ master_entity: settings().default_master_entity || "" }, options:{ deviation:PARAMS.deviation.def, window_grace:PARAMS.window_grace.def } } }),
+  "new": () => openSheet({ type:"new", draft:{ name:"", area_id:"", text:{ master_entity: settings().default_master_entity || "" }, options:{ deviation:PARAMS.deviation.def, window_grace:PARAMS.window_grace.def, cool_offset:PARAMS.cool_offset.def } } }),
   "do-new": async () => {
     const n = S.sheet.draft; if (!newReady()) return;
-    const options = { deviation:num(n.options.deviation), window_grace:num(n.options.window_grace) };
+    const options = { deviation:num(n.options.deviation), window_grace:num(n.options.window_grace), cool_offset:num(n.options.cool_offset) };
     for (const i of INPUTS) { const v = (n.text[i.key] || "").trim(); if (v) options[i.key] = v; }
     let created = null;
     const ok = await act(async () => { created = await api("POST", "magnolia_thermostat/thermostats", { name:n.name.trim(), area_id:n.area_id || null, options }); }, "Thermostat created", true);
@@ -1441,6 +1532,7 @@ function bind(el){
     case "q": S.q = v; renderRail(); break;
     case "input": if (d) { d.text[key] = v; updateDraftUi(); } break;
     case "param": if (d) { d.options[key] = v; updateDraftUi(); } break;
+    case "device": if (d) { d.options[key] = el.checked; updateDraftUi(); } break;
     case "name": if (d) { d.name = v; updateDraftUi(); } break;
     case "area": if (d) { d.area_id = v; updateDraftUi(); } break;
     case "custom": if (d && d.custom !== el.checked) {
@@ -1449,6 +1541,8 @@ function bind(el){
       render();
     } break;
     case "s.master": if (S.sdraft) { S.sdraft.master = v; updateSettingsUi(); } break;
+    case "s.outdoor": if (S.sdraft) { S.sdraft.outdoor = v; updateSettingsUi(); } break;
+    case "s.num": if (S.sdraft) { S.sdraft[key] = v; updateSettingsUi(); } break;
     case "n.name": if (n) { n.name = v; updateNewUi(); } break;
     case "n.area": if (n) { n.area_id = v; updateNewUi(); } break;
     case "n.input": if (n) { n.text[key] = v; updateNewUi(); } break;

@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from .const import CONF_ENTRY_TYPE, DOMAIN, ENTITY_KEYS, ENTRY_TYPE_HUB
 
@@ -19,6 +20,8 @@ class ThermostatRuntime:
     entity_options: dict[str, Any]
     # Hysteresis memory, owned by the climate entity.
     heat_demand: bool = False
+    # Cooling hysteresis memory, used by the A/C. Owned by the climate entity.
+    cool_demand: bool = False
     # Override switch: on = manual control, off = the schedule sets target and mode.
     # Restored by the climate entity, which keeps it in its state attributes.
     override: bool = False
@@ -50,3 +53,10 @@ def hub_entry(hass: HomeAssistant) -> ConfigEntry | None:
 def entity_options(options: dict[str, Any]) -> dict[str, Any]:
     """Return only the options that name input entities."""
     return {key: options.get(key) for key in ENTITY_KEYS}
+
+
+def remove_stale_entity(hass: HomeAssistant, platform: str, entry_id: str, key: str) -> None:
+    """Remove an entity whose input was cleared, so it doesn't linger as unavailable."""
+    ent_reg = er.async_get(hass)
+    if entity_id := ent_reg.async_get_entity_id(platform, DOMAIN, f"{entry_id}_{key}"):
+        ent_reg.async_remove(entity_id)

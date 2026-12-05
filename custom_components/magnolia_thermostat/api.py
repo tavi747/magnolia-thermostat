@@ -21,12 +21,16 @@ from homeassistant.helpers import (
     entity_registry as er,
 )
 
-from .config_flow import OPTIONAL_SENSOR_CLASSES, settings_schema
+from .config_flow import OPTIONAL_SENSOR_CLASSES, device_errors, settings_schema
 from .const import (
+    CONF_AC,
+    CONF_AC_COOL_ABOVE,
+    CONF_AC_HEAT_BELOW,
     CONF_AREA,
     CONF_CUSTOM_SCHEDULE,
     CONF_DEFAULT_MASTER,
     CONF_HEATER,
+    CONF_OUTDOOR,
     CONF_SCHEDULE,
     SCHEDULE_KEYS,
     SIGNAL_SCHEDULE,
@@ -34,7 +38,12 @@ from .const import (
     CONF_SENSOR,
     CONF_THERMOSTAT_REQUEST,
     CONF_WINDOW,
+    DEFAULT_AC_COOL_ABOVE,
+    DEFAULT_AC_HEAT_BELOW,
     DOMAIN,
+    MAX_OUTDOOR_LIMIT,
+    MIN_OUTDOOR_LIMIT,
+    OPTIONAL_INPUT_KEYS,
     OPTIONAL_SENSOR_KEYS,
 )
 from .data import hub_entry, is_hub, thermostat_entries
@@ -47,10 +56,24 @@ INPUT_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_WINDOW: (("binary_sensor",), None),
     CONF_SENSOR: (("sensor",), "temperature"),
     CONF_HEATER: (("switch", "light"), None),
+    CONF_AC: (("climate",), None),
     **{
         key: (("sensor",), device_class.value)
         for key, device_class in OPTIONAL_SENSOR_CLASSES.items()
     },
+}
+
+
+# Entities offered for the global settings (not thermostat options).
+SETTINGS_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
+    CONF_OUTDOOR: (("sensor",), "temperature"),
+}
+
+# Messages for the config flow's device errors.
+DEVICE_ERRORS = {
+    "no_device": "Choose a heating relay, an A/C, or both",
+    "own_thermostat": "The A/C can't be one of these thermostats",
+    "ac_already_configured": "This A/C is already controlled by another thermostat",
 }
 
 
@@ -115,12 +138,12 @@ class _ThermostatView(HomeAssistantView):
     ) -> dict[str, Any]:
         """Validate a full set of options, as the config flow would.
 
-        An optional sensor given as "" or null is removed.
+        An optional input given as "" or null is removed.
         """
         raw = {
             key: value
             for key, value in raw.items()
-            if not (key in OPTIONAL_SENSOR_KEYS and value in ("", None))
+            if not (key in (*OPTIONAL_INPUT_KEYS, *OPTIONAL_SENSOR_KEYS) and value in ("", None))
         }
         try:
             options = settings_schema()(raw)
@@ -139,15 +162,15 @@ class _ThermostatView(HomeAssistantView):
             if device_class and state.attributes.get("device_class") != device_class:
                 raise _BadRequest(f"{entity_id} is not a {device_class} sensor")
 
-        # One thermostat per relay: two controllers on one relay would fight.
+        # One thermostat per relay and per A/C: two controllers would fight.
         for other in thermostat_entries(self.hass):
-            if (
-                other.entry_id != exclude_entry_id
-                and other.options.get(CONF_HEATER) == options[CONF_HEATER]
-            ):
-                raise _BadRequest(
-                    f"{options[CONF_HEATER]} is already controlled by {other.title}"
-                )
+            if other.entry_id == exclude_entry_id:
+                continue
+            for key in (CONF_HEATER, CONF_AC):
+                if options.get(key) and other.options.get(key) == options[key]:
+                    raise _BadRequest(f"{options[key]} is already controlled by {other.title}")
+        if errors := device_errors(self.hass, options, exclude_entry_id):
+            raise _BadRequest(DEVICE_ERRORS.get(next(iter(errors.values())), "Invalid devices"))
         return options
 
     @staticmethod
@@ -203,12 +226,13 @@ class ThermostatStateView(_ThermostatView):
             )
         thermostats.sort(key=lambda t: t["title"].lower())
 
-        candidates: dict[str, list[dict[str, str]]] = {key: [] for key in INPUT_FILTERS}
+        filters = {**INPUT_FILTERS, **SETTINGS_FILTERS}
+        candidates: dict[str, list[dict[str, str]]] = {key: [] for key in filters}
         for state in self.hass.states.async_all():
             reg = ent_reg.async_get(state.entity_id)
             if reg is not None and reg.platform == DOMAIN:
-                continue  # never offer this integration's own mirror entities
-            for key, (domains, device_class) in INPUT_FILTERS.items():
+                continue  # never offer this integration's own entities
+            for key, (domains, device_class) in filters.items():
                 if state.domain not in domains:
                     continue
                 if device_class and state.attributes.get("device_class") != device_class:
@@ -234,6 +258,9 @@ class ThermostatStateView(_ThermostatView):
         settings = {
             CONF_DEFAULT_MASTER: options.get(CONF_DEFAULT_MASTER),
             CONF_SCHEDULE: options.get(CONF_SCHEDULE) or default_schedule(),
+            CONF_OUTDOOR: options.get(CONF_OUTDOOR),
+            CONF_AC_HEAT_BELOW: options.get(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW),
+            CONF_AC_COOL_ABOVE: options.get(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE),
         }
         return self.json(
             {
@@ -369,14 +396,33 @@ class SettingsView(_ThermostatView):
                     options[CONF_SCHEDULE] = validate_schedule(body[CONF_SCHEDULE])
                 except ValueError as err:
                     raise _BadRequest(str(err)) from err
+            if CONF_OUTDOOR in body:
+                value = body[CONF_OUTDOOR]
+                if value in (None, ""):
+                    options.pop(CONF_OUTDOOR, None)
+                else:
+                    state = self.hass.states.get(value) if isinstance(value, str) else None
+                    if state is None or state.domain != "sensor":
+                        raise _BadRequest(f"{value} is not a sensor")
+                    if state.attributes.get("device_class") != "temperature":
+                        raise _BadRequest(f"{value} is not a temperature sensor")
+                    options[CONF_OUTDOOR] = value
+            for key in (CONF_AC_HEAT_BELOW, CONF_AC_COOL_ABOVE):
+                if key in body:
+                    value = body[key]
+                    if isinstance(value, bool) or not isinstance(value, (int, float)):
+                        raise _BadRequest(f"'{key}' must be a number")
+                    if not MIN_OUTDOOR_LIMIT <= value <= MAX_OUTDOOR_LIMIT:
+                        raise _BadRequest(
+                            f"'{key}' must be between {MIN_OUTDOOR_LIMIT:g} and {MAX_OUTDOOR_LIMIT:g} °C"
+                        )
+                    options[key] = round(float(value), 1)
         except _BadRequest as bad:
             return self._bad(bad)
 
         # The hub has no update listener, so this never reloads anything.
         if options != dict(hub.options):
-            schedule_changed = options.get(CONF_SCHEDULE) != hub.options.get(CONF_SCHEDULE)
             self.hass.config_entries.async_update_entry(hub, options=options)
-            if schedule_changed:
-                # Thermostats on the global schedule apply it at once.
-                async_dispatcher_send(self.hass, SIGNAL_SCHEDULE)
+            # Thermostats apply the schedule and outdoor settings at once.
+            async_dispatcher_send(self.hass, SIGNAL_SCHEDULE)
         return self.json({"ok": True})
