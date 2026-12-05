@@ -19,8 +19,12 @@ hysteresis" blueprint:
 A room may also have an A/C (a climate entity), which can heat and cool. Each
 device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own.
 
-* The A/C heats on the same heat demand as the relay, and only while the master
-  switch is on. It does not wait for the physical thermostat's request.
+* By default the A/C regulates itself (it suits inverter A/Cs): while it may
+  run, it stays on and the thermostat only sets its mode (heat or cool), its
+  setpoint and its fan. With "on/off" control it is instead switched on and
+  off on the room sensor's heat and cool demand, like the relay.
+* The A/C heats only while the master switch is on. It does not wait for the
+  physical thermostat's request.
 * Cooling has its own hysteresis around a cooling target: the target itself in
   Cool mode, the target plus the cooling offset in Auto mode, so heating and
   cooling never chase each other around one temperature.
@@ -111,7 +115,9 @@ from .const import (
     ATTR_SCHEDULE_MODE,
     ATTR_OUTDOOR_TEMPERATURE,
     ATTR_SCHEDULE_SOURCE,
+    AC_CONTROL_ON_OFF,
     CONF_AC,
+    CONF_AC_CONTROL,
     CONF_AC_COOL_ABOVE,
     CONF_AC_COOL_ENABLED,
     CONF_AC_HEAT_BELOW,
@@ -491,6 +497,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return HVACAction.HEATING
         if self._ac_owned and self._ac:
             ac_state = self.hass.states.get(self._ac)
+            # An A/C that regulates itself reports whether it is heating or idle.
+            reported = ac_state.attributes.get("hvac_action") if ac_state else None
+            if reported in (HVACAction.HEATING, HVACAction.COOLING, HVACAction.IDLE):
+                return HVACAction(reported)
             if ac_state is not None and ac_state.state == HVACMode.HEAT:
                 return HVACAction.HEATING
             if ac_state is not None and ac_state.state == HVACMode.COOL:
@@ -686,21 +696,54 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 self._take_over_ac(ac_state)
 
             if self._ac:
-                ac_mode: str | None = None
-                if (
+                heat_ok = (
                     self._ac_heat_available
                     and can_heat
-                    and self._heat_demand
                     and self._outdoor_allows(HVACMode.HEAT, ac_state)
-                ):
+                )
+                cool_ok = bool(may_cool and temperature is not None and window_ok)
+                ac_mode: str | None = None
+                if self._ac_self_regulates:
+                    ac_mode = self._pick_ac_mode(heat_ok, cool_ok, temperature)
+                elif heat_ok and self._heat_demand:
                     ac_mode = HVACMode.HEAT
-                elif may_cool and temperature is not None and window_ok and self._cool_demand:
+                elif cool_ok and self._cool_demand:
                     ac_mode = HVACMode.COOL
                 self._ac_mode = ac_mode
                 await self._async_drive_ac(ac_state, ac_mode)
 
             self.async_write_ha_state()
             async_dispatcher_send(self.hass, signal_state(self._entry.entry_id))
+
+    @property
+    def _ac_self_regulates(self) -> bool:
+        """The A/C stays on and regulates itself (default), or is switched on and off."""
+        return self._option(CONF_AC_CONTROL, None) != AC_CONTROL_ON_OFF
+
+    def _pick_ac_mode(self, heat_ok: bool, cool_ok: bool, temperature: float | None) -> str | None:
+        """Choose heat or cool for an A/C that regulates itself.
+
+        A new demand decides (the room dropped below the heating threshold or
+        rose above the cooling one). Otherwise the A/C keeps its mode while it
+        may, so it doesn't flip in the comfortable band. Starting fresh with
+        both allowed, the room temperature picks the nearer one.
+        """
+        if heat_ok and self._heat_demand:
+            return HVACMode.HEAT
+        if cool_ok and self._cool_demand:
+            return HVACMode.COOL
+        if self._ac_mode == HVACMode.HEAT and heat_ok:
+            return HVACMode.HEAT
+        if self._ac_mode == HVACMode.COOL and cool_ok:
+            return HVACMode.COOL
+        if heat_ok and cool_ok and temperature is not None:
+            middle = (self._target() + self._cool_target()) / 2
+            return HVACMode.HEAT if temperature <= middle else HVACMode.COOL
+        if heat_ok:
+            return HVACMode.HEAT
+        if cool_ok:
+            return HVACMode.COOL
+        return None
 
     @callback
     def _take_over_ac(self, ac_state: State | None) -> None:

@@ -75,6 +75,11 @@
       "apply_schedule": {
         "default": "mdi:calendar-sync"
       }
+    },
+    "select": {
+      "ac_control": {
+        "default": "mdi:air-conditioner"
+      }
     }
   }
 }

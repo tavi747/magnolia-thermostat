@@ -437,6 +437,11 @@ const DEVICES = [
   { key:"ac_heat_enabled", needs:"ac_entity", label:"A/C heating", hint:"Heat with the A/C." },
   { key:"ac_cool_enabled", needs:"ac_entity", label:"A/C cooling", hint:"Cool with the A/C." },
 ];
+// How the thermostat drives the A/C.
+const AC_CONTROLS = [
+  ["setpoint", "A/C regulates itself", "The A/C stays on; the thermostat sets its mode (heat or cool), setpoint and fan. Best for inverter A/Cs."],
+  ["on_off", "On/off by room sensor", "The room sensor switches the A/C on and off, like the underfloor relay."],
+];
 // A/C fan level of each schedule temperature; mapped to each A/C's own fan modes.
 const FAN_LEVELS = [["", "Unchanged"], ["auto", "Auto"], ["quiet", "Quiet"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]];
 const MODE_LABEL = { auto:"Auto", heat:"Heat", cool:"Cool", off:"Off" };
@@ -518,6 +523,7 @@ function newDraft(t){
   const options = { ...t.options };
   for (const [k, p] of Object.entries(PARAMS)) if (options[k] == null) options[k] = p.def;
   for (const dv of DEVICES) options[dv.key] = options[dv.key] !== false;
+  if (options.ac_control !== "on_off") options.ac_control = "setpoint";
   return { id:t.entry_id, name:t.title, area_id:t.area_id || "", options, text,
     custom: !!t.options.custom_schedule, schedule: t.options.schedule ? clone(t.options.schedule) : null };
 }
@@ -544,6 +550,7 @@ function draftChanges(d, t){
   for (const i of INPUTS) { const v = (d.text[i.key] || "").trim(); if (v !== (t.options[i.key] || "")) opts[i.key] = v; }
   for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v !== num(t.options[k] ?? p.def)) opts[k] = v; }
   for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
+  if (d.options.ac_control !== (t.options.ac_control === "on_off" ? "on_off" : "setpoint")) opts.ac_control = d.options.ac_control;
   if (d.custom !== !!t.options.custom_schedule) opts.custom_schedule = d.custom;
   if (d.schedule && canon(d.schedule) !== canon(t.options.schedule ?? null)) opts.schedule = d.schedule;
   if (Object.keys(opts).length) body.options = opts;
@@ -1127,7 +1134,10 @@ function renderDetail(){
   h += `<div class="sechead"><h3>Devices</h3><span class="rsub">which ones this thermostat may use</span></div><div class="card">${DEVICES.map(dv => `<label class="cbrow" for="dv-${dv.key}">
       <input type="checkbox" id="dv-${dv.key}" data-bind="device" data-key="${dv.key}" ${d.options[dv.key] !== false ? "checked" : ""}>
       <span class="rtxt"><span class="rname">${esc(dv.label)}</span><span class="rsub" id="dvh-${dv.key}">${esc(dv.hint)}</span></span></label>`).join("")}
-    <p class="hint" id="h-devices" style="margin:10px 0 0"></p></div>`;
+    <p class="hint" id="h-devices" style="margin:10px 0 0"></p>
+    <div class="field" style="margin:14px 0 0"><label class="l" for="f-ac_control">A/C control</label>
+      <select class="in" id="f-ac_control" data-bind="acctl">${AC_CONTROLS.map(([v, l]) => `<option value="${v}" ${d.options.ac_control === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+      <p class="hint" id="h-ac_control"></p></div></div>`;
 
   h += `<div class="sechead"><h3>Measurements</h3><span class="rsub">optional · shown on the device page</span></div><ul class="rows" role="list">${MEASURES.map(inputRow).join("")}</ul>`;
 
@@ -1289,6 +1299,9 @@ function updateDraftUi(){
   }
   const ch = $("#h-cool_offset"); if (ch) ch.innerHTML = errs.cool_offset ? `<span class="bad">${esc(errs.cool_offset)}</span>` : "In Auto, the A/C cools to the target plus this offset.";
   const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature, !!(d.text.ac_entity || "").trim());
+  const acc = $("#f-ac_control"), hasAc = !!(d.text.ac_entity || "").trim();
+  if (acc) acc.disabled = !hasAc;
+  const ach = $("#h-ac_control"); if (ach) ach.textContent = hasAc ? (AC_CONTROLS.find(c => c[0] === d.options.ac_control) || AC_CONTROLS[0])[2] : "Set the A/C input to use it.";
   const dh = $("#h-devices"); if (dh) dh.innerHTML = errs.devices ? `<span class="bad">${esc(errs.devices)}</span>` : "";
   for (const dv of DEVICES) {
     const cb = $("#dv-" + dv.key), has = !!(d.text[dv.needs] || "").trim(); if (!cb) continue;
@@ -1541,6 +1554,7 @@ function bind(el){
     case "input": if (d) { d.text[key] = v; updateDraftUi(); } break;
     case "param": if (d) { d.options[key] = v; updateDraftUi(); } break;
     case "device": if (d) { d.options[key] = el.checked; updateDraftUi(); } break;
+    case "acctl": if (d) { d.options.ac_control = v; updateDraftUi(); } break;
     case "name": if (d) { d.name = v; updateDraftUi(); } break;
     case "area": if (d) { d.area_id = v; updateDraftUi(); } break;
     case "custom": if (d && d.custom !== el.checked) {
