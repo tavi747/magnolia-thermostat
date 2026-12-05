@@ -598,16 +598,26 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         With no outdoor reading the room temperature alone decides. An A/C that
         already runs in this mode for the thermostat keeps running until the
         room is comfortable, so a reading near the limit can't flap it.
+
+        One rule holds in every mode and also stops an A/C that already cools:
+        below the heating limit it is heating weather, so the A/C never cools.
         """
-        if self._attr_hvac_mode != HVACMode.AUTO or self._outdoor_temperature is None:
+        if self._outdoor_temperature is None:
+            return True
+        if ac_mode == HVACMode.COOL and self._outdoor_temperature < self._heat_below:
+            return False
+        if self._attr_hvac_mode != HVACMode.AUTO:
             return True
         if self._ac_owned and ac_state is not None and ac_state.state == ac_mode:
             return True
         if ac_mode == HVACMode.HEAT:
-            limit = float(self._hub_option(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW))
-            return self._outdoor_temperature < limit
+            return self._outdoor_temperature < self._heat_below
         limit = float(self._hub_option(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE))
         return self._outdoor_temperature > limit
+
+    @property
+    def _heat_below(self) -> float:
+        return float(self._hub_option(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW))
 
     def _update_outdoor_temperature(self) -> None:
         outdoor = self._hub_option(CONF_OUTDOOR) if self._ac else None
@@ -628,6 +638,15 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             deviation = self._deviation
             mode = self._attr_hvac_mode
 
+            ac_state = self.hass.states.get(self._ac) if self._ac else None
+            # Cooling is requested only when the A/C may cool now: in Cool or
+            # Auto mode, with A/C cooling on, and the outdoor temperature allowing it.
+            may_cool = (
+                self._ac_cool_available
+                and mode in _COOLING_MODES
+                and self._outdoor_allows(HVACMode.COOL, ac_state)
+            )
+
             # Hysteresis memories; only updated while the temperature is known.
             if temperature is not None:
                 lower = round(target - deviation, 2)
@@ -636,9 +655,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     temperature < upper and self._heat_demand
                 )
                 cool_target = self._cool_target()
-                self._cool_demand = temperature >= round(cool_target + deviation, 2) or (
-                    temperature > round(cool_target - deviation, 2) and self._cool_demand
+                self._cool_demand = may_cool and (
+                    temperature >= round(cool_target + deviation, 2)
+                    or (temperature > round(cool_target - deviation, 2) and self._cool_demand)
                 )
+            elif not may_cool:
+                self._cool_demand = False
 
             master_on = self._is_on(self._master)
             window_ok = self._window_allows_heating()
@@ -650,7 +672,6 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 await self._async_switch_relay(relay_on)
 
             if self._ac:
-                ac_state = self.hass.states.get(self._ac)
                 ac_mode: str | None = None
                 if (
                     self._ac_heat_available
@@ -659,14 +680,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     and self._outdoor_allows(HVACMode.HEAT, ac_state)
                 ):
                     ac_mode = HVACMode.HEAT
-                elif (
-                    self._ac_cool_available
-                    and temperature is not None
-                    and mode in _COOLING_MODES
-                    and window_ok
-                    and self._cool_demand
-                    and self._outdoor_allows(HVACMode.COOL, ac_state)
-                ):
+                elif may_cool and temperature is not None and window_ok and self._cool_demand:
                     ac_mode = HVACMode.COOL
                 self._ac_mode = ac_mode
                 await self._async_drive_ac(ac_state, ac_mode)

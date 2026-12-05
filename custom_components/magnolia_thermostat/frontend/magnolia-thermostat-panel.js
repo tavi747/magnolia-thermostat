@@ -1168,7 +1168,7 @@ function renderSettings(head, body, backBtn){
       <p class="hint" id="sh-master"></p></li></ul>`;
   h += `<div class="sechead"><h3>A/C</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
     <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
-        <span class="rtxt"><span class="rname">Outdoor temperature sensor</span><span class="rsub">In Auto mode, an A/C starts heating only while it is colder outside than the heating limit, and starts cooling only while it is warmer than the cooling limit. Without it, the room temperature alone decides.</span></span>
+        <span class="rtxt"><span class="rname">Outdoor temperature sensor</span><span class="rsub">In Auto mode, an A/C starts heating only while it is colder outside than the heating limit, and starts cooling only while it is warmer than the cooling limit. Below the heating limit it never cools, in any mode. Without it, the room temperature alone decides.</span></span>
         <span class="chip" data-olive></span></div>
       <input class="in mono" type="text" id="s-outdoor" list="dl-outdoor_entity" data-bind="s.outdoor" value="${esc(d.outdoor)}" placeholder="Not used (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <datalist id="dl-outdoor_entity">${candidates("outdoor_entity").map(c => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>

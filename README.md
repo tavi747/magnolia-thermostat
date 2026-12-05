@@ -50,7 +50,7 @@ The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** w
 - the A/C starts **heating** only while it is colder outside than **A/C heats when outside is below** (default 20 °C)
 - it starts **cooling** only while it is warmer outside than **A/C cools when outside is above** (default 18 °C)
 
-Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. Without an outdoor sensor, the room temperature alone decides. The underfloor heating doesn't look at the outdoor temperature.
+Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. One rule is absolute: while it is colder outside than the heating limit, there is no cool demand and the A/C never cools, in any mode, and an A/C that is cooling is stopped. Without an outdoor sensor, the room temperature alone decides. The underfloor heating doesn't look at the outdoor temperature.
 
 **Setpoint and fan.** The A/C gets the target (rounded to its step and kept within its range) and the fan speed of the schedule period in effect (see below). Both are sent when the A/C starts and whenever they change, so a change made on the A/C's remote lasts until the next period.
 
