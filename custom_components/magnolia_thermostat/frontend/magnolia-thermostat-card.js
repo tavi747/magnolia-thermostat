@@ -36,11 +36,13 @@
     heat_demand: { label: "Heat demand", icon: "mdi:fire" },
     cool_demand: { label: "Cool demand", icon: "mdi:snowflake" },
     ac: { label: "A/C", icon: "mdi:air-conditioner" },
+    fan: { label: "A/C fan", icon: "mdi:fan" },
     outdoor: { label: "Outside", icon: "mdi:home-thermometer-outline" },
     mode: { label: "Mode", icon: "mdi:power" },
     thresholds: { label: "On / off at", icon: "mdi:arrow-expand-vertical" },
   };
-  const DEFAULT_FIELDS = ["temperature", "target", "power", "energy_month", "cost_month", "window"];
+  // "fan" shows only on thermostats with an A/C.
+  const DEFAULT_FIELDS = ["temperature", "target", "fan", "power", "energy_month", "cost_month", "window"];
 
   // Companion entities, keyed by the integration's translation keys.
   const ROLES = [
@@ -117,6 +119,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .tile[data-f=temperature] .l ha-icon{color:#29b6f6}
 .tile[data-f=power] .l ha-icon,.tile.on[data-f=relay] .l ha-icon,.tile.on[data-f=heat_demand] .l ha-icon{color:var(--ct-heat)}
 .tile.open[data-f=window] .l ha-icon{color:var(--ct-cold)}
+.tile.on[data-f=fan] .l ha-icon{color:var(--primary-color);display:inline-flex;animation:ct-spin 2.4s linear infinite}
+@media (prefers-reduced-motion:reduce){.tile.on[data-f=fan] .l ha-icon{animation:none}}
 .ctl{display:flex;align-items:center;gap:8px}
 .ctl button{border:0;cursor:pointer;display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;
   background:rgba(127,127,127,.14);color:var(--primary-text-color);transition:background .2s,color .2s,transform .1s;-webkit-tap-highlight-color:transparent}
@@ -1051,6 +1055,14 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
           const fan = s && s.attributes.fan_mode;
           const value = !isKnown(s) ? "—" : s.state === "off" ? "Off" : `${MODE_TEXT[s.state] || s.state}${fan ? " · " + fan : ""}`;
           return { show: !!a.ac_entity, id: a.ac_entity, value, cls: isKnown(s) && s.state !== "off" ? "on" : "" };
+        }
+        case "fan": {
+          // The A/C's own fan mode, as the A/C names it (Auto, Low, 3...).
+          const s = a.ac_entity && h.states[a.ac_entity];
+          const fan = s && s.attributes.fan_mode;
+          const running = isKnown(s) && s.state !== "off";
+          const value = !isKnown(s) ? "—" : !running ? "Off" : fan ? String(fan).charAt(0).toUpperCase() + String(fan).slice(1) : "—";
+          return { show: !!a.ac_entity, id: a.ac_entity, value, cls: running && fan ? "on" : "", icon: running ? "mdi:fan" : "mdi:fan-off" };
         }
         case "outdoor":
           return { show: a.outdoor_temperature != null, id, value: temp(num(a.outdoor_temperature)) };
