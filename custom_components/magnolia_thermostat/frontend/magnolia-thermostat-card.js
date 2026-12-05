@@ -46,7 +46,7 @@
   const ROLES = [
     "master", "thermostat_request", "window", "heater", "heat_demand", "cool_demand",
     "power", "current", "voltage", "energy_month", "energy_today",
-    "deviation", "window_grace", "cool_offset",
+    "deviation", "window_grace", "cool_offset", "apply_schedule",
   ];
   const MODE_TEXT = { auto: "Auto", heat: "Heat", cool: "Cool", off: "Off" };
 
@@ -58,6 +58,7 @@
     show_window: true,
     show_request: true,
     show_controls: true,
+    show_apply: true,
     animations: true,
   };
 
@@ -126,6 +127,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .ctl button ha-icon{--mdc-icon-size:22px}
 .ctl .mode.on{background:var(--ct-heat);color:#fff}
 .ctl .ovr.on{background:var(--warning-color,#ffa726);color:#fff}
+.ctl .apply.busy ha-icon{animation:ct-spin .8s linear}
+@keyframes ct-spin{to{transform:rotate(360deg)}}
 .ctl.locked .set .tl{color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0 6px}
 .ctl .set{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;height:44px;border-radius:12px;background:var(--ct-tile)}
 .ctl .set .tv{font-size:20px;font-weight:600;line-height:22px;color:var(--primary-text-color);font-variant-numeric:tabular-nums}
@@ -755,6 +758,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       <div class="set"><span class="tv">--</span><span class="tl">Target</span></div>
       <button class="plus" aria-label="Raise target temperature"><ha-icon icon="mdi:plus"></ha-icon></button>
       <button class="ovr hidden" role="switch" aria-checked="false" aria-label="Override: control by hand instead of the schedule" title="Override"><ha-icon icon="mdi:hand-back-right"></ha-icon></button>
+      <button class="apply hidden" aria-label="Apply schedule: turn Override off and apply the current period now" title="Apply schedule"><ha-icon icon="mdi:calendar-sync"></ha-icon></button>
     </div>
   </div>
 </ha-card>`;
@@ -762,7 +766,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._el = {
         card: $("ha-card"), name: $(".name"), win: $(".win"), winIcon: $(".win ha-icon"), winText: $(".win span"),
         status: $(".status.main"), req: $(".req"), rtxt: $(".rtxt"), stxt: $(".stxt"), illus: $(".illus"), canvas: $("canvas"), tiles: $(".tiles"),
-        ctl: $(".ctl"), mode: $(".mode"), minus: $(".minus"), plus: $(".plus"), set: $(".set"), tv: $(".tv"), tl: $(".set .tl"), ovr: $(".ovr"),
+        ctl: $(".ctl"), mode: $(".mode"), minus: $(".minus"), plus: $(".plus"), set: $(".set"), tv: $(".tv"), tl: $(".set .tl"), ovr: $(".ovr"), apply: $(".apply"),
       };
       const more = (id) => id && this._fire("hass-more-info", { entityId: id });
       const key = (fn) => (e) => {
@@ -784,6 +788,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._el.plus.addEventListener("click", () => this._nudge(1));
       this._el.mode.addEventListener("click", () => this._toggleMode());
       this._el.ovr.addEventListener("click", () => this._toggleOverride());
+      this._el.apply.addEventListener("click", () => this._applySchedule());
       this._el.tiles.addEventListener("click", (e) => {
         const t = e.target.closest(".tile");
         if (t && t.dataset.id) more(t.dataset.id);
@@ -847,6 +852,9 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       el.ovr.classList.toggle("on", sa.override === true);
       el.ovr.setAttribute("aria-checked", sa.override === true ? "true" : "false");
       el.ovr.disabled = !available || !hasOverride;
+      const applyId = this._roles().apply_schedule;
+      el.apply.classList.toggle("hidden", !applyId || c.show_apply === false);
+      el.apply.disabled = !available;
       el.mode.disabled = el.minus.disabled = el.plus.disabled = !available || locked;
       el.ctl.classList.toggle("locked", locked);
       el.tl.textContent = !hasOverride ? "Target" : locked ? this._scheduleText(sa) : "Override";
@@ -1097,6 +1105,18 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       return text;
     }
 
+    _applySchedule() {
+      const id = this._roles().apply_schedule;
+      if (!id) return;
+      const b = this._el.apply;
+      b.classList.remove("busy");
+      void b.offsetWidth; // restart the spin
+      b.classList.add("busy");
+      setTimeout(() => b.classList.remove("busy"), 800);
+      this._hass.callService("button", "press", { entity_id: id })
+        .catch((err) => this._fire("hass-notification", { message: `Could not apply the schedule: ${err.message || err}` }));
+    }
+
     _toggleOverride() {
       const st = this._hass.states[this._config.entity];
       const id = st && st.attributes.override_entity;
@@ -1166,6 +1186,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         { name: "show_window", selector: { boolean: {} } },
         { name: "show_request", selector: { boolean: {} } },
         { name: "show_controls", selector: { boolean: {} } },
+        { name: "show_apply", selector: { boolean: {} } },
         { name: "animations", selector: { boolean: {} } },
       ],
     },
@@ -1204,6 +1225,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     show_window: "Show window indicator",
     show_request: "Show thermostat request indicator",
     show_controls: "Show − / + controls",
+    show_apply: "Show the Apply schedule button",
     animations: "Animations",
     step: "Target step",
     decimals: "Decimals (at most)",
