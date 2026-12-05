@@ -229,6 +229,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._ac_mode: str | None = None
         self._ac_sent: dict[str, Any] = {}
         self._ac_command: tuple[str, datetime] | None = None
+        # When the current schedule period ends, and whether one just started.
+        self._period_until: datetime | None = None
+        self._period_started = False
         self._outdoor_temperature: float | None = None
 
     # ------------------------------------------------------------ parameters
@@ -539,7 +542,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         """
         _source, schedule = self._schedule_source()
         try:
-            mode_id, until = scheduled_mode(schedule, dt_util.now())
+            now = dt_util.now()
+            mode_id, until = scheduled_mode(schedule, now)
         except (KeyError, IndexError, TypeError) as err:  # stored data is validated; be safe
             _LOGGER.error("Could not read the schedule for %s: %s", self._entry.title, err)
             self._schedule_state = {}
@@ -547,6 +551,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return
         mode = schedule["modes"].get(mode_id) or {"name": mode_id, "temp": None, "color": None}
         self._fan_level = mode.get("fan")
+        # A period starts when the time passes the end of the previous one (not
+        # at start-up, and not when the schedule is edited).
+        self._period_started = self._period_until is not None and now >= self._period_until
+        self._period_until = until
         if self._entry.runtime_data.override:
             self._schedule_state = {}
             return
@@ -671,6 +679,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 relay_on = self._floor_available and can_heat and request and self._heat_demand
                 await self._async_switch_relay(relay_on)
 
+            if self._ac and self._period_started:
+                self._take_over_ac(ac_state)
+
             if self._ac:
                 ac_mode: str | None = None
                 if (
@@ -687,6 +698,24 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
             self.async_write_ha_state()
             async_dispatcher_send(self.hass, signal_state(self._entry.entry_id))
+
+    @callback
+    def _take_over_ac(self, ac_state: State | None) -> None:
+        """At the start of a schedule period, apply the period's settings to the A/C.
+
+        The setpoint and fan are sent again, even if they were changed on the
+        A/C. Unless Override is on, an A/C started by hand is taken over too:
+        it gets the period's mode, setpoint and fan, or is switched off when the
+        room needs nothing.
+        """
+        self._ac_sent = {}
+        self._ac_command = None
+        if (
+            not self._entry.runtime_data.override
+            and ac_state is not None
+            and ac_state.state not in (*_INACTIVE, HVACMode.OFF)
+        ):
+            self._ac_owned = True
 
     async def _async_call(self, domain: str, service: str, data: dict[str, Any]) -> bool:
         try:

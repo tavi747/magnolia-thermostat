@@ -52,9 +52,9 @@ The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** w
 
 Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. One rule is absolute: while it is colder outside than the heating limit, there is no cool demand and the A/C never cools, in any mode, and an A/C that is cooling is stopped. Without an outdoor sensor, the room temperature alone decides. The underfloor heating doesn't look at the outdoor temperature.
 
-**Setpoint and fan.** The A/C gets the target (rounded to its step and kept within its range) and the fan speed of the schedule period in effect (see below). Both are sent when the A/C starts and whenever they change, so a change made on the A/C's remote lasts until the next period.
+**Setpoint and fan.** The A/C gets the target (rounded to its step and kept within its range) and the fan speed of the schedule period in effect (see below). Both are sent when the A/C starts, whenever they change, and at the start of each schedule period, so a change made on the A/C's remote lasts until the next period.
 
-**Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand. While the thermostat does have demand, it takes the A/C over. To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off.
+**Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand, until the current schedule period ends. While the thermostat does have demand, and at the start of each period, it takes the A/C over: the A/C gets the period's mode, setpoint and fan, or is switched off when the room needs nothing. (While Override is on, an A/C started by hand is not taken over.) To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off.
 
 ## Installation
 
