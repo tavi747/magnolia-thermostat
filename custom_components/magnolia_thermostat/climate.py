@@ -553,7 +553,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._fan_level = mode.get("fan")
         # A period starts when the time passes the end of the previous one (not
         # at start-up, and not when the schedule is edited).
-        self._period_started = self._period_until is not None and now >= self._period_until
+        self._period_started = (
+            self._period_until is not None and now >= self._period_until
+        ) or self._entry.runtime_data.apply_period
+        self._entry.runtime_data.apply_period = False
         self._period_until = until
         if self._entry.runtime_data.override:
             self._schedule_state = {}

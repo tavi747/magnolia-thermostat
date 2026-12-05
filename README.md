@@ -103,6 +103,8 @@ Every thermostat follows the schedule: at each switch time it takes that period'
 
 While a thermostat follows its schedule, its target temperature and mode cannot be changed by hand. Turn on its **Override** switch (on its page, on the dashboard card, or the `switch.<name>_override` entity) to control it by hand; the schedule is ignored until you turn Override off again, and then it applies at once.
 
+To return a thermostat to its schedule right away, press **Apply schedule** (on its page, next to Override, or the `button.<name>_apply_schedule` entity, also usable in automations). It turns Override off and applies the period that is active now as if it had just started: the thermostat takes the period's target and mode, and the A/C gets the period's mode, setpoint and fan, taking over an A/C set by hand, or is switched off when the room needs nothing.
+
 Each thermostat has these fields:
 
 | Field | Description |
@@ -136,6 +138,7 @@ Each room's device has these entities:
 | Heat demand, Cool demand (binary sensors) | The hysteresis memories: on while the room needs heat, or cooling. Cool demand exists only with an A/C. |
 | Master switch, Thermostat request, Window, Underfloor heating relay (binary sensors) | Show the state of each input entity on the device page. The `source_entity` attribute names the entity each one shows. |
 | Underfloor heating, A/C heating, A/C cooling (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |
+| Apply schedule (button) | Turns Override off and applies the current schedule period now, including the A/C's settings. |
 | Deviation, Window grace time, Cooling offset (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. Cooling offset exists only with an A/C. |
 | Power, Current, Voltage, Energy this month, Energy today (sensors) | Show the optional measurement inputs, with the source's unit. They exist only for the inputs that are set. The energy sensors have no state class, so they don't appear a second time in the Energy dashboard: use the original sensors there. |
 
