@@ -28,6 +28,16 @@ from .const import (
     CONF_COOL_OFFSET,
     CONF_FLOOR_ENABLED,
     CONF_CURRENT,
+    CONF_AC_CURRENT,
+    CONF_AC_ENERGY_MONTH,
+    CONF_AC_ENERGY_TODAY,
+    CONF_AC_POWER,
+    CONF_AC_VOLTAGE,
+    CONF_TOTAL_CURRENT,
+    CONF_TOTAL_ENERGY_MONTH,
+    CONF_TOTAL_ENERGY_TODAY,
+    CONF_TOTAL_POWER,
+    CONF_TOTALS,
     CONF_DEFAULT_MASTER,
     CONF_DEVIATION,
     CONF_ENERGY_MONTH,
@@ -65,7 +75,18 @@ OPTIONAL_SENSOR_CLASSES: dict[str, SensorDeviceClass] = {
     CONF_VOLTAGE: SensorDeviceClass.VOLTAGE,
     CONF_ENERGY_MONTH: SensorDeviceClass.ENERGY,
     CONF_ENERGY_TODAY: SensorDeviceClass.ENERGY,
+    CONF_AC_POWER: SensorDeviceClass.POWER,
+    CONF_AC_CURRENT: SensorDeviceClass.CURRENT,
+    CONF_AC_VOLTAGE: SensorDeviceClass.VOLTAGE,
+    CONF_AC_ENERGY_MONTH: SensorDeviceClass.ENERGY,
+    CONF_AC_ENERGY_TODAY: SensorDeviceClass.ENERGY,
+    CONF_TOTAL_POWER: SensorDeviceClass.POWER,
+    CONF_TOTAL_CURRENT: SensorDeviceClass.CURRENT,
+    CONF_TOTAL_ENERGY_MONTH: SensorDeviceClass.ENERGY,
+    CONF_TOTAL_ENERGY_TODAY: SensorDeviceClass.ENERGY,
 }
+# The totals' fields come after this checkbox.
+_TOTALS_FIRST = CONF_TOTAL_POWER
 
 
 def _sensor_selector(device_class: SensorDeviceClass) -> selector.EntitySelector:
@@ -134,6 +155,8 @@ def settings_schema() -> vol.Schema:
         ),
     }
     for key, device_class in OPTIONAL_SENSOR_CLASSES.items():
+        if key == _TOTALS_FIRST:
+            schema[vol.Required(CONF_TOTALS, default=False)] = selector.BooleanSelector()
         schema[vol.Optional(key)] = _sensor_selector(device_class)
     return vol.Schema(schema)
 

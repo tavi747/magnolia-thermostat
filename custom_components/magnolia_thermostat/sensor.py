@@ -25,12 +25,9 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import (
     ATTR_SOURCE_ENTITY,
-    CONF_CURRENT,
-    CONF_ENERGY_MONTH,
-    CONF_ENERGY_TODAY,
-    CONF_POWER,
-    CONF_VOLTAGE,
+    CONF_TOTALS,
     DOMAIN,
+    TOTAL_SENSOR_KEYS,
 )
 from .data import MagnoliaThermostatConfigEntry
 
@@ -42,42 +39,60 @@ class MeasurementDescription(SensorEntityDescription):
     option: str
 
 
-MEASUREMENTS: tuple[MeasurementDescription, ...] = (
-    MeasurementDescription(
-        key="power",
-        translation_key="power",
-        option=CONF_POWER,
-        device_class=SensorDeviceClass.POWER,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    MeasurementDescription(
-        key="current",
-        translation_key="current",
-        option=CONF_CURRENT,
-        device_class=SensorDeviceClass.CURRENT,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
-    MeasurementDescription(
-        key="voltage",
-        translation_key="voltage",
-        option=CONF_VOLTAGE,
-        device_class=SensorDeviceClass.VOLTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-    ),
+def _measurements(
+    prefix: str, option_prefix: str, voltage: bool = True
+) -> tuple[MeasurementDescription, ...]:
+    """The power, current, (voltage) and energy sensors of one circuit."""
+    descriptions = [
+        MeasurementDescription(
+            key=f"{prefix}power",
+            translation_key=f"{prefix}power",
+            option=f"{option_prefix}power_entity",
+            device_class=SensorDeviceClass.POWER,
+            state_class=SensorStateClass.MEASUREMENT,
+        ),
+        MeasurementDescription(
+            key=f"{prefix}current",
+            translation_key=f"{prefix}current",
+            option=f"{option_prefix}current_entity",
+            device_class=SensorDeviceClass.CURRENT,
+            state_class=SensorStateClass.MEASUREMENT,
+        ),
+    ]
+    if voltage:
+        descriptions.append(
+            MeasurementDescription(
+                key=f"{prefix}voltage",
+                translation_key=f"{prefix}voltage",
+                option=f"{option_prefix}voltage_entity",
+                device_class=SensorDeviceClass.VOLTAGE,
+                state_class=SensorStateClass.MEASUREMENT,
+            )
+        )
     # No state class on the energy sensors: the source already records the
     # long-term statistics, so a copy would show up twice in the Energy dashboard.
-    MeasurementDescription(
-        key="energy_month",
-        translation_key="energy_month",
-        option=CONF_ENERGY_MONTH,
-        device_class=SensorDeviceClass.ENERGY,
-    ),
-    MeasurementDescription(
-        key="energy_today",
-        translation_key="energy_today",
-        option=CONF_ENERGY_TODAY,
-        device_class=SensorDeviceClass.ENERGY,
-    ),
+    descriptions += [
+        MeasurementDescription(
+            key=f"{prefix}energy_month",
+            translation_key=f"{prefix}energy_month",
+            option=f"{option_prefix}energy_month_entity",
+            device_class=SensorDeviceClass.ENERGY,
+        ),
+        MeasurementDescription(
+            key=f"{prefix}energy_today",
+            translation_key=f"{prefix}energy_today",
+            option=f"{option_prefix}energy_today_entity",
+            device_class=SensorDeviceClass.ENERGY,
+        ),
+    ]
+    return tuple(descriptions)
+
+
+# Underfloor heating (unprefixed, as before), A/C, and the room's totals.
+MEASUREMENTS: tuple[MeasurementDescription, ...] = (
+    *_measurements("", ""),
+    *_measurements("ac_", "ac_"),
+    *_measurements("total_", "total_", voltage=False),
 )
 
 
@@ -87,7 +102,12 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Add a sensor for each measurement input that is configured."""
-    configured = [d for d in MEASUREMENTS if entry.options.get(d.option)]
+    totals = bool(entry.options.get(CONF_TOTALS))
+    configured = [
+        d
+        for d in MEASUREMENTS
+        if entry.options.get(d.option) and (totals or d.option not in TOTAL_SENSOR_KEYS)
+    ]
 
     # Remove the sensors of inputs that were cleared, so they don't linger
     # on the device as "unavailable".
