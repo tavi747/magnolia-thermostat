@@ -280,6 +280,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .addmode:hover{border-color:var(--accent)}
 .sch .pnm{display:block;font:600 16px var(--sans);color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;margin-left:-5px;width:calc((var(--n, 12) + 2) * 1ch + 10px);min-width:100%;max-width:calc(100% + 5px);box-sizing:border-box}
 .sch .pnm:hover,.sch .pnm:focus{border-color:var(--line);background:var(--ct-field)}
+.sch .pbadges{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.sch .inuse{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);background:var(--ct-soft2);border-radius:999px;padding:3px 10px;white-space:nowrap;cursor:help}
+.sch .inuse::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.sch .inuse:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sch .lock{font-size:12px;font-weight:600;color:var(--text2);border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
 .sch span.sg{cursor:default}
 .sch .padd{display:flex;flex-wrap:wrap;gap:8px}
@@ -939,13 +943,19 @@ const sch = (() => {
       text: [days.length ? days.map(i => SCH_DAYS[i]).join(", ") : "", ovs ? `${ovs} override${ovs > 1 ? "s" : ""}` : "",
         rooms.length ? `overrides of ${rooms.join(", ")}` : ""].filter(Boolean).join(" · ") };
   }
+  // The In use badge's tooltip: one line per kind of use.
+  function usageTip(u){
+    return [u.days.length ? `Weekdays: ${u.days.map(i => SCH_DAYS[i]).join(", ")}` : "",
+      u.ovs ? `Overrides: ${u.ovs} in this schedule` : "",
+      u.rooms.length ? `Overrides of: ${u.rooms.join(", ")}` : ""].filter(Boolean).join("\n");
+  }
   function renderProfiles(){
     const el = $("#sch-plist"); if (!el || !sc()) return;
     el.innerHTML = `<div class="scale" aria-hidden="true">${scaleHtml()}</div>` + sc().profiles.map((p, pi) => {
       const k = "p" + pi, u = usage(pi);
       return `<div class="day prow" data-day="${k}">
-        <div class="sdn"><input class="pnm" id="sch-pn-${pi}" data-sx="pname" data-p="${pi}" style="--n:${p.name.length}" value="${esc(p.name)}" maxlength="40" aria-label="Profile name"><small>${u.any ? "Used by " + esc(u.text) : "Not in use"}</small></div>
-        ${p.locked ? `<span class="lock" title="Always Off; can't be removed">Locked</span>` : `<span></span>`}
+        <div class="sdn"><input class="pnm" id="sch-pn-${pi}" data-sx="pname" data-p="${pi}" style="--n:${p.name.length}" value="${esc(p.name)}" maxlength="40" aria-label="Profile name"></div>
+        <span class="pbadges">${u.any ? `<span class="inuse" tabindex="0" title="${esc(usageTip(u))}" aria-label="${esc("In use. " + usageTip(u).replace(/\n/g, ". "))}">In use</span>` : ""}${p.locked ? `<span class="lock" title="Always Off; can't be removed">Locked</span>` : ""}</span>
         ${p.locked ? `<span></span>` : `<button class="mdel" data-sa="pdel" data-p="${pi}" aria-haspopup="dialog" aria-label="Delete profile ${esc(p.name)}" title="Delete">×</button>`}
         <div class="tl" data-day="${k}"><div class="bar">${p.segs.map((g, i) => segHtml(k, i, p.locked)).join("")}</div>
           ${p.locked ? "" : p.segs.slice(1).map((g, j) => `<button class="hdl" style="left:${pct(g.s)}%" data-day="${k}" data-i="${j + 1}" aria-label="${esc(p.name)} switch at ${hm(g.s)}"><span class="tip">${hm(g.s)}</span></button>`).join("")}
