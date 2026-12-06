@@ -8,9 +8,10 @@ The schedule is edited in the panel's Settings screen and kept in the hub entry'
 options. Times are minutes after midnight in 15-minute steps; a day is a list of
 switch points, each starting a period that runs until the next one.
 
-Day profiles are kept in the global schedule only, and each has a stable id.
-A thermostat's custom schedule has no profiles of its own: its overrides use
-the global ones (see schedule_for). Overrides name their profile by its number
+Temperatures and day profiles are kept in the global schedule only; each
+profile has a stable id. A thermostat's custom schedule holds only its week and
+its overrides: its periods use the global temperatures and its overrides the
+global profiles (see schedule_for). Overrides name their profile by its number
 in that list.
 
 The global schedule has one locked profile, "All day off": Off all day long. It
@@ -127,6 +128,101 @@ def normalize_profiles(schedule: dict[str, Any]) -> dict[str, Any]:
 def global_profiles(hub_options: Any) -> list[dict[str, Any]]:
     """Return the global day profiles, which custom schedules share."""
     return normalize_profiles(hub_options.get("schedule") or default_schedule())["profiles"]
+
+
+def global_modes(hub_options: Any) -> dict[str, dict[str, Any]]:
+    """Return the global temperatures, which custom schedules share."""
+    return (hub_options.get("schedule") or default_schedule())["modes"]
+
+
+def _join(segs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Join periods next to each other that have the same temperature."""
+    return [g for i, g in enumerate(segs) if i == 0 or g["m"] != segs[i - 1]["m"]]
+
+
+def remap_segs(segs: list[dict[str, Any]], mapping: dict[str, str]) -> list[dict[str, Any]]:
+    """Return periods with their temperature ids changed by `mapping`."""
+    return _join([{**g, "m": mapping.get(g["m"], g["m"])} for g in segs])
+
+
+def _mode_key(mode: dict[str, Any]) -> tuple[Any, ...]:
+    """What a temperature does: its target, fan and light."""
+    return (mode.get("temp"), mode.get("fan"), mode.get("light"))
+
+
+def merge_custom_modes(
+    custom: dict[str, Any], hub_schedule: dict[str, Any], title: str
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, str]]:
+    """Move a custom schedule's own temperatures into the global schedule.
+
+    Returns the custom schedule without temperatures, its periods (and those of
+    any profiles it still has) using global ids; the global schedule with the
+    temperatures it lacked appended; and the map from the custom ids to the
+    global ones. A temperature that does the same as the global one with its id,
+    or as one with its name, becomes that one. Any other is added, named after
+    the thermostat when its name is taken, so the room keeps doing what it did.
+    """
+    own = custom.get("modes")
+    rest = {k: v for k, v in custom.items() if k != "modes"}
+    if not isinstance(own, dict):
+        return rest, hub_schedule, {}
+    modes = dict(hub_schedule.get("modes") or default_schedule()["modes"])
+    mapping: dict[str, str] = {}
+    for mode_id, mine in own.items():
+        if not isinstance(mine, dict):
+            continue
+        name = str(mine.get("name") or mode_id)
+        if mode_id == MODE_OFF:  # Off has no target: always the global Off
+            mapping[mode_id] = MODE_OFF
+            continue
+        if mode_id in modes and _mode_key(modes[mode_id]) == _mode_key(mine):
+            mapping[mode_id] = mode_id
+            continue
+        same = next(
+            (k for k, m in modes.items() if _mode_key(m) == _mode_key(mine) and m["name"].lower() == name.lower()),
+            None,
+        )
+        if same is not None:
+            mapping[mode_id] = same
+            continue
+        if len(modes) >= MAX_MODES:
+            # No room for another: the one with its id, or the closest target.
+            if mode_id in modes:
+                mapping[mode_id] = mode_id
+            else:
+                temp = mine.get("temp") or 0
+                mapping[mode_id] = min(
+                    (k for k, m in modes.items() if m.get("temp") is not None),
+                    key=lambda k: abs(modes[k]["temp"] - temp),
+                )
+            continue
+        new_id, n = mode_id, 1
+        while new_id in modes:
+            n += 1
+            new_id = f"{mode_id[:20]}_{n}"
+        names = {m["name"].lower() for m in modes.values()}
+        new_name, n = name, 1
+        while new_name.lower() in names:
+            room = title.strip()[:20] or "room"
+            suffix = f" ({room})" if n == 1 else f" ({room} {n})"
+            new_name = name[: MAX_NAME - len(suffix)] + suffix
+            n += 1
+        modes[new_id] = {
+            "name": new_name,
+            "temp": mine.get("temp"),
+            "color": mine.get("color") or "#9AA0A6",
+            "fan": mine.get("fan"),
+            "light": mine.get("light"),
+        }
+        mapping[mode_id] = new_id
+    if isinstance(rest.get("days"), list):
+        rest["days"] = [remap_segs(day, mapping) for day in rest["days"]]
+    if isinstance(rest.get("profiles"), list):
+        rest["profiles"] = [
+            {**p, "segs": remap_segs(p["segs"], mapping)} if isinstance(p, dict) and isinstance(p.get("segs"), list) else p
+            for p in rest["profiles"]
+        ]
+    return rest, {**hub_schedule, "modes": modes}, mapping
 
 
 def merge_custom_profiles(
@@ -263,18 +359,19 @@ def _date(value: Any, what: str) -> date:
         raise ValueError(f"{what} is not a valid date: {value}") from err
 
 
-def validate_schedule(raw: Any, shared_profiles: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def validate_schedule(raw: Any, shared: dict[str, Any] | None = None) -> dict[str, Any]:
     """Return a cleaned copy of a schedule, or raise ValueError saying what is wrong.
 
-    The global schedule has its own profiles. A custom schedule is validated
-    with `shared_profiles`, the global ones: it is returned without profiles,
-    and its overrides must use one of those.
+    The global schedule has its own temperatures and profiles. A custom schedule
+    is validated with `shared`, the global schedule: it is returned without
+    temperatures or profiles, its periods must use the global temperatures and
+    its overrides the global profiles.
     """
     if not isinstance(raw, dict):
         raise ValueError("The schedule must be a mapping")
+    if shared is not None:
+        return _validate_rest(raw, shared["modes"], shared["profiles"], with_profiles=False)
     modes = _modes(raw.get("modes"))
-    if shared_profiles is not None:
-        return _validate_rest(raw, modes, shared_profiles, with_profiles=False)
 
     profiles_raw = raw.get("profiles", [])
     if not isinstance(profiles_raw, list):
@@ -338,9 +435,9 @@ def _validate_rest(
         if after["from"] <= before["to"]:
             raise ValueError(f"Overrides {before['from']} and {after['from']} overlap")
 
-    out = {"modes": modes, "days": days, "overrides": overrides}
+    out: dict[str, Any] = {"days": days, "overrides": overrides}
     if with_profiles:
-        out["profiles"] = profiles
+        out = {"modes": modes, **out, "profiles": profiles}
     return out
 
 
@@ -380,9 +477,9 @@ def schedule_for(options: Any, hub_options: Any) -> dict[str, Any]:
     """Return the schedule a thermostat follows: its own when Custom schedule is on, else the global one."""
     if options.get(CONF_CUSTOM_SCHEDULE) and options.get(CONF_SCHEDULE):
         custom = options[CONF_SCHEDULE]
-        if "profiles" in custom:  # not yet merged into the global profiles
-            return custom
-        return {**custom, "profiles": global_profiles(hub_options)}
+        if "profiles" in custom or "modes" in custom:  # not yet merged into the global schedule
+            return {"modes": global_modes(hub_options), "profiles": global_profiles(hub_options), **custom}
+        return {**custom, "modes": global_modes(hub_options), "profiles": global_profiles(hub_options)}
     return hub_options.get(CONF_SCHEDULE) or default_schedule()
 
 

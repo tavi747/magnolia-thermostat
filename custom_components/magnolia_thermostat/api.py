@@ -66,8 +66,11 @@ from .schedule import (
     default_schedule,
     schedule_for,
     validate_schedule,
+    global_modes,
     global_profiles,
     normalize_profiles,
+    MODE_OFF,
+    remap_segs,
 )
 
 # Which entities may be chosen for each input: (domains, required device class).
@@ -144,16 +147,24 @@ def async_register_api(hass: HomeAssistant) -> None:
 
 
 def _remap_custom(
-    options: Any, old: list[dict[str, Any]], new: list[dict[str, Any]], replacements: dict[str, str]
+    options: Any,
+    old: list[dict[str, Any]],
+    new: list[dict[str, Any]],
+    replacements: dict[str, str],
+    modes: dict[str, Any],
 ) -> Any:
-    """Renumber a custom schedule's overrides after the global profiles changed.
+    """Bring a custom schedule in line with the global temperatures and profiles.
 
-    Profiles are matched by id. An override of a deleted profile follows its
-    replacement, or the locked "All day off" profile when none was given.
+    Periods of a deleted temperature become Off, as they do in the global
+    schedule. Profiles are matched by id: an override of a deleted profile
+    follows its replacement, or the locked "All day off" profile when none was
+    given.
     """
     custom = options.get(CONF_SCHEDULE)
-    if not isinstance(custom, dict) or "profiles" in custom or not custom.get("overrides"):
+    if not isinstance(custom, dict) or "profiles" in custom or "modes" in custom:
         return options
+    gone = {g["m"]: MODE_OFF for day in custom.get("days", []) for g in day if g["m"] not in modes}
+    days = [remap_segs(day, gone) for day in custom.get("days", [])] if gone else custom.get("days")
     index = {p["id"]: i for i, p in enumerate(new)}
     fallback = next(i for i, p in enumerate(new) if p.get("locked"))
 
@@ -165,10 +176,10 @@ def _remap_custom(
             return index[pid]
         return index.get(replacements.get(pid, ""), fallback)
 
-    overrides = [{**o, "p": new_index(o["p"])} for o in custom["overrides"]]
-    if overrides == custom["overrides"]:
+    overrides = [{**o, "p": new_index(o["p"])} for o in custom.get("overrides", [])]
+    if overrides == custom.get("overrides", []) and days == custom.get("days"):
         return options
-    return {**options, CONF_SCHEDULE: {**custom, "overrides": overrides}}
+    return {**options, CONF_SCHEDULE: {**custom, "days": days, "overrides": overrides}}
 
 
 def _rebind(
@@ -293,12 +304,14 @@ class _ThermostatView(HomeAssistantView):
     def _validate_schedule_options(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Validate a thermostat's own schedule and whether it is used.
 
-        Its overrides use the global day profiles; it keeps none of its own.
+        Its periods use the global temperatures and its overrides the global
+        day profiles; it keeps none of its own.
         """
         out: dict[str, Any] = {}
         if raw.get(CONF_SCHEDULE) is not None:
             hub = hub_entry(self.hass)
-            shared = global_profiles(hub.options if hub else {})
+            hub_options = hub.options if hub else {}
+            shared = {"modes": global_modes(hub_options), "profiles": global_profiles(hub_options)}
             try:
                 out[CONF_SCHEDULE] = validate_schedule(raw[CONF_SCHEDULE], shared)
             except ValueError as err:
@@ -605,13 +618,14 @@ class SettingsView(_ThermostatView):
 
         # The hub has no update listener, so this never reloads anything.
         if options != dict(hub.options):
-            # Custom schedules share the global profiles: their overrides follow
-            # the profiles' new numbers. Each thermostat re-applies its period
-            # when its settings changed.
+            # Custom schedules share the global temperatures and profiles: their
+            # periods and overrides follow them. Each thermostat re-applies its
+            # period when its settings changed.
             old_profiles, new_profiles = global_profiles(hub.options), global_profiles(options)
+            new_modes = global_modes(options)
             changed = {}
             for entry in thermostat_entries(self.hass):
-                new_options = _remap_custom(entry.options, old_profiles, new_profiles, replacements)
+                new_options = _remap_custom(entry.options, old_profiles, new_profiles, replacements, new_modes)
                 _rebind(entry, entry.options, new_options, hub.options, options)
                 if new_options is not entry.options:
                     changed[entry.entry_id] = (entry, new_options)
