@@ -57,6 +57,13 @@ The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** w
 
 Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. One rule is absolute: while it is colder outside than the heating limit, there is no cool demand and the A/C never cools, in any mode, and an A/C that is cooling is stopped. Without an outdoor sensor, the room temperature alone decides. The underfloor heating doesn't look at the outdoor temperature.
 
+**Compressor protection.** Two settings keep the A/C's compressor from short cycling:
+
+- **A/C minimum run time** (default 2 minutes, from 1 to 5): once the A/C runs, the thermostat switches it off no sooner than this after it started (or last changed mode), even when the window opens or the thermostat is turned off. If the room needs the A/C again meanwhile, it simply keeps running. The Thermostats page shows *A/C: heat · stops 14:05* while it waits.
+- **A/C restart delay** (default 5 minutes, from 2 to 60): after the A/C goes off, whether the thermostat stopped it or it was switched off by hand, the thermostat starts it again no sooner than this after it went off. When the window closes 2 minutes after the A/C stopped, the A/C starts 3 minutes later on its own. The Thermostats page shows *A/C: off · restarts 14:05*.
+
+After Home Assistant restarts, the A/C counts as having just started or stopped.
+
 **Setpoint and fan.** The A/C gets the target (rounded to its step and kept within its range) and the fan speed of the schedule period in effect (see below). Both are sent when the A/C starts, whenever they change, and at the start of each schedule period, so a change made on the A/C's remote lasts until the next period.
 
 **Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand, until the current schedule period ends. While the thermostat does have demand, and at the start of each period, it takes the A/C over: the A/C gets the period's mode, setpoint and fan, or, with On/off control, is switched off when the room needs nothing. (While Override is on, an A/C started by hand is not taken over.) To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off.
@@ -124,6 +131,8 @@ Each thermostat has these fields:
 | A/C (optional) | The `climate` entity of the room's A/C. A thermostat needs a relay, an A/C, or both. |
 | Underfloor heating, A/C heating, A/C cooling | Which devices the thermostat may use. All on by default. |
 | Cooling offset | In Auto, the A/C cools to the target plus this. Default 2 °C. |
+| A/C restart delay | Compressor protection: the thermostat switches the A/C on no sooner than this after it last went off, for example when the window closes again. From 2 to 60 minutes. Default 5 min. |
+| A/C minimum run time | Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes. Default 2 min. |
 | A/C control | A/C regulates itself (default), or On/off by room sensor. |
 | Allowed deviation | Distance from the target to each threshold. Default 0.3 °C. |
 | Window grace time | How long heating may continue after the window opens. Default 60 s. |
@@ -149,7 +158,7 @@ Each room's device has these entities:
 | Underfloor heating, A/C heating, A/C cooling (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |
 | A/C control (configuration select) | A/C regulates itself, or On/off by room sensor. Exists only with an A/C. |
 | Apply schedule (button) | Turns Override off and applies the current schedule period now, including the A/C's settings. |
-| Deviation, Window grace time, Cooling offset (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. Cooling offset exists only with an A/C. |
+| Deviation, Window grace time, Cooling offset, A/C restart delay, A/C minimum run time (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. The A/C ones exist only with an A/C. |
 | Underfloor, A/C and Total power, current, voltage, energy this month and energy today (sensors) | Show the optional measurement inputs, with the source's unit. They exist only for the inputs that are set. The energy sensors have no state class, so they don't appear a second time in the Energy dashboard: use the original sensors there. |
 
 ## Dashboard card

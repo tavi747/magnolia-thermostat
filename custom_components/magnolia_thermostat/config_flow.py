@@ -25,6 +25,8 @@ from .const import (
     CONF_AC_COOL_ENABLED,
     CONF_AC_HEAT_ENABLED,
     CONF_AREA,
+    CONF_AC_MIN_RUN,
+    CONF_AC_RESTART_DELAY,
     CONF_COOL_OFFSET,
     CONF_FLOOR_ENABLED,
     CONF_CURRENT,
@@ -51,6 +53,8 @@ from .const import (
     CONF_VOLTAGE,
     CONF_WINDOW,
     CONF_WINDOW_GRACE,
+    DEFAULT_AC_MIN_RUN,
+    DEFAULT_AC_RESTART_DELAY,
     DEFAULT_COOL_OFFSET,
     DEFAULT_DEVIATION,
     DEFAULT_WINDOW_GRACE,
@@ -58,9 +62,13 @@ from .const import (
     ENTRY_TYPE_HUB,
     HUB_TITLE,
     HUB_UNIQUE_ID,
+    MAX_AC_MIN_RUN,
+    MAX_AC_RESTART_DELAY,
     MAX_COOL_OFFSET,
     MAX_DEVIATION,
     MAX_WINDOW_GRACE,
+    MIN_AC_MIN_RUN,
+    MIN_AC_RESTART_DELAY,
     MIN_COOL_OFFSET,
     MIN_DEVIATION,
     MIN_WINDOW_GRACE,
@@ -150,6 +158,26 @@ def settings_schema() -> vol.Schema:
                 max=MAX_COOL_OFFSET,
                 step=0.1,
                 unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(
+            CONF_AC_RESTART_DELAY, default=DEFAULT_AC_RESTART_DELAY
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_AC_RESTART_DELAY,
+                max=MAX_AC_RESTART_DELAY,
+                step=1,
+                unit_of_measurement="min",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_AC_MIN_RUN, default=DEFAULT_AC_MIN_RUN): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_AC_MIN_RUN,
+                max=MAX_AC_MIN_RUN,
+                step=1,
+                unit_of_measurement="min",
                 mode=selector.NumberSelectorMode.BOX,
             )
         ),
