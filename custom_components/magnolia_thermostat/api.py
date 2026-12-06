@@ -29,12 +29,20 @@ from .const import (
     CONF_AC_COOL_ABOVE,
     CONF_AC_HEAT_BELOW,
     CONF_AREA,
+    CONF_AWAY_DELAY,
+    CONF_AWAY_ON_LEAVE,
+    CONF_AWAY_TEMPERATURE,
     CONF_CUSTOM_SCHEDULE,
     CONF_COOL_MASTER,
     CONF_DEFAULT_MASTER,
     CONF_HEATER,
+    CONF_HOME_ON_RETURN,
     CONF_OUTDOOR,
+    CONF_ROOM_OWNERS,
     CONF_SCHEDULE,
+    AWAY_KEYS,
+    MAX_AWAY_DELAY,
+    MAX_ROOM_OWNERS,
     SCHEDULE_KEYS,
     SIGNAL_SCHEDULE,
     CONF_MASTER,
@@ -51,7 +59,9 @@ from .const import (
     OPTIONAL_SENSOR_KEYS,
 )
 from .data import hub_entry, is_hub, thermostat_entries
+from .away import room_owners
 from .schedule import (
+    away_mode,
     current_period,
     default_schedule,
     schedule_for,
@@ -112,6 +122,11 @@ SETTINGS_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_COOL_MASTER: (("input_boolean",), None),
 }
 
+# Entities offered as room owners (a list, validated on its own).
+OWNER_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
+    CONF_ROOM_OWNERS: (("person",), None),
+}
+
 # Messages for the config flow's device errors.
 DEVICE_ERRORS = {
     "no_device": "Choose a heating relay, an A/C, or both",
@@ -168,15 +183,19 @@ def _rebind(
     When the period in effect now gets another temperature, target, fan or
     light, the thermostat applies it as if it had just started, so the A/C gets
     the new setpoint, fan and light even if they were changed on it by hand.
-    Override is left as it is. Called before the options are saved; the
+    Override is left as it is. While the room is away, the same goes for its
+    away temperature. Called before the options are saved; the
     thermostat picks this up at its next evaluation.
     """
     if entry.state is not ConfigEntryState.LOADED:
         return
     now = dt_util.now()
+    away = entry.runtime_data.away
     try:
-        before = current_period(schedule_for(old_options, old_hub), now)
-        after = current_period(schedule_for(new_options, new_hub), now)
+        old_schedule, new_schedule = schedule_for(old_options, old_hub), schedule_for(new_options, new_hub)
+        # While the room is away, its away temperature is in effect.
+        before = current_period(old_schedule, now, away_mode(old_options, old_schedule) if away else None)
+        after = current_period(new_schedule, now, away_mode(new_options, new_schedule) if away else None)
     except (KeyError, IndexError, TypeError):  # stored data is validated; be safe
         before, after = None, ()
     if before != after:
@@ -292,6 +311,51 @@ class _ThermostatView(HomeAssistantView):
         out[CONF_CUSTOM_SCHEDULE] = custom
         return out
 
+    def _validate_away_options(
+        self, raw: dict[str, Any], saved: Any, schedule: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Validate the room owners, what they do to Away, and the away temperature.
+
+        An owner must be a person entity. One already saved is kept even when
+        it no longer exists, so the others can still be changed. The away
+        temperature must be one of the temperatures of `schedule`, the one the
+        thermostat follows; "" or null means the schedule's Away temperature.
+        """
+        out: dict[str, Any] = {}
+        owners = raw.get(CONF_ROOM_OWNERS) or []
+        if not isinstance(owners, list) or not all(isinstance(o, str) for o in owners):
+            raise _BadRequest("'room_owners' must be a list of person entities")
+        if len(owners) > MAX_ROOM_OWNERS:
+            raise _BadRequest(f"At most {MAX_ROOM_OWNERS} room owners are allowed")
+        known = room_owners(saved)
+        for owner in owners:
+            if owner.split(".", 1)[0] != "person":
+                raise _BadRequest(f"{owner} is not a person")
+            if owner not in known and self.hass.states.get(owner) is None:
+                raise _BadRequest(f"{owner} does not exist")
+        if owners:
+            out[CONF_ROOM_OWNERS] = list(dict.fromkeys(owners))
+        for key in (CONF_AWAY_ON_LEAVE, CONF_HOME_ON_RETURN):
+            value = raw.get(key, True)
+            if not isinstance(value, bool):
+                raise _BadRequest(f"'{key}' must be true or false")
+            out[key] = value
+        delay = raw.get(CONF_AWAY_DELAY, 0)
+        if isinstance(delay, bool) or not isinstance(delay, (int, float)) or delay != int(delay):
+            raise _BadRequest("The away delay must be a whole number of minutes")
+        if not 0 <= delay <= MAX_AWAY_DELAY:
+            raise _BadRequest(f"The away delay must be between 0 and {MAX_AWAY_DELAY} minutes")
+        out[CONF_AWAY_DELAY] = int(delay)
+        temperature = raw.get(CONF_AWAY_TEMPERATURE)
+        # A saved one the schedule no longer has (it was removed) is dropped.
+        if temperature not in (None, "") and not (
+            temperature == saved.get(CONF_AWAY_TEMPERATURE) and temperature not in schedule.get("modes", {})
+        ):
+            if not isinstance(temperature, str) or temperature not in schedule.get("modes", {}):
+                raise _BadRequest("The away temperature is not one of the schedule's temperatures")
+            out[CONF_AWAY_TEMPERATURE] = temperature
+        return out
+
     def _bad(self, err: _BadRequest) -> web.Response:
         return self.json_message(str(err), HTTPStatus.BAD_REQUEST)
 
@@ -328,7 +392,7 @@ class ThermostatStateView(_ThermostatView):
             )
         thermostats.sort(key=lambda t: t["title"].lower())
 
-        filters = {**INPUT_FILTERS, **SETTINGS_FILTERS}
+        filters = {**INPUT_FILTERS, **SETTINGS_FILTERS, **OWNER_FILTERS}
         candidates: dict[str, list[dict[str, str]]] = {key: [] for key in filters}
         for state in self.hass.states.async_all():
             reg = ent_reg.async_get(state.entity_id)
@@ -430,10 +494,14 @@ class ThermostatDetailView(_ThermostatView):
                 if not isinstance(raw, dict):
                     raise _BadRequest("'options' must be an object")
                 merged = {**entry.options, **raw}
-                # The schedule options are not part of the settings schema.
+                # The schedule and room owner options are not part of the settings schema.
                 schedule_options = {k: merged.pop(k) for k in SCHEDULE_KEYS if k in merged}
+                away_options = {k: merged.pop(k) for k in AWAY_KEYS if k in merged}
                 options = self._validate_options(merged, exclude_entry_id=entry.entry_id)
                 options.update(self._validate_schedule_options(schedule_options))
+                hub = hub_entry(self.hass)
+                schedule = schedule_for(options, hub.options if hub else {})
+                options.update(self._validate_away_options(away_options, entry.options, schedule))
         except _BadRequest as bad:
             return self._bad(bad)
 

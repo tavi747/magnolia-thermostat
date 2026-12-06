@@ -74,6 +74,7 @@ from .const import (
     MIN_COOL_OFFSET,
     MIN_DEVIATION,
     MIN_WINDOW_GRACE,
+    AWAY_KEYS,
     SCHEDULE_KEYS,
 )
 from .data import hub_entry, is_hub
@@ -309,14 +310,14 @@ class MagnoliaThermostatOptionsFlow(OptionsFlow):
         """Show the settings form, prefilled with the current values.
 
         An optional sensor that is cleared is left out of user_input, so it is
-        removed from the options. The schedule options are not on this form and
-        are kept as they are.
+        removed from the options. The schedule and room owner options are not
+        on this form (they are set on the panel) and are kept as they are.
         """
         errors: dict[str, str] = {}
         if user_input is not None:
             errors = device_errors(self.hass, user_input, self.config_entry.entry_id)
             if not errors:
-                kept = {k: v for k, v in self.config_entry.options.items() if k in SCHEDULE_KEYS}
+                kept = {k: v for k, v in self.config_entry.options.items() if k in (*SCHEDULE_KEYS, *AWAY_KEYS)}
                 return self.async_create_entry(data={**kept, **user_input})
 
         return self.async_show_form(

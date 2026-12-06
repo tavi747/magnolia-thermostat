@@ -15,8 +15,10 @@ hysteresis" blueprint:
   and the mode (an "Off" period turns the thermostat off), and manual changes
   are refused. The thermostat's own schedule is used when "custom schedule" is
   on, the global one (hub settings) otherwise.
-* While the room's Away switch is on (see away.py), the schedule's Away
-  temperature stands in for the period in effect, until it is turned off.
+* While the room's Away switch is on (see away.py), the room's away
+  temperature (the schedule's Away one unless another is chosen) stands in for
+  the period in effect, until it is turned off. The room's owners, when it has
+  some, turn Away on and off as they leave and come home.
 
 A room may also have an A/C (a climate entity), which can heat and cool. Each
 device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own.
@@ -163,14 +165,17 @@ from .const import (
     SIGNAL_SCHEDULE,
     TEMP_STEP,
     ATTR_AWAY,
+    ATTR_AWAY_AT,
     ATTR_AWAY_SINCE,
     ATTR_AWAY_SOURCE,
-    AWAY_MODE,
+    ATTR_OWNERS_HOME,
+    ATTR_ROOM_OWNERS,
     signal_settings,
     signal_state,
 )
+from .away import RoomOwners
 from .data import MagnoliaThermostatConfigEntry, hub_entry
-from .schedule import default_schedule, schedule_for, scheduled_mode
+from .schedule import away_mode, default_schedule, schedule_for, scheduled_mode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -269,6 +274,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._period_until: datetime | None = None
         self._period_started = False
         self._outdoor_temperature: float | None = None
+        # Follows the room owners; set up once the entity is added.
+        self._room_owners: RoomOwners | None = None
 
     # ------------------------------------------------------------ parameters
 
@@ -420,6 +427,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self.async_on_remove(self._stop_ac_wait)
         self.async_on_remove(self._stop_outdoor_tracking)
         self._track_outdoor()
+        self._room_owners = RoomOwners(self.hass, self._entry, self.async_write_ha_state)
+        self._room_owners.start()
+        self.async_on_remove(self._room_owners.stop)
         # Evaluate once Home Assistant has started (immediately when it already
         # runs, for example after the entry is reloaded).
         self.async_on_remove(async_at_started(self.hass, self._async_started))
@@ -462,8 +472,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         await self._async_control()
 
     async def _async_settings_changed(self) -> None:
-        """Apply new parameters (deviation, window grace, devices) without a reload."""
+        """Apply new parameters (deviation, window grace, devices, room owners) without a reload."""
         self._schedule_window_grace_timer()
+        if self._room_owners is not None:
+            self._room_owners.start()
         await self._async_control()
 
     async def _async_global_changed(self) -> None:
@@ -578,6 +590,16 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             ATTR_AWAY_SOURCE: self._entry.runtime_data.away_source,
             ATTR_AWAY_SINCE: self._entry.runtime_data.away_since,
         }
+        if self._room_owners is not None and self._room_owners.owners:
+            away_at = self._room_owners.away_at
+            attributes.update(
+                {
+                    ATTR_ROOM_OWNERS: self._room_owners.owners,
+                    ATTR_OWNERS_HOME: self._room_owners.home(),
+                    # While all owners are out and Away waits out its delay.
+                    ATTR_AWAY_AT: None if away_at is None or self._entry.runtime_data.away else away_at.isoformat(),
+                }
+            )
         if self._ac:
             attributes.update(
                 {
@@ -608,15 +630,15 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         """Unless Override is on, take the target and mode from the schedule.
 
         The period's fan level is used for the A/C also while Override is on.
-        While the room is away, the schedule's Away temperature stands in for
-        the period in effect, until Away is turned off.
+        While the room is away, its away temperature stands in for the period
+        in effect, until Away is turned off.
         """
         _source, schedule = self._schedule_source()
         try:
             now = dt_util.now()
             if self._entry.runtime_data.away:
-                mode_id, until = AWAY_MODE, None
-                if AWAY_MODE not in schedule["modes"]:  # it can't be removed; be safe
+                mode_id, until = away_mode(self._entry.options, schedule), None
+                if mode_id not in schedule["modes"]:  # Away can't be removed; be safe
                     schedule = {**schedule, "modes": default_schedule()["modes"]}
             else:
                 mode_id, until = scheduled_mode(schedule, now)
