@@ -181,6 +181,9 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .ctl .set{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;height:44px;border-radius:12px;background:var(--ct-tile)}
 .ctl .set .tv{font-size:20px;font-weight:600;line-height:22px;color:var(--primary-text-color);font-variant-numeric:tabular-nums}
 .ctl .set .tl{font-size:11px;color:var(--secondary-text-color)}
+.ctl .set.link{cursor:pointer}
+.ctl .set.link:hover{background:color-mix(in srgb,var(--primary-text-color) 8%,var(--ct-tile))}
+.ctl .set.link:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 .ctl .set.pending .tv{color:var(--ct-heat)}
 .hidden{display:none!important}
 .body.iconview{grid-template-columns:minmax(0,1fr)}
@@ -890,6 +893,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._el.mode.addEventListener("click", () => this._toggleMode());
       this._el.ovr.addEventListener("click", () => this._toggleOverride());
       this._el.apply.addEventListener("click", () => this._applySchedule());
+      this._el.set.addEventListener("click", () => this._openSchedule());
+      this._el.set.addEventListener("keydown", key(() => this._openSchedule()));
       this._el.tiles.addEventListener("click", (e) => {
         const t = e.target.closest(".tile");
         if (t && t.dataset.id) more(t.dataset.id);
@@ -971,6 +976,18 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       el.mode.disabled = el.minus.disabled = el.plus.disabled = !available || locked;
       el.ctl.classList.toggle("locked", locked);
       el.tl.textContent = !hasOverride ? "Target" : locked ? this._scheduleText(sa) : "Override";
+      // The Thermostats panel is for admins only.
+      const link = !!(this._hass.user && this._hass.user.is_admin) && available;
+      el.set.classList.toggle("link", link);
+      if (link) {
+        el.set.setAttribute("role", "button");
+        el.set.tabIndex = 0;
+        el.set.title = sa.schedule_source === "custom" ? "Edit this thermostat's schedule" : "Edit the global schedule";
+      } else {
+        el.set.removeAttribute("role");
+        el.set.removeAttribute("tabindex");
+        el.set.removeAttribute("title");
+      }
       this._showTarget();
 
       if (this._scene) {
@@ -1386,6 +1403,13 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       setTimeout(() => b.classList.remove("busy"), 800);
       this._hass.callService("button", "press", { entity_id: id })
         .catch((err) => this._fire("hass-notification", { message: `Could not apply the schedule: ${err.message || err}` }));
+    }
+
+    // Open the schedule this thermostat follows now in the Thermostats panel.
+    _openSchedule() {
+      if (!this._el.set.classList.contains("link")) return;
+      history.pushState(null, "", `/magnolia-thermostat?entity=${encodeURIComponent(this._config.entity)}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     }
 
     _toggleOverride() {

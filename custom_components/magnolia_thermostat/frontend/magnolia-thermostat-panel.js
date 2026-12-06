@@ -236,10 +236,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .btn .car{font-size:10px;opacity:.7}
 .sch .sechead .rsub{flex:1;min-width:0}
 .sch .hint{margin-top:10px}
-.sch .fold{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:4px 8px 4px 4px;margin:-4px 0 -4px -4px;border-radius:8px;color:inherit}
-.sch .fold:hover{background:var(--ct-soft)}
-.sch .chev{display:inline-block;font-size:12px;color:var(--text2);transition:transform .15s}
-.sch .fold[aria-expanded="false"] .chev{transform:rotate(-90deg)}
+.sechead .fold{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:4px 8px 4px 4px;margin:-4px 0 -4px -4px;border-radius:8px;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.sechead .fold:hover{background:var(--ct-soft)}
+.sechead .chev{display:inline-block;font-size:12px;color:var(--text2);transition:transform .15s}
+.sechead .fold[aria-expanded="false"] .chev{transform:rotate(-90deg)}
 .sch #sch-tcard.closed,.sch #sch-ocard.closed{padding:10px 12px}
 .sch .tsum{display:flex;flex-wrap:wrap;gap:8px;width:100%;background:none;border:0;padding:0;text-align:left}
 .sch .tsum span{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 9px;font-size:14px;white-space:nowrap}
@@ -1215,8 +1215,48 @@ function renderDetail(){
 
   h += `<div id="saveRoot"></div>`;
   body.innerHTML = h;
+  foldable(body, "thermo");
   sch.mounted();
   updateDraftUi();
+}
+
+/* ---------- collapsible sections ---------- */
+// Every section heading folds what follows it, up to the next heading. The
+// schedule editor's Temperatures and Overrides keep their own fold (with a
+// summary). Folded sections are remembered per page kind, across thermostats.
+const FOLD_KEY = "magnolia_thermostat.folded_sections";
+const foldedSet = () => { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || "[]")); } catch (_) { return new Set(); } };
+function foldable(body, scope){
+  const folded = foldedSet();
+  body.querySelectorAll(".sechead").forEach((head, i) => {
+    const h3 = head.querySelector("h3");
+    if (!h3 || head.querySelector(".fold")) return;
+    const key = `${scope}:${h3.textContent.trim()}`;
+    const parts = [];
+    for (let n = head.nextElementSibling; n && !n.classList.contains("sechead") && n.id !== "saveRoot"; n = n.nextElementSibling) {
+      if (!n.id) n.id = `sec-${scope}-${i}-${parts.length}`;
+      parts.push(n);
+    }
+    if (!parts.length) return;
+    const btn = document.createElement("button");
+    btn.className = "fold"; btn.dataset.act = "fold-sec"; btn.dataset.key = key;
+    btn.setAttribute("aria-controls", parts.map(n => n.id).join(" "));
+    btn.innerHTML = `<span class="chev" aria-hidden="true">▾</span>`;
+    h3.replaceWith(btn); btn.append(h3);
+    setSectionFold(btn, folded.has(key), false);
+  });
+}
+function setSectionFold(btn, v, save = true){
+  btn.setAttribute("aria-expanded", String(!v));
+  for (const id of btn.getAttribute("aria-controls").split(" ")) { const n = root.getElementById(id); if (n) n.hidden = v; }
+  if (!save) return;
+  const set = foldedSet(); v ? set.add(btn.dataset.key) : set.delete(btn.dataset.key);
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...set])); } catch (_) { /* private mode */ }
+}
+// Unfold the section whose heading reads `title` on the page shown now.
+function unfoldSection(title){
+  const btn = [...$("#dbody").querySelectorAll('[data-act="fold-sec"]')].find(b => b.querySelector("h3")?.textContent.trim() === title);
+  if (btn && btn.getAttribute("aria-expanded") === "false") setSectionFold(btn, false);
 }
 
 function renderSettings(head, body, backBtn){
@@ -1247,6 +1287,7 @@ function renderSettings(head, body, backBtn){
   if (d.schedule) h += sch.html();
   h += `<div id="saveRoot"></div>`;
   body.innerHTML = h;
+  foldable(body, "settings");
   sch.mounted();
   updateSettingsUi();
 }
@@ -1448,6 +1489,23 @@ async function initialLoad(){
   S.loading = true; S.loadErr = null; render();
   try { await load(); } catch (e) { S.loading = false; S.loadErr = errMsg(e); }
   render();
+  openFromUrl();
+}
+// Deep link from the dashboard card: ?entity=climate.x opens the schedule that
+// thermostat follows now: its own one, or the global one in Settings.
+function openFromUrl(){
+  const q = new URLSearchParams(location.search), eid = q.get("entity");
+  if (!eid || !S.data) return;
+  q.delete("entity");
+  const rest = q.toString();
+  history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  const t = S.data.thermostats.find(x => x.entities?.climate === eid);
+  if (!t) return;
+  const src = climateOf(t)?.attributes?.schedule_source;
+  if (src ? src === "custom" : !!t.options.custom_schedule) { selectThermo(t.entry_id); unfoldSection("Schedule"); }
+  else openSettings();
+  unfoldSection("Week schedule");
+  requestAnimationFrame(() => $("#sch")?.scrollIntoView({ block:"start" }));
 }
 async function act(fn, ok, inSheet){
   if (S.busy) return false;
@@ -1537,6 +1595,7 @@ const ACT = {
   "dismiss": () => { S.error = null; render(); },
   "menu": () => host.dispatchEvent(new Event("hass-toggle-menu", { bubbles:true, composed:true })),
   "settings": openSettings,
+  "fold-sec": el => setSectionFold(el, el.getAttribute("aria-expanded") !== "false"),
   "open-integration": () => navigate("/config/integrations/integration/magnolia_thermostat"),
   "discard-settings": () => { S.sdraft = newSettingsDraft(); render(); },
   "save-settings": async () => {
@@ -1727,6 +1786,8 @@ let ro = null, started = false, timer = null;
 function measure(){ wrap.dataset.wide = host.clientWidth >= 760 ? "1" : "0"; applyScreen(); }
 return {
   onHass(){ if (!started) { started = true; initialLoad(); } else updateLive(); },
+  // Home Assistant sets the route on every navigation to this panel.
+  onRoute(){ if (started && !S.loading) openFromUrl(); },
   setNarrow(v){ $("#menuBtn").hidden = !v; },
   start(){
     if (!ro && typeof ResizeObserver !== "undefined") { ro = new ResizeObserver(measure); ro.observe(host); }
@@ -1758,8 +1819,8 @@ class MagnoliaThermostatPanel extends HTMLElement {
 
   set narrow(value) { this._m.setNarrow(!!value); }
 
-  // Set by Home Assistant on custom panels; unused here.
-  set route(_value) {}
+  // Set by Home Assistant on every navigation to this panel: picks up a deep link.
+  set route(_value) { this._m.onRoute(); }
   set panel(_value) {}
 }
 
