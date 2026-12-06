@@ -278,7 +278,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .sw button[aria-pressed="true"]{border-color:var(--text)}
 .sch .addmode{border:1.5px dashed var(--line);border-radius:12px;background:none;color:var(--accent);font-weight:600;min-height:110px}
 .sch .addmode:hover{border-color:var(--accent)}
-.sch .pnm{display:block;font:600 16px var(--sans);color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;margin-left:-5px;width:16ch;max-width:100%}
+.sch .pnm{display:block;font:600 16px var(--sans);color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;margin-left:-5px;width:calc((var(--n, 12) + 2) * 1ch + 10px);min-width:100%;max-width:calc(100% + 5px);box-sizing:border-box}
 .sch .pnm:hover,.sch .pnm:focus{border-color:var(--line);background:var(--ct-field)}
 .sch .lock{font-size:12px;font-weight:600;color:var(--text2);border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
 .sch span.sg{cursor:default}
@@ -944,7 +944,7 @@ const sch = (() => {
     el.innerHTML = `<div class="scale" aria-hidden="true">${scaleHtml()}</div>` + sc().profiles.map((p, pi) => {
       const k = "p" + pi, u = usage(pi);
       return `<div class="day prow" data-day="${k}">
-        <div class="sdn"><input class="pnm" id="sch-pn-${pi}" data-sx="pname" data-p="${pi}" value="${esc(p.name)}" maxlength="40" aria-label="Profile name"><small>${u.any ? "Used by " + esc(u.text) : "Not in use"}</small></div>
+        <div class="sdn"><input class="pnm" id="sch-pn-${pi}" data-sx="pname" data-p="${pi}" style="--n:${p.name.length}" value="${esc(p.name)}" maxlength="40" aria-label="Profile name"><small>${u.any ? "Used by " + esc(u.text) : "Not in use"}</small></div>
         ${p.locked ? `<span class="lock" title="Always Off; can't be removed">Locked</span>` : `<span></span>`}
         ${p.locked ? `<span></span>` : `<button class="mdel" data-sa="pdel" data-p="${pi}" aria-haspopup="dialog" aria-label="Delete profile ${esc(p.name)}" title="Delete">×</button>`}
         <div class="tl" data-day="${k}"><div class="bar">${p.segs.map((g, i) => segHtml(k, i, p.locked)).join("")}</div>
@@ -1192,6 +1192,8 @@ const sch = (() => {
     const x = e.target.dataset?.sx; if (!x || !sc()) return;
     if (x === "color") { sc().modes[e.target.dataset.k].color = e.target.value; e.target.closest(".smode").style.setProperty("--c", e.target.value); renderRows(); renderOv(); saveUi(); }
     if (x === "ovlabel") U.ovLabel = e.target.value;
+    // A profile name field grows with its name.
+    if (x === "pname") e.target.style.setProperty("--n", e.target.value.length);
   });
   root.addEventListener("change", e => {
     const x = e.target.dataset?.sx; if (!x || !sc()) return;
