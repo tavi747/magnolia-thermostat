@@ -199,6 +199,9 @@
       },
       "ac_cool_enabled": {
         "name": "A/C cooling"
+      },
+      "away": {
+        "name": "Away"
       }
     },
     "sensor": {

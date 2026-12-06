@@ -25,6 +25,13 @@ class ThermostatRuntime:
     # Override switch: on = manual control, off = the schedule sets target and mode.
     # Restored by the climate entity, which keeps it in its state attributes.
     override: bool = False
+    # Away switch: on = nobody is in the room, and the thermostat uses the
+    # schedule's Away temperature instead of the period in effect. Who set it
+    # last ("manual" or "presence") and when (ISO time). Restored by the climate
+    # entity, which keeps them in its state attributes.
+    away: bool = False
+    away_source: str | None = None
+    away_since: str | None = None
     # Set by the Apply schedule button: the next evaluation applies the current
     # period as if it had just started.
     apply_period: bool = False

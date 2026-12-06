@@ -15,6 +15,8 @@ hysteresis" blueprint:
   and the mode (an "Off" period turns the thermostat off), and manual changes
   are refused. The thermostat's own schedule is used when "custom schedule" is
   on, the global one (hub settings) otherwise.
+* While the room's Away switch is on (see away.py), the schedule's Away
+  temperature stands in for the period in effect, until it is turned off.
 
 A room may also have an A/C (a climate entity), which can heat and cool. Each
 device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own.
@@ -160,11 +162,15 @@ from .const import (
     MIN_TEMP,
     SIGNAL_SCHEDULE,
     TEMP_STEP,
+    ATTR_AWAY,
+    ATTR_AWAY_SINCE,
+    ATTR_AWAY_SOURCE,
+    AWAY_MODE,
     signal_settings,
     signal_state,
 )
 from .data import MagnoliaThermostatConfigEntry, hub_entry
-from .schedule import schedule_for, scheduled_mode
+from .schedule import default_schedule, schedule_for, scheduled_mode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -378,6 +384,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 and last_state.attributes.get(ATTR_AC_ENTITY) == self._ac
             )
             self._entry.runtime_data.override = bool(last_state.attributes.get(ATTR_OVERRIDE, False))
+            runtime = self._entry.runtime_data
+            runtime.away = last_state.attributes.get(ATTR_AWAY) is True
+            runtime.away_source = last_state.attributes.get(ATTR_AWAY_SOURCE)
+            runtime.away_since = last_state.attributes.get(ATTR_AWAY_SINCE)
         self._check_mode()
 
         self._update_current_temperature()
@@ -563,6 +573,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             ATTR_SCHEDULE_MODE: self._schedule_state.get("name"),
             ATTR_SCHEDULE_COLOR: self._schedule_state.get("color"),
             ATTR_NEXT_SWITCH: self._schedule_state.get("next"),
+            # The room's Away switch (restored), who set it last and when.
+            ATTR_AWAY: self._entry.runtime_data.away,
+            ATTR_AWAY_SOURCE: self._entry.runtime_data.away_source,
+            ATTR_AWAY_SINCE: self._entry.runtime_data.away_since,
         }
         if self._ac:
             attributes.update(
@@ -594,11 +608,18 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         """Unless Override is on, take the target and mode from the schedule.
 
         The period's fan level is used for the A/C also while Override is on.
+        While the room is away, the schedule's Away temperature stands in for
+        the period in effect, until Away is turned off.
         """
         _source, schedule = self._schedule_source()
         try:
             now = dt_util.now()
-            mode_id, until = scheduled_mode(schedule, now)
+            if self._entry.runtime_data.away:
+                mode_id, until = AWAY_MODE, None
+                if AWAY_MODE not in schedule["modes"]:  # it can't be removed; be safe
+                    schedule = {**schedule, "modes": default_schedule()["modes"]}
+            else:
+                mode_id, until = scheduled_mode(schedule, now)
         except (KeyError, IndexError, TypeError) as err:  # stored data is validated; be safe
             _LOGGER.error("Could not read the schedule for %s: %s", self._entry.title, err)
             self._schedule_state = {}
