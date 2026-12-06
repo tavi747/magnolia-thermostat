@@ -1,7 +1,8 @@
 // Magnolia Thermostat dashboard card: custom:magnolia-thermostat-card
 //
 // Shows one thermostat of the Magnolia Thermostat integration: an animated
-// underfloor-heating scene (canvas), a status that follows the heating relay,
+// underfloor-heating scene (canvas) or, with `view: icons`, three state icons
+// (underfloor relay, A/C, window), a status that follows the heating relay,
 // a window indicator, a configurable grid of value tiles and -/+ buttons for
 // the target temperature.
 //
@@ -52,7 +53,11 @@
   ];
   const MODE_TEXT = { auto: "Auto", heat: "Heat", cool: "Cool", off: "Off" };
 
+  // Display modes: the animated scene, or three state icons.
+  const VIEWS = ["graphical", "icons"];
+
   const DEFAULTS = {
+    view: "graphical",
     fields: DEFAULT_FIELDS,
     step: 0.5,
     decimals: 2,
@@ -62,6 +67,7 @@
     show_controls: true,
     show_apply: true,
     animations: true,
+    ac_power_threshold: 50,
   };
 
   const num = (v) => {
@@ -73,6 +79,22 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const lerp = (a, b, t) => a + (b - a) * t;
 
+  // A power sensor's value in W, or null.
+  const watts = (st) => {
+    if (!isKnown(st)) return null;
+    const v = num(st.state);
+    if (v == null) return null;
+    const u = st.attributes.unit_of_measurement;
+    return u === "kW" ? v * 1000 : u === "MW" ? v * 1e6 : u === "mW" ? v / 1000 : v;
+  };
+  // The entity a mirror sensor copies (the real relay or window), else itself.
+  const sourceOf = (st) => (st && st.attributes.source_entity) || (st && st.entity_id);
+  const AC_TEXT = { heat: "Heating", cool: "Cooling", dry: "Drying", fan_only: "Fan" };
+  const ACTION_MODE = { heating: "heat", cooling: "cool", drying: "dry", fan: "fan_only" };
+  const MODE_CLASS = { heat: "heat", cool: "cool", dry: "dry", fan_only: "fan" };
+  // Used when Home Assistant's own icon element is not available.
+  const DOMAIN_ICON = { switch: "mdi:toggle-switch-variant", light: "mdi:lightbulb", input_boolean: "mdi:toggle-switch-outline", climate: "mdi:air-conditioner", binary_sensor: "mdi:window-closed-variant" };
+
   // ------------------------------------------------------------------ styles
 
   const CSS = `
@@ -81,6 +103,10 @@
   --ct-cool:var(--state-climate-cool-color,#2b9af9);
   --ct-cold:var(--state-climate-cool-color,#4fa3ff);
   --ct-ok:var(--success-color,#43a047);
+  --ct-icon-heat:#e53935;
+  --ct-icon-cool:#1e88e5;
+  --ct-icon-dry:#26a69a;
+  --ct-icon-fan:#8d9ba8;
   --ct-tile:rgba(127,127,127,.09)}
 ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-size}
 .wrap{padding:12px 14px 14px;display:flex;flex-direction:column;gap:12px}
@@ -139,6 +165,30 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .ctl .set .tl{font-size:11px;color:var(--secondary-text-color)}
 .ctl .set.pending .tv{color:var(--ct-heat)}
 .hidden{display:none!important}
+.body.iconview{grid-template-columns:minmax(0,1fr)}
+.body.iconview .tiles{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.icons{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.ico{--ic:var(--disabled-text-color,#9e9e9e);display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;
+  padding:12px 6px 10px;border-radius:14px;background:var(--ct-tile);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ico:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+.ico .badge{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;color:var(--ic);
+  background:color-mix(in srgb,var(--ic) 15%,transparent);transition:color .4s,background .4s}
+.ico .badge>*{--mdc-icon-size:30px}
+.ico .il{font-size:12px;color:var(--secondary-text-color);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ico .iv{font-size:13px;font-weight:600;color:var(--primary-text-color);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ico.heat{--ic:var(--ct-icon-heat)}
+.ico.cool{--ic:var(--ct-icon-cool)}
+.ico.dry{--ic:var(--ct-icon-dry)}
+.ico.fan{--ic:var(--ct-icon-fan)}
+.ico.warn{--ic:var(--warning-color,#ffa726)}
+.ico.idle .badge{color:color-mix(in srgb,var(--ic) 55%,var(--disabled-text-color,#9e9e9e));background:color-mix(in srgb,var(--ic) 8%,transparent)}
+.ico.active .badge{animation:ct-flash 2s ease-in-out infinite}
+.ico.active .iv{color:var(--ic)}
+@keyframes ct-flash{
+  0%,100%{opacity:1;box-shadow:0 0 0 0 color-mix(in srgb,var(--ic) 0%,transparent)}
+  50%{opacity:.62;box-shadow:0 0 0 6px color-mix(in srgb,var(--ic) 22%,transparent)}}
+.still .ico.active .badge{animation:none}
+@media (prefers-reduced-motion:reduce){.ico.active .badge{animation:none}}
 @container (max-width:380px){
   .body{grid-template-columns:1fr}
   .illus{width:min(100%,var(--ct-illustration-size,170px));justify-self:center}
@@ -660,6 +710,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       if (!config || !config.entity) throw new Error("Choose a thermostat (entity)");
       if (!String(config.entity).startsWith("climate.")) throw new Error("entity must be a climate entity");
       this._config = { ...DEFAULTS, ...config };
+      if (!VIEWS.includes(this._config.view)) this._config.view = "graphical";
       if (!Array.isArray(this._config.fields)) this._config.fields = DEFAULT_FIELDS;
       this._config.fields = this._config.fields.filter((f) => FIELDS[f]);
       this._built = false;
@@ -677,7 +728,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     }
 
     getCardSize() {
-      return 5;
+      return this._config && this._config.view === "icons" ? 4 : 5;
     }
 
     getGridOptions() {
@@ -729,6 +780,14 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       if (this._config.price_entity) ids.push(this._config.price_entity);
       const me = h.states[this._config.entity];
       if (me && me.attributes.ac_entity) ids.push(me.attributes.ac_entity);
+      if (this._config.view === "icons") {
+        for (const r of ["heater", "window"]) {
+          const s = this._st(r);
+          if (s && s.attributes.source_entity) ids.push(s.attributes.source_entity);
+        }
+        const p = this._acPowerId();
+        if (p) ids.push(p);
+      }
       return ids.map((id) => {
         const s = h.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
@@ -752,10 +811,17 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         <div class="status main"><span class="dot"></span><span class="stxt"></span></div>
       </div>
     </div>
-    <div class="body">
+    ${this._config.view === "icons" ? `<div class="body iconview">
+      <div class="icons">
+        <div class="ico" data-k="floor" role="button" tabindex="0"><div class="badge"></div><span class="il">Underfloor</span><span class="iv"></span></div>
+        <div class="ico" data-k="ac" role="button" tabindex="0"><div class="badge"></div><span class="il">A/C</span><span class="iv"></span></div>
+        <div class="ico" data-k="window" role="button" tabindex="0"><div class="badge"></div><span class="il">Window</span><span class="iv"></span></div>
+      </div>
+      <div class="tiles"></div>
+    </div>` : `<div class="body">
       <div class="illus" role="button" tabindex="0" aria-label="Thermostat details"><canvas></canvas></div>
       <div class="tiles"></div>
-    </div>
+    </div>`}
     <div class="ctl">
       <button class="mode" aria-label="Thermostat on / off"><ha-icon icon="mdi:power"></ha-icon></button>
       <button class="minus" aria-label="Lower target temperature"><ha-icon icon="mdi:minus"></ha-icon></button>
@@ -781,8 +847,17 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       };
       const openMain = () => more(this._config.entity);
       const openWin = () => more(this._roles().window);
-      this._el.illus.addEventListener("click", openMain);
-      this._el.illus.addEventListener("keydown", key(openMain));
+      if (this._el.illus) {
+        this._el.illus.addEventListener("click", openMain);
+        this._el.illus.addEventListener("keydown", key(openMain));
+      }
+      this._el.icons = {};
+      this.shadowRoot.querySelectorAll(".ico").forEach((n) => {
+        this._el.icons[n.dataset.k] = { root: n, badge: n.querySelector(".badge"), value: n.querySelector(".iv") };
+        const open = () => more(n.dataset.id);
+        n.addEventListener("click", open);
+        n.addEventListener("keydown", key(open));
+      });
       this._el.win.addEventListener("click", openWin);
       this._el.win.addEventListener("keydown", key(openWin));
       const openReq = () => more(this._roles().thermostat_request);
@@ -803,6 +878,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     }
 
     _startScene() {
+      if (!this._el.canvas) return;
       this._scene = new Scene(this._el.canvas);
       this._scene.animate = this._config.animations !== false;
       this._scene.set(this._sceneState());
@@ -829,7 +905,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       // window indicator
       const win = this._st("window");
       const winOpen = isOn(win);
-      el.win.classList.toggle("hidden", !c.show_window || !win);
+      // In the icon view the window has its own icon.
+      el.win.classList.toggle("hidden", !c.show_window || !win || c.view === "icons");
       el.win.classList.toggle("open", winOpen);
       el.winIcon.setAttribute("icon", winOpen ? "mdi:window-open-variant" : "mdi:window-closed-variant");
       el.winText.textContent = !isKnown(win) ? "Window ?" : winOpen ? "Window open" : "Window closed";
@@ -843,6 +920,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       el.req.title = !isKnown(req) ? "Thermostat request unavailable" : reqOn ? "Thermostat is calling for heat" : "Thermostat request off";
 
       this._renderTiles();
+      if (c.view === "icons") this._renderIcons();
 
       // controls
       el.ctl.classList.toggle("hidden", !c.show_controls);
@@ -896,6 +974,136 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         target: this._targetValue(),
         available: isKnown(st),
       };
+    }
+
+    // --------------------------------------------------------- icon view
+
+    // The A/C's power sensor: the `ac_power_entity` option, else a power
+    // sensor on the A/C's own device.
+    _acPowerId() {
+      const c = this._config;
+      if (c.ac_power_entity) return c.ac_power_entity;
+      const st = this._hass.states[c.entity];
+      const ac = st && st.attributes.ac_entity;
+      if (!ac) return null;
+      const reg = this._hass.entities;
+      if (reg !== this._acRegRef || ac !== this._acRef) {
+        this._acRegRef = reg;
+        this._acRef = ac;
+        const dev = reg && reg[ac] && reg[ac].device_id;
+        this._acPower = null;
+        if (dev) {
+          const hit = Object.values(reg).find((e) => {
+            if (e.device_id !== dev || !e.entity_id.startsWith("sensor.") || e.disabled_by || e.hidden) return false;
+            const s = this._hass.states[e.entity_id];
+            return s && s.attributes.device_class === "power";
+          });
+          this._acPower = hit ? hit.entity_id : null;
+        }
+      }
+      return this._acPower;
+    }
+
+    // Puts the entity's own icon (as Home Assistant shows it) in the badge.
+    _setIcon(badge, stateObj, override, fallback) {
+      const native = !!customElements.get("ha-state-icon") && !!stateObj;
+      const tag = native ? "ha-state-icon" : "ha-icon";
+      let icon = badge.firstElementChild;
+      if (!icon || icon.localName !== tag) {
+        badge.innerHTML = "";
+        icon = document.createElement(tag);
+        badge.appendChild(icon);
+      }
+      if (native) {
+        icon.hass = this._hass;
+        icon.stateObj = stateObj;
+        icon.icon = override || undefined;
+      } else {
+        const ent = stateObj && this._hass.entities && this._hass.entities[stateObj.entity_id];
+        icon.setAttribute("icon", override || (stateObj && stateObj.attributes.icon) || (ent && ent.icon) || fallback);
+      }
+    }
+
+    _renderIcons() {
+      const h = this._hass;
+      const c = this._config;
+      const st = h.states[c.entity];
+      const a = (st && st.attributes) || {};
+      const icons = c.icons || {};
+      const on = isKnown(st) && st.state !== "off";
+      this._el.card.classList.toggle("still", c.animations === false);
+      const paint = (k, { show, cls, value, id, stateObj, fallback }) => {
+        const x = this._el.icons[k];
+        x.root.classList.toggle("hidden", !show);
+        if (!show) return;
+        x.root.className = `ico ${cls}`;
+        x.value.textContent = value;
+        x.root.title = `${x.root.querySelector(".il").textContent}: ${value}`;
+        if (id) x.root.dataset.id = id;
+        else delete x.root.dataset.id;
+        this._setIcon(x.badge, stateObj, icons[k], fallback);
+      };
+
+      // Underfloor heating: running while the relay is on (and, with
+      // `floor_power_threshold`, while the power sensor reads above it).
+      const mirror = this._st("heater");
+      const relayId = sourceOf(mirror);
+      const relay = (relayId && h.states[relayId]) || mirror;
+      if (mirror) {
+        const power = this._st("power");
+        const limit = num(c.floor_power_threshold);
+        const w = watts(power);
+        const heating = isOn(mirror) && (limit == null || w == null || w > limit);
+        const master = this._st("master");
+        const ready = on && st.state !== "cool" && (!master || isOn(master));
+        let cls = "off", value = "Off";
+        if (!isKnown(mirror)) [cls, value] = ["warn", "Unavailable"];
+        else if (heating) [cls, value] = ["heat active", power && isKnown(power) ? `Heating · ${this._fmt(power)}` : "Heating"];
+        else if (isOn(mirror)) [cls, value] = ["heat idle", "On"];
+        else if (ready) [cls, value] = ["heat idle", "Ready"];
+        else if (master && !isOn(master)) value = "Master off";
+        paint("floor", { show: true, cls, value, id: relay.entity_id, stateObj: relay, fallback: "mdi:heating-coil" });
+      } else paint("floor", { show: false });
+
+      // A/C: coloured by its mode, running while its power is above the threshold.
+      const ac = a.ac_entity && h.states[a.ac_entity];
+      if (a.ac_entity) {
+        let cls = "off", value = "Off";
+        if (!isKnown(ac)) [cls, value] = ["warn", "Unavailable"];
+        else if (ac.state !== "off") {
+          const action = ac.attributes.hvac_action;
+          let mode = ac.state;
+          if (!MODE_CLASS[mode]) mode = ACTION_MODE[action] || a.ac_mode || (action === "idle" ? null : mode);
+          const pId = this._acPowerId();
+          const pSt = pId && h.states[pId];
+          const w = watts(pSt);
+          const limit = num(c.ac_power_threshold) ?? DEFAULTS.ac_power_threshold;
+          // Without a power sensor, the A/C's own action decides.
+          const running = w != null ? w > limit : action ? !!ACTION_MODE[action] : true;
+          const text = AC_TEXT[mode] || MODE_TEXT[ac.state] || ac.state;
+          cls = `${MODE_CLASS[mode] || "fan"} ${running ? "active" : "idle"}`;
+          value = running ? text : `${text.replace(/ing$/, "")} · idle`;
+          if (mode === "fan_only") value = running ? "Fan" : "Fan · idle";
+          if (running && w != null) value += ` · ${this._fmt(pSt)}`;
+        }
+        paint("ac", { show: true, cls, value, id: a.ac_entity, stateObj: ac, fallback: "mdi:air-conditioner" });
+      } else paint("ac", { show: false });
+
+      // Window: blue and flashing while open.
+      const wm = this._st("window");
+      const winId = sourceOf(wm);
+      const win = (winId && h.states[winId]) || wm;
+      if (wm) {
+        const open = isOn(wm);
+        paint("window", {
+          show: true,
+          cls: !isKnown(wm) ? "warn" : open ? "cool active" : "off",
+          value: !isKnown(wm) ? "Unavailable" : open ? "Open" : "Closed",
+          id: win.entity_id,
+          stateObj: win,
+          fallback: open ? "mdi:window-open-variant" : "mdi:window-closed-variant",
+        });
+      } else paint("window", { show: false });
     }
 
     // --------------------------------------------------------- tiles
@@ -1187,6 +1395,13 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     { name: "entity", required: true, selector: { entity: { filter: { domain: "climate", integration: DOMAIN } } } },
     { name: "name", selector: { text: {} } },
     {
+      name: "view",
+      selector: { select: { mode: "dropdown", options: [
+        { value: "graphical", label: "Graphical (animated scene)" },
+        { value: "icons", label: "Icons (underfloor, A/C, window)" },
+      ] } },
+    },
+    {
       name: "fields",
       selector: { select: { multiple: true, mode: "list", options: Object.entries(FIELDS).map(([value, f]) => ({ value, label: f.label })) } },
     },
@@ -1213,6 +1428,22 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     {
       type: "expandable",
       name: "",
+      title: "Icon view",
+      schema: [
+        { name: "ac_power_entity", selector: { entity: { filter: { domain: "sensor", device_class: "power" } } } },
+        {
+          type: "grid",
+          name: "",
+          schema: [
+            { name: "ac_power_threshold", selector: { number: { min: 0, step: 1, mode: "box", unit_of_measurement: "W" } } },
+            { name: "floor_power_threshold", selector: { number: { min: 0, step: 1, mode: "box", unit_of_measurement: "W" } } },
+          ],
+        },
+      ],
+    },
+    {
+      type: "expandable",
+      name: "",
       title: "Cost and extra sensors",
       schema: [
         {
@@ -1232,6 +1463,10 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
   const LABELS = {
     entity: "Thermostat",
     name: "Name (optional)",
+    view: "Display",
+    ac_power_entity: "A/C power sensor",
+    ac_power_threshold: "A/C running above",
+    floor_power_threshold: "Underfloor running above",
     fields: "Fields to show (in this order)",
     show_status: "Show heating status",
     show_window: "Show window indicator",
@@ -1251,6 +1486,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     fields: "Fields whose entity is not configured on the thermostat are hidden automatically.",
     price_entity: "Used for the cost fields; overrides the fixed price.",
     decimals: "Most decimals shown on the tiles, from 0 to 2.",
+    ac_power_entity: "Leave empty to use the power sensor on the A/C's device.",
+    floor_power_threshold: "Leave empty to follow the relay alone. Uses the thermostat's Power sensor.",
   };
 
   class MagnoliaThermostatCardEditor extends HTMLElement {
@@ -1293,7 +1530,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
   window.customCards.push({
     type: TAG,
     name: "Magnolia Thermostat",
-    description: "Animated underfloor-heating card with relay status, window indicator and target controls.",
+    description: "Animated underfloor-heating card, or an icon view of the underfloor heating, A/C and window, with target controls.",
     preview: true,
     documentationURL: "https://github.com/tavi747/magnolia-thermostat",
   });
