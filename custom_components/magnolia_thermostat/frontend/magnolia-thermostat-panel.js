@@ -278,6 +278,14 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .sw button[aria-pressed="true"]{border-color:var(--text)}
 .sch .addmode{border:1.5px dashed var(--line);border-radius:12px;background:none;color:var(--accent);font-weight:600;min-height:110px}
 .sch .addmode:hover{border-color:var(--accent)}
+.sch .pnm{display:block;font:600 16px var(--sans);color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;margin-left:-5px;width:16ch;max-width:100%}
+.sch .pnm:hover,.sch .pnm:focus{border-color:var(--line);background:var(--ct-field)}
+.sch .lock{font-size:12px;font-weight:600;color:var(--text2);border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
+.sch span.sg{cursor:default}
+.sch .padd{display:flex;flex-wrap:wrap;gap:8px}
+.sch .padd .in{flex:1 1 180px;min-width:0}
+.schp .lbl{display:block;font-size:12px;font-weight:600;color:var(--text2);margin:4px 10px}
+.schp select.in{display:block;width:calc(100% - 20px);margin:0 10px 8px}
 .sch .week{display:grid;grid-template-columns:max-content max-content max-content minmax(0,1fr);column-gap:10px;align-items:center}
 .sch .scale{grid-column:4;position:sticky;top:0;z-index:4;background:var(--surface);height:30px;margin-bottom:4px}
 .sch .scale span{position:absolute;bottom:8px;transform:translateX(-50%);font:12px var(--mono);color:var(--text2);white-space:nowrap}
@@ -474,6 +482,12 @@ const TABS = [
   { id:"hysteresis", label:"Hysteresis" },
   { id:"schedule", label:"Schedule" },
 ];
+// The Settings screen's tabs.
+const SET_TABS = [
+  { id:"general", label:"General" },
+  { id:"schedule", label:"Schedule" },
+  { id:"profiles", label:"Manage day profiles" },
+];
 // The A/C input is used only while A/C heating or A/C cooling is checked in Devices.
 const acOn = d => d.options.ac_heat_enabled !== false || d.options.ac_cool_enabled !== false;
 // Totals are used only while their checkbox is on.
@@ -551,7 +565,7 @@ const P = {
 };
 
 /* ---------- state ---------- */
-const S = { data:null, loading:true, loadErr:null, sel:null, view:"thermo", tab:"general", sdraft:null, screen:"list", q:"", error:null, busy:false, draft:null, sheet:null, pending:{} };
+const S = { data:null, loading:true, loadErr:null, sel:null, view:"thermo", tab:"general", stab:"general", sdraft:null, screen:"list", q:"", error:null, busy:false, draft:null, sheet:null, pending:{} };
 const hass = () => host._hass;
 const st = id => (id && hass()?.states?.[id]) || null;
 const thermo = id => S.data?.thermostats.find(t => t.entry_id === id) || null;
@@ -604,7 +618,7 @@ function newDraft(t){
   options.totals_enabled = !!options.totals_enabled;
   if (options.ac_control !== "on_off") options.ac_control = "setpoint";
   return { id:t.entry_id, name:t.title, area_id:t.area_id || "", options, text,
-    custom: !!t.options.custom_schedule, schedule: t.options.schedule ? clone(t.options.schedule) : null };
+    custom: !!t.options.custom_schedule, schedule: t.options.schedule ? withProfiles(t.options.schedule) : null };
 }
 // Required inputs need a valid entity; optional ones may also be left empty.
 function inputError(i, value){
@@ -635,8 +649,11 @@ function draftChanges(d, t){
   for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
   if (d.options.ac_control !== (t.options.ac_control === "on_off" ? "on_off" : "setpoint")) opts.ac_control = d.options.ac_control;
   if (d.custom !== !!t.options.custom_schedule) opts.custom_schedule = d.custom;
-  if (d.schedule && canon(d.schedule) !== canon(t.options.schedule ?? null)) opts.schedule = d.schedule;
+  // A custom schedule keeps no profiles: they are the central ones in Settings.
+  if (d.schedule && canon(ownPart(d.schedule)) !== canon(t.options.schedule ? ownPart(t.options.schedule) : null)) opts.schedule = ownPart(d.schedule);
   if (Object.keys(opts).length) body.options = opts;
+  // Profiles saved from a custom schedule go to the central ones (not part of the thermostat's request).
+  if (d.schedule && canon(d.schedule.profiles) !== canon(settings().schedule?.profiles)) body.profiles = d.schedule.profiles;
   return body;
 }
 
@@ -644,17 +661,23 @@ function draftChanges(d, t){
 const MASTER = INPUTS.find(i => i.key === "master_entity");
 const settings = () => S.data?.settings || {};
 const clone = o => JSON.parse(JSON.stringify(o));
+// A custom schedule without its profiles, and with the central ones attached for editing.
+const ownPart = sc => { const { profiles, ...rest } = sc; return rest; };
+const withProfiles = sc => ({ ...clone(ownPart(sc)), profiles: clone(settings().schedule?.profiles || []) });
+// A new id for a profile.
+const newProfileId = () => "p" + Date.now().toString(36) + Math.floor(Math.random() * 36 * 36).toString(36);
 // JSON with sorted keys, so a draft and the saved schedule compare equal whatever their key order.
 const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x);
 function newSettingsDraft(){
   const s = settings();
-  return { master: s.default_master_entity || "", outdoor: s.outdoor_entity || "", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18,
-    schedule: s.schedule ? clone(s.schedule) : null };
+  return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18,
+    schedule: s.schedule ? clone(s.schedule) : null, replacements:{} };
 }
-// Errors by field: master, outdoor, ac_heat_below, ac_cool_above.
+// Errors by field: master, coolMaster, outdoor, ac_heat_below, ac_cool_above.
 function settingsErrors(d){
   const e = {}, bad = "Not a valid entity for this input.";
   const m = d.master.trim(); if (m && !isCandidate("master_entity", m)) e.master = bad;
+  const cm = d.coolMaster.trim(); if (cm && !isCandidate("cool_master_entity", cm)) e.coolMaster = bad;
   const o = d.outdoor.trim(); if (o && !isCandidate("outdoor_entity", o)) e.outdoor = bad;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const v = num(d[k]); if (v === null || v < OUTDOOR.min || v > OUTDOOR.max) e[k] = `Between ${OUTDOOR.min} and ${OUTDOOR.max}.`; }
   return e;
@@ -663,9 +686,16 @@ const settingsError = d => Object.keys(settingsErrors(d)).length > 0;
 function settingsChanges(d){
   const v = d.master.trim(), out = {}, s = settings();
   if (v !== (s.default_master_entity || "")) out.default_master_entity = v || null;
+  const cm = d.coolMaster.trim(); if (cm !== (s.cool_master_entity || "")) out.cool_master_entity = cm || null;
   const o = d.outdoor.trim(); if (o !== (s.outdoor_entity || "")) out.outdoor_entity = o || null;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const x = num(d[k]); if (x !== null && x !== num(s[k])) out[k] = x; }
-  if (d.schedule && canon(d.schedule) !== canon(settings().schedule)) out.schedule = d.schedule;
+  if (d.schedule && canon(d.schedule) !== canon(settings().schedule)) {
+    out.schedule = d.schedule;
+    // Which profile replaces each deleted one, for the custom schedules' overrides.
+    const ids = new Set(d.schedule.profiles.map(p => p.id)), rep = {};
+    for (const [from, to] of Object.entries(d.replacements || {})) if (!ids.has(from) && ids.has(to)) rep[from] = to;
+    if (Object.keys(rep).length) out.profile_replacements = rep;
+  }
   return out;
 }
 
@@ -712,6 +742,21 @@ const sch = (() => {
   const rangeTxt = (a, b) => a === b ? fmtD(a) : `${fmtD(a)} – ${fmtD(b)}`;
   const nDays = (a, b) => `${b - a + 1} day${b > a ? "s" : ""}`;
   const ovName = o => o.label || sc().profiles[o.p]?.name || "Override";
+  // A timeline row is a weekday (0-6) or a profile ("p0", "p1", ...), as in data-day.
+  const rk = x => String(x)[0] === "p" ? String(x) : +x;
+  const isProf = k => typeof k === "string";
+  const segsOf = k => isProf(k) ? sc().profiles[+k.slice(1)].segs : sc().days[k];
+  const setSegs = (k, v) => { if (isProf(k)) sc().profiles[+k.slice(1)].segs = v; else sc().days[k] = v; };
+  const rowName = k => isProf(k) ? sc().profiles[+k.slice(1)].name : SCH_DAYS[k];
+  const unlocked = () => sc().profiles.filter(p => !p.locked).length;
+  // Weekdays that show profile `pi` (their periods are the same).
+  const daysUsing = pi => SCH_DAYS.map((_, i) => i).filter(i => same(sc().days[i], sc().profiles[pi].segs));
+  // Changing a profile's periods changes the weekdays that showed it, too.
+  function follow(k, before){
+    if (!isProf(k) || !before) return;
+    sc().days.forEach((dd, i) => { if (same(dd, before)) sc().days[i] = clone(segsOf(k)); });
+  }
+  function mutate(k, fn){ const before = isProf(k) ? clone(segsOf(k)) : null; const r = fn(); follow(k, before); return r; }
 
   function edit(){ renderAll(); saveUi(); }
   function snapshot(){ U.undo = clone(sc()); }
@@ -774,9 +819,10 @@ const sch = (() => {
     for (let x = 0; x <= 24; x++) h += `<i class="${x % 6 ? "" : "maj"}" style="left:calc(${x / 24 * 100}% - ${x === 24 ? 1 : 0}px)"></i>`;
     return h;
   }
-  function segHtml(d, i){
-    const segs = sc().days[d], g = segs[i], m = modeOf(g.m);
-    return `<button class="sg${U.sel && U.sel.d === d && U.sel.i === i ? " sel" : ""}" style="left:${pct(g.s)}%;width:${pct(ends(segs, i) - g.s)}%;--c:${m.color}" data-sa="seg" data-day="${d}" data-i="${i}" aria-label="${SCH_DAYS[d]} ${hm(g.s)} to ${hm(ends(segs, i))}, ${esc(m.name)}"><span data-full="${label(m)}">${label(m)}</span></button>`;
+  function segHtml(d, i, locked){
+    const segs = segsOf(d), g = segs[i], m = modeOf(g.m);
+    if (locked) return `<span class="sg" style="left:${pct(g.s)}%;width:${pct(ends(segs, i) - g.s)}%;--c:${m.color}"><span data-full="${label(m)}">${label(m)}</span></span>`;
+    return `<button class="sg${U.sel && U.sel.d === d && U.sel.i === i ? " sel" : ""}" style="left:${pct(g.s)}%;width:${pct(ends(segs, i) - g.s)}%;--c:${m.color}" data-sa="seg" data-day="${d}" data-i="${i}" aria-label="${esc(rowName(d))} ${hm(g.s)} to ${hm(ends(segs, i))}, ${esc(m.name)}"><span data-full="${label(m)}">${label(m)}</span></button>`;
   }
   function renderWeek(){
     const t = wdOf(today()), n = nowMin();
@@ -799,7 +845,7 @@ const sch = (() => {
     const room = s.parentNode.clientWidth - 8;
     if (s.scrollWidth > room) { s.textContent = s.textContent.split(" ")[0]; if (s.scrollWidth > room) s.classList.add("hide"); }
   }
-  function fit(){ if (U.el) U.el.querySelectorAll(".sg span").forEach(fitOne); }
+  function fit(){ root.querySelectorAll(".sch .sg > span").forEach(fitOne); }
 
   /* --- overrides --- */
   const runs = () => { const r = []; for (const n of [...U.pick].sort((x, y) => x - y)) { const l = r[r.length - 1]; if (l && n === l[1] + 1) l[1] = n; else r.push([n, n]); } return r; };
@@ -867,13 +913,100 @@ const sch = (() => {
     out.push({ from:dnKey(a), to:dnKey(b), p, label:lbl });
     sc().overrides = out.sort((x, y) => x.from < y.from ? -1 : 1);
   }
-  function renderAll(){ if (!U.el || !sc()) return; renderModes(); renderWeek(); renderOv(); setFold(U.folded); setOvFold(U.ovFolded); }
+  function renderAll(){ if (!U.el || !sc()) return; renderModes(); renderRows(); renderOv(); setFold(U.folded); setOvFold(U.ovFolded); }
+  function renderRows(){ renderWeek(); renderProfiles(); }
+
+  /* --- day profiles (Settings, Manage day profiles tab) --- */
+  function profilesHtml(){
+    return `<div class="sch" id="sch-prof">
+    <div class="sechead"><h3>Day profiles</h3><span class="rsub">plans for a whole day: apply them to weekdays, or use them in overrides</span></div>
+    <div class="card"><div class="week" id="sch-plist"></div>
+      <p class="hint">Edit a profile like a day of the week: drag a handle, click a period to change its temperature, double-click to split it. Weekdays that show a profile change with it. ${esc(sc()?.profiles.find(p => p.locked)?.name || "All day off")} is always Off and can't be removed.</p></div>
+    <div class="sechead"><h3>Add a profile</h3></div>
+    <div class="card"><form class="padd" id="sch-addprof">
+      <input class="in" id="sch-newpname" placeholder="Profile name, e.g. Holidays" required maxlength="40" autocomplete="off" aria-label="Profile name">
+      <select class="in" id="sch-newpfrom" aria-label="Start from"></select>
+      <button class="btn primary" type="submit" id="sch-newpbtn">Add profile</button></form>
+      <p class="hint" id="sch-newphint"></p></div></div>`;
+  }
+  // Custom schedules (saved) whose overrides use the central profile with this id.
+  function customUses(id){
+    const saved = settings().schedule?.profiles || [], at = saved.findIndex(p => p.id === id);
+    if (at < 0) return [];
+    return (S.data?.thermostats || []).filter(t => t.options.custom_schedule && (t.options.schedule?.overrides || []).some(o => o.p === at)).map(t => t.title);
+  }
+  function usage(pi){
+    const days = daysUsing(pi), ovs = sc().overrides.filter(o => o.p === pi).length, rooms = S.view === "settings" ? customUses(sc().profiles[pi].id) : [];
+    return { days, ovs, rooms, any: days.length > 0 || ovs > 0 || rooms.length > 0,
+      text: [days.length ? days.map(i => SCH_DAYS[i]).join(", ") : "", ovs ? `${ovs} override${ovs > 1 ? "s" : ""}` : "",
+        rooms.length ? `overrides of ${rooms.join(", ")}` : ""].filter(Boolean).join(" · ") };
+  }
+  function renderProfiles(){
+    const el = $("#sch-plist"); if (!el || !sc()) return;
+    el.innerHTML = `<div class="scale" aria-hidden="true">${scaleHtml()}</div>` + sc().profiles.map((p, pi) => {
+      const k = "p" + pi, u = usage(pi);
+      return `<div class="day prow" data-day="${k}">
+        <div class="sdn"><input class="pnm" id="sch-pn-${pi}" data-sx="pname" data-p="${pi}" value="${esc(p.name)}" maxlength="40" aria-label="Profile name"><small>${u.any ? "Used by " + esc(u.text) : "Not in use"}</small></div>
+        ${p.locked ? `<span class="lock" title="Always Off; can't be removed">Locked</span>` : `<span></span>`}
+        ${p.locked ? `<span></span>` : `<button class="mdel" data-sa="pdel" data-p="${pi}" aria-haspopup="dialog" aria-label="Delete profile ${esc(p.name)}" title="Delete">×</button>`}
+        <div class="tl" data-day="${k}"><div class="bar">${p.segs.map((g, i) => segHtml(k, i, p.locked)).join("")}</div>
+          ${p.locked ? "" : p.segs.slice(1).map((g, j) => `<button class="hdl" style="left:${pct(g.s)}%" data-day="${k}" data-i="${j + 1}" aria-label="${esc(p.name)} switch at ${hm(g.s)}"><span class="tip">${hm(g.s)}</span></button>`).join("")}
+          <div class="hov" hidden><span class="tip"></span></div>
+        </div></div>`;
+    }).join("");
+    // Start a new profile from a profile or a weekday.
+    const from = $("#sch-newpfrom");
+    if (from) {
+      const v = from.value;
+      from.innerHTML = `<optgroup label="Copy a profile">${sc().profiles.map((p, pi) => `<option value="p${pi}">${esc(p.name)}</option>`).join("")}</optgroup>`
+        + `<optgroup label="Copy a weekday">${SCH_DAYS.map((n, i) => `<option value="${i}">${n}</option>`).join("")}</optgroup>`;
+      if (v && [...from.options].some(o => o.value === v)) from.value = v;
+      const full = unlocked() >= 30;
+      $("#sch-newpbtn").disabled = full;
+      $("#sch-newphint").textContent = full ? "30 profiles is the limit: delete one to add another." : "The new profile starts as a copy; change it in the list above.";
+    }
+    fit();
+  }
+  function addProfile(){
+    const nm = $("#sch-newpname"), name = nm.value.trim(); if (!name || unlocked() >= 30) return;
+    if (sc().profiles.some(p => p.name.toLowerCase() === name.toLowerCase())) { toastUndo(`There is already a profile called ${name}`); return; }
+    snapshot();
+    // New profiles go before the locked one, which stays last.
+    const P = sc().profiles, at = P.findIndex(p => p.locked), segs = clone(segsOf(rk($("#sch-newpfrom").value)));
+    const pi = at < 0 ? P.length : at;
+    P.splice(pi, 0, { id:newProfileId(), name, segs });
+    sc().overrides.forEach(o => { if (o.p >= pi) o.p++; });
+    nm.value = ""; edit(); flash(["p" + pi]); toastUndo(`Added profile ${name}`);
+  }
+  // Remove profile `pi`; days and overrides that use it switch to profile `to`.
+  function removeProfile(pi, to){
+    const s = sc(), P = s.profiles, name = P[pi].name, u = usage(pi), toName = to != null ? P[to].name : "";
+    snapshot();
+    if (to != null) {
+      u.days.forEach(i => { s.days[i] = clone(P[to].segs); }); s.overrides.forEach(o => { if (o.p === pi) o.p = to; });
+      // Custom schedules' overrides switch on save (see settingsChanges).
+      if (S.view === "settings" && S.sdraft) S.sdraft.replacements[P[pi].id] = P[to].id;
+    }
+    P.splice(pi, 1);
+    s.overrides.forEach(o => { if (o.p > pi) o.p--; });
+    closePop(); edit();
+    toastUndo(to != null ? `Deleted ${name}; ${u.text}: now ${toName}` : `Deleted profile ${name}`);
+  }
+  function deleteMenu(btn, pi){
+    const P = sc().profiles, p = P[pi], u = usage(pi), def = P.findIndex(x => x.locked);
+    open(btn, `<h5>Delete ${esc(p.name)}?</h5>
+      <p class="pnote">It is used by ${esc(u.text)}. Pick the profile they should use instead.</p>
+      <label class="lbl" for="sch-prep">Replace with</label>
+      <select class="in" id="sch-prep">${P.map((x, i) => i === pi ? "" : `<option value="${i}" ${i === def ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+      <div class="pfoot"><button class="btn ghost sm" data-sa="close">Cancel</button><button class="btn danger sm" data-sa="pdel-ok">Delete</button></div>`, "Delete profile");
+    U.pop.dataset.p = pi;
+  }
 
   /* --- popovers and undo toast (in #wrap, position:fixed) --- */
   function closePop(keepSel){
     const was = !!U.pop;
     if (U.pop) { U.pop.remove(); U.pop = null; }
-    if (U.sel && !keepSel) { U.sel = null; U.el?.querySelectorAll(".sg.sel").forEach(x => x.classList.remove("sel")); }
+    if (U.sel && !keepSel) { U.sel = null; root.querySelectorAll(".sch .sg.sel").forEach(x => x.classList.remove("sel")); }
     return was;
   }
   function place(){
@@ -895,14 +1028,14 @@ const sch = (() => {
     el.innerHTML = `<span>${esc(msg)}</span>${U.undo ? `<button class="btn ghost sm" data-sa="undo">Undo</button>` : ""}`;
     clearTimeout(U.undoT); U.undoT = setTimeout(() => { el.remove(); U.undo = null; }, 6000);
   }
-  function flash(ds){ ds.forEach(d => { const r = U.el.querySelector(`.day[data-day="${d}"]`); if (r) { r.classList.add("flash"); setTimeout(() => r.classList.remove("flash"), 900); } }); }
+  function flash(ds){ ds.forEach(d => { const r = $(`.sch .day[data-day="${d}"]`); if (r) { r.classList.add("flash"); setTimeout(() => r.classList.remove("flash"), 900); } }); }
 
   function segMenu(d, i, at, x0){
-    const segs = sc().days[d], g = segs[i], e = ends(segs, i);
+    const segs = segsOf(d), g = segs[i], e = ends(segs, i);
     const t = at == null ? g.s + snap((e - g.s) / 2) : snap(at);
-    U.sel = { d, i }; renderWeek();
-    const anchor = U.el.querySelector(`.sg[data-day="${d}"][data-i="${i}"]`);
-    open(anchor, `<h5>${SCH_DAYS[d]} · ${hm(g.s)} – ${hm(e)}</h5>
+    U.sel = { d, i }; renderRows();
+    const anchor = $(`.sch .sg[data-day="${d}"][data-i="${i}"]`);
+    open(anchor, `<h5>${esc(rowName(d))} · ${hm(g.s)} – ${hm(e)}</h5>
       ${Object.entries(sc().modes).map(([k, m]) => `<button class="mi" data-sa="setmode" data-m="${k}"><span class="ck">${k === g.m ? "✓" : ""}</span><span class="sdot" style="--c:${m.color}"></span>${esc(m.name)}<span class="t">${tTxt(m)}</span></button>`).join("")}
       ${Object.keys(sc().modes).length < 20 ? `<button class="mi add" data-sa="newmode"><span class="ck">+</span>New temperature…</button><div id="sch-nf"></div>` : ""}
       <div class="sep"></div>
@@ -917,11 +1050,12 @@ const sch = (() => {
     place(); U.pop.querySelector("#sch-nfname").focus();
   }
   function profileMenu(btn, d){
-    const full = sc().profiles.length >= 30;
+    const full = unlocked() >= 30;
     open(btn, `<h5>Apply a profile to ${SCH_DAYS[d]}</h5>
       ${sc().profiles.map((p, pi) => `<button class="mi" data-sa="apply" data-p="${pi}"><span class="ck">${same(p.segs, sc().days[d]) ? "✓" : ""}</span>${esc(p.name)}${mini(p.segs)}</button>`).join("") || `<p class="pnote">No profiles yet.</p>`}
       <div class="sep"></div>
       <h5>Save ${SCH_DAYS[d]} as a profile</h5>
+      ${S.view === "settings" ? "" : `<p class="pnote">Profiles are shared by all thermostats: it is saved to Settings with this thermostat.</p>`}
       <form class="pform" id="sch-saveform"><input class="in" id="sch-pname" placeholder="Profile name" autocomplete="off" required maxlength="40"><button class="btn primary sm" type="submit">Save</button></form>
       ${full ? `<p class="pnote">30 profiles is the limit; reuse a name to replace one.</p>` : ""}`, "Profile");
     U.pop.dataset.d = d;
@@ -935,7 +1069,7 @@ const sch = (() => {
   }
   function cpCount(){ const n = U.pop.querySelectorAll("input:checked").length; U.pop.querySelector("[data-sa=docopy]").disabled = !n; U.pop.querySelector("#sch-cpn").textContent = n ? `Replaces ${n} day${n > 1 ? "s" : ""}` : "Pick one or more days"; }
   function splitAt(d, i, t){
-    const segs = sc().days[d], g = segs[i], e = ends(segs, i); t = snap(t);
+    const segs = segsOf(d), g = segs[i], e = ends(segs, i); t = snap(t);
     if (t - g.s < 15 || e - t < 15) return false;
     segs.splice(i + 1, 0, { s:t, m:g.m }); return true;
   }
@@ -956,17 +1090,17 @@ const sch = (() => {
       edit(); toastUndo(used ? `Deleted ${name}; its periods are now Off` : `Deleted ${name}`);
     },
     seg: (b, e) => {
-      const d = +b.dataset.day, i = +b.dataset.i, at = e.detail ? minAt(b.parentNode, e.clientX) : null, x = e.detail ? e.clientX : null;
+      const d = rk(b.dataset.day), i = +b.dataset.i, at = e.detail ? minAt(b.parentNode, e.clientX) : null, x = e.detail ? e.clientX : null;
       clearTimeout(U.clickT); if (e.detail > 1) return;
       U.clickT = setTimeout(() => segMenu(d, i, at, x), e.detail ? 240 : 0);
     },
     profile: b => { closePop(); profileMenu(b, +b.dataset.day); },
     copy: b => { closePop(); copyMenu(b, +b.dataset.day); },
     close: () => closePop(),
-    setmode: b => { const d = +U.pop.dataset.d, i = +U.pop.dataset.i; sc().days[d][i].m = b.dataset.m; sc().days[d] = merge(sc().days[d]); closePop(); edit(); },
+    setmode: b => { const d = rk(U.pop.dataset.d), i = +U.pop.dataset.i; mutate(d, () => { segsOf(d)[i].m = b.dataset.m; setSegs(d, merge(segsOf(d))); }); closePop(); edit(); },
     newmode: () => newModeForm(),
-    split: b => { const d = +U.pop.dataset.d, i = +U.pop.dataset.i; splitAt(d, i, +b.dataset.t); closePop(); edit(); },
-    remove: () => { const d = +U.pop.dataset.d, i = +U.pop.dataset.i, segs = sc().days[d]; if (i === 0) segs[1].s = 0; segs.splice(i, 1); sc().days[d] = merge(segs); closePop(); edit(); },
+    split: b => { const d = rk(U.pop.dataset.d), i = +U.pop.dataset.i; mutate(d, () => splitAt(d, i, +b.dataset.t)); closePop(); edit(); },
+    remove: () => { const d = rk(U.pop.dataset.d), i = +U.pop.dataset.i; mutate(d, () => { const segs = segsOf(d); if (i === 0) segs[1].s = 0; segs.splice(i, 1); setSegs(d, merge(segs)); }); closePop(); edit(); },
     apply: b => { const d = +U.pop.dataset.d, p = sc().profiles[+b.dataset.p]; snapshot(); sc().days[d] = clone(p.segs); closePop(); edit(); flash([d]); toastUndo(`${SCH_DAYS[d]} now uses ${p.name}`); },
     q: b => { const q = b.dataset.q; U.pop.querySelectorAll("input:not([disabled])").forEach(c => { const i = +c.value; c.checked = q === "all" || (q === "wd" && i < 5) || (q === "we" && i > 4); }); cpCount(); },
     docopy: () => { const d = +U.pop.dataset.d, to = [...U.pop.querySelectorAll("input:checked")].map(c => +c.value); snapshot(); to.forEach(i => { sc().days[i] = clone(sc().days[d]); }); closePop(); edit(); flash(to); toastUndo(`Copied ${SCH_DAYS[d]} to ${to.length} day${to.length > 1 ? "s" : ""}`); },
@@ -997,6 +1131,12 @@ const sch = (() => {
       if (!(U.tapMode === "several" || e.ctrlKey || e.metaKey || e.shiftKey)) U.pick = new Set();
       ds.forEach(n => all ? U.pick.delete(n) : U.pick.add(n)); U.anchor = ds[0] ?? U.anchor; renderOv();
     },
+    pdel: b => {
+      const pi = +b.dataset.p; if (sc().profiles[pi]?.locked) return;
+      closePop();
+      if (usage(pi).any) deleteMenu(b, pi); else removeProfile(pi, null);
+    },
+    "pdel-ok": () => { const pi = +U.pop.dataset.p, to = +U.pop.querySelector("#sch-prep").value; removeProfile(pi, to); },
     "ov-pick": b => { U.ovP = +b.dataset.p; renderOv(); U.el.querySelector(`.plist [data-p="${U.ovP}"]`)?.focus({ preventScroll:true }); },
     "ov-clear": () => { U.pick = new Set(); U.anchor = null; U.ovLabel = ""; renderOv(); },
     "ov-sel": b => {
@@ -1020,18 +1160,18 @@ const sch = (() => {
 
   /* --- dragging: the handle captures the pointer; only its two neighbouring periods update in place --- */
   function setSwitch(d, i, t){
-    const segs = sc().days[d], lo = segs[i - 1].s + 15, hi = ends(segs, i) - 15;
+    const segs = segsOf(d), lo = segs[i - 1].s + 15, hi = ends(segs, i) - 15;
     segs[i].s = Math.max(lo, Math.min(hi, snap(t))); return segs[i].s;
   }
   function paintSwitch(d, i){
-    const segs = sc().days[d], tl = U.el.querySelector(`.tl[data-day="${d}"]`);
+    const segs = segsOf(d), tl = $(`.sch .tl[data-day="${d}"]`);
     for (const k of [i - 1, i]) { const el = tl.querySelector(`.sg[data-i="${k}"]`); el.style.left = pct(segs[k].s) + "%"; el.style.width = pct(ends(segs, k) - segs[k].s) + "%"; fitOne(el.firstElementChild); }
     const h = tl.querySelector(`.hdl[data-i="${i}"]`); h.style.left = pct(segs[i].s) + "%"; h.firstElementChild.textContent = hm(segs[i].s);
   }
   function endDrag(e){
     if (!U.drag || e.pointerId !== U.drag.id) return;
-    const { d, i, h, moved } = U.drag; U.drag = null; h.classList.remove("drag");
-    if (moved) { U.justDragged = true; setTimeout(() => { U.justDragged = false; }, 0); renderWeek(); saveUi(); U.el.querySelector(`.hdl[data-day="${d}"][data-i="${i}"]`)?.focus({ preventScroll:true }); }
+    const { d, i, h, moved, before } = U.drag; U.drag = null; h.classList.remove("drag");
+    if (moved) { follow(d, before); U.justDragged = true; setTimeout(() => { U.justDragged = false; }, 0); renderRows(); saveUi(); $(`.sch .hdl[data-day="${d}"][data-i="${i}"]`)?.focus({ preventScroll:true }); }
   }
 
   /* --- events, delegated from the shadow root once --- */
@@ -1040,38 +1180,48 @@ const sch = (() => {
     if (U.justDragged) { U.justDragged = false; return; }
     if (!sc()) return;
     const b = e.target.closest("[data-sa]");
-    if (U.pop && !U.pop.contains(e.target) && !(b && ["seg","profile","copy"].includes(b.dataset.sa))) { closePop(); if (!b) return; }
+    if (U.pop && !U.pop.contains(e.target) && !(b && ["seg","profile","copy","pdel"].includes(b.dataset.sa))) { closePop(); if (!b) return; }
     if (!b || b.disabled || !inSch(b)) return;
     const fn = A[b.dataset.sa]; if (fn) { e.preventDefault(); fn(b, e); }
   });
   root.addEventListener("dblclick", e => {
-    const s = e.target.closest(".sch .sg"); if (!s || !sc()) return;
+    const s = e.target.closest(".sch .sg"); if (!s || !s.dataset.day || !sc()) return;
     clearTimeout(U.clickT); closePop();
-    if (splitAt(+s.dataset.day, +s.dataset.i, minAt(s.parentNode, e.clientX))) { edit(); flash([+s.dataset.day]); }
+    const d = rk(s.dataset.day);
+    if (mutate(d, () => splitAt(d, +s.dataset.i, minAt(s.parentNode, e.clientX)))) { edit(); flash([d]); }
   });
   root.addEventListener("input", e => {
     const x = e.target.dataset?.sx; if (!x || !sc()) return;
-    if (x === "color") { sc().modes[e.target.dataset.k].color = e.target.value; e.target.closest(".smode").style.setProperty("--c", e.target.value); renderWeek(); renderOv(); saveUi(); }
+    if (x === "color") { sc().modes[e.target.dataset.k].color = e.target.value; e.target.closest(".smode").style.setProperty("--c", e.target.value); renderRows(); renderOv(); saveUi(); }
     if (x === "ovlabel") U.ovLabel = e.target.value;
   });
   root.addEventListener("change", e => {
     const x = e.target.dataset?.sx; if (!x || !sc()) return;
     if (x === "color") edit();
     if (x === "name") { const v = e.target.value.trim(); if (v) sc().modes[e.target.dataset.k].name = v; edit(); }
+    if (x === "pname") {
+      const pi = +e.target.dataset.p, v = e.target.value.trim();
+      if (v && !sc().profiles.some((p, i) => i !== pi && p.name.toLowerCase() === v.toLowerCase())) sc().profiles[pi].name = v;
+      else toastUndo(v ? `There is already a profile called ${v}` : "A profile needs a name");
+      edit();
+    }
     if (x === "fan") { sc().modes[e.target.dataset.k].fan = e.target.value || null; edit(); }
     if (x === "light") { sc().modes[e.target.dataset.k].light = e.target.value || null; edit(); }
     if (x === "cp" && U.pop) cpCount();
   });
   root.addEventListener("submit", e => {
-    if (!inSch(e.target) || !U.pop) return;
+    if (!inSch(e.target)) return;
+    if (e.target.id === "sch-addprof") { e.preventDefault(); addProfile(); return; }
+    if (!U.pop) return;
     e.preventDefault();
-    const d = +U.pop.dataset.d;
+    const d = rk(U.pop.dataset.d);
     if (e.target.id === "sch-saveform") {
       const name = U.pop.querySelector("#sch-pname").value.trim(); if (!name) return;
       const P = sc().profiles, ex = P.find(p => p.name.toLowerCase() === name.toLowerCase());
-      if (!ex && P.length >= 30) return;
+      if (ex?.locked) { toastUndo(`${ex.name} can't be changed; pick another name`); return; }
+      if (!ex && unlocked() >= 30) return;
       snapshot();
-      if (ex) ex.segs = clone(sc().days[d]); else P.push({ name, segs:clone(sc().days[d]) });
+      if (ex) ex.segs = clone(sc().days[d]); else P.push({ id:newProfileId(), name, segs:clone(sc().days[d]) });
       closePop(); edit(); toastUndo(ex ? `Updated profile ${name}` : `Saved ${SCH_DAYS[d]} as ${name}`);
     }
     if (e.target.id === "sch-nfform") {
@@ -1079,34 +1229,34 @@ const sch = (() => {
       const temp = Math.min(35, Math.max(5, Math.round((Number(U.pop.querySelector("#sch-nftemp").value) || 20) * 2) / 2));
       const id = "m" + Date.now().toString(36), i = +U.pop.dataset.i;
       sc().modes[id] = { name, temp, color:U.pop.querySelector("#sch-nfcol").value };
-      sc().days[d][i].m = id; sc().days[d] = merge(sc().days[d]);
+      mutate(d, () => { segsOf(d)[i].m = id; setSegs(d, merge(segsOf(d))); });
       closePop(); edit(); toastUndo(`Added ${name} (${temp.toFixed(1)} °C)`);
     }
   });
   root.addEventListener("keydown", e => {
     const h = e.target.closest && e.target.closest(".sch .hdl");
     if (h && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-      e.preventDefault(); const d = +h.dataset.day, i = +h.dataset.i;
-      setSwitch(d, i, sc().days[d][i].s + (e.key === "ArrowLeft" ? -15 : 15));
-      renderWeek(); saveUi(); U.el.querySelector(`.hdl[data-day="${d}"][data-i="${i}"]`)?.focus();
+      e.preventDefault(); const d = rk(h.dataset.day), i = +h.dataset.i;
+      mutate(d, () => setSwitch(d, i, segsOf(d)[i].s + (e.key === "ArrowLeft" ? -15 : 15)));
+      renderRows(); saveUi(); $(`.sch .hdl[data-day="${d}"][data-i="${i}"]`)?.focus();
     }
   });
   root.addEventListener("pointerdown", e => {
     const h = e.target.closest && e.target.closest(".sch .hdl"); if (!h || e.button > 0 || !sc()) return;
     e.preventDefault(); closePop();
-    const d = +h.dataset.day, i = +h.dataset.i, bar = h.parentNode.querySelector(".bar");
-    U.drag = { d, i, h, bar, grab:minAt(bar, e.clientX) - sc().days[d][i].s, id:e.pointerId, moved:false };
+    const d = rk(h.dataset.day), i = +h.dataset.i, bar = h.parentNode.querySelector(".bar");
+    U.drag = { d, i, h, bar, grab:minAt(bar, e.clientX) - segsOf(d)[i].s, id:e.pointerId, moved:false, before:isProf(d) ? clone(segsOf(d)) : null };
     h.setPointerCapture(e.pointerId); h.classList.add("drag"); h.focus({ preventScroll:true });
   });
   root.addEventListener("pointermove", e => {
     if (U.drag && e.pointerId === U.drag.id) {
-      const g = U.drag, prev = sc().days[g.d][g.i].s;
+      const g = U.drag, prev = segsOf(g.d)[g.i].s;
       if (setSwitch(g.d, g.i, minAt(g.bar, e.clientX) - g.grab) !== prev) { g.moved = true; paintSwitch(g.d, g.i); }
       return;
     }
     if (!U.el) return;
     const bar = e.target.closest && e.target.closest(".sch .bar");
-    U.el.querySelectorAll(".hov:not([hidden])").forEach(x => { if (!bar || x.parentNode !== bar.parentNode) x.hidden = true; });
+    root.querySelectorAll(".sch .hov:not([hidden])").forEach(x => { if (!bar || x.parentNode !== bar.parentNode) x.hidden = true; });
     if (!bar || e.pointerType === "touch") return;
     const hov = bar.parentNode.querySelector(".hov"), t = snap(minAt(bar, e.clientX));
     hov.hidden = false; hov.style.left = pct(t) + "%"; hov.firstElementChild.textContent = hm(t);
@@ -1118,6 +1268,7 @@ const sch = (() => {
 
   return {
     html,
+    profilesHtml,
     // Called after the Settings screen is (re)drawn.
     mounted(){
       // A full redraw follows a load, save or discard, so an older undo no longer applies.
@@ -1126,7 +1277,7 @@ const sch = (() => {
       const ctx = S.view === "settings" ? "settings" : S.sel;
       if (U.ctx !== ctx) { U.ctx = ctx; U.pick = new Set(); U.anchor = null; U.ovLabel = ""; U.calY = null; U.sel = null; }
       U.el = $("#sch"); if (!U.el || !sc()) return;
-      if (ro) { ro.disconnect(); ro.observe(U.el); }
+      if (ro) { ro.disconnect(); ro.observe(U.el); const pr = $("#sch-prof"); if (pr) ro.observe(pr); }
       renderAll();
     },
     closePop: () => closePop(),
@@ -1190,7 +1341,7 @@ function renderDetail(){
     <div class="dact">
       ${t.device_id ? `<button class="btn" data-act="open-device">${svg(P.open)}Device</button>` : ""}
       <button class="btn danger" data-act="delete">${svg(P.trash)}Delete</button></div>
-    <div class="tabs" role="tablist" aria-label="Thermostat settings">${TABS.map(tb => `<button class="tab" role="tab" id="tab-${tb.id}" data-act="tab" data-tab="${tb.id}" aria-controls="tp-${tb.id}" aria-selected="${S.tab === tb.id}" tabindex="${S.tab === tb.id ? 0 : -1}"${tabOff(tb.id, d) ? ` disabled aria-disabled="true" title="${esc(TAB_NEEDS[tb.id].why)}"` : tb.title ? ` title="${esc(tb.title)}"` : ""}>${esc(tb.label)}<span class="terr" aria-hidden="true"></span></button>`).join("")}</div>`;
+    ${tabBar(TABS, S.tab, "Thermostat settings", id => tabOff(id, d))}`;
 
   let h = "";
   if (S.error) h += `<div class="banner" role="alert">${svg(P.alert)}<div><strong>That didn&rsquo;t work</strong>${esc(S.error)}</div><button class="iconbtn" data-act="dismiss" aria-label="Dismiss error">${svg(P.x)}</button></div>`;
@@ -1267,12 +1418,20 @@ function renderDetail(){
   updateDraftUi();
 }
 
-// Show tab `id` of the thermostat page, without redrawing it.
+// A tab bar; `off(id)` disables a tab.
+function tabBar(tabs, current, label, off){
+  return `<div class="tabs" role="tablist" aria-label="${esc(label)}">${tabs.map(tb => `<button class="tab" role="tab" id="tab-${tb.id}" data-act="tab" data-tab="${tb.id}" aria-controls="tp-${tb.id}" aria-selected="${current === tb.id}" tabindex="${current === tb.id ? 0 : -1}"${off(tb.id) ? ` disabled aria-disabled="true" title="${esc(TAB_NEEDS[tb.id].why)}"` : tb.title ? ` title="${esc(tb.title)}"` : ""}>${esc(tb.label)}<span class="terr" aria-hidden="true"></span></button>`).join("")}</div>`;
+}
+// The tabs of the page shown now, and which of them are disabled.
+const pageTabs = () => S.view === "settings" ? SET_TABS : TABS;
+const pageTabOff = id => S.view !== "settings" && tabOff(id, S.draft);
+// Show tab `id` of the thermostat page or the Settings screen, without redrawing it.
 function showTab(id, focus){
-  if (!TABS.some(tb => tb.id === id) || tabOff(id, S.draft)) return;
-  S.tab = id;
+  const tabs = pageTabs();
+  if (!tabs.some(tb => tb.id === id) || pageTabOff(id)) return;
+  if (S.view === "settings") S.stab = id; else S.tab = id;
   sch.closePop();
-  for (const tb of TABS) {
+  for (const tb of tabs) {
     const btn = $("#tab-" + tb.id), p = $("#tp-" + tb.id), on = tb.id === id;
     if (btn) { btn.setAttribute("aria-selected", String(on)); btn.tabIndex = on ? 0 : -1; }
     if (p) p.hidden = !on;
@@ -1283,7 +1442,7 @@ function showTab(id, focus){
   $("#dscroll").scrollTop = 0;
 }
 // The week schedule needs the full width; everything else reads better narrow.
-const isWideBody = () => S.view === "settings" || (S.view === "thermo" && !!S.draft?.custom && S.tab === "schedule");
+const isWideBody = () => (S.view === "settings" && S.stab !== "general") || (S.view === "thermo" && !!S.draft?.custom && S.tab === "schedule");
 // Which tab shows the field with error key `k`.
 function tabOfError(k){
   if (k === "name" || k === "devices" || k === "master_entity") return "general";
@@ -1335,22 +1494,32 @@ function unfoldSection(title){
 
 function renderSettings(head, body, backBtn){
   const d = S.sdraft || (S.sdraft = newSettingsDraft());
+  if (!SET_TABS.some(tb => tb.id === S.stab)) S.stab = "general";
   head.innerHTML = `<div class="dtop">${backBtn}<div class="dtitle"><h2 id="dtitle" tabindex="-1">Settings</h2>
       <p>Defaults and the heating schedule</p></div></div>
-    <div class="dact"><button class="btn" data-act="open-integration">${svg(P.open)}Integration</button></div>`;
+    <div class="dact"><button class="btn" data-act="open-integration">${svg(P.open)}Integration</button></div>
+    ${tabBar(SET_TABS, S.stab, "Settings", () => false)}`;
   let h = "";
   if (S.error) h += `<div class="banner" role="alert">${svg(P.alert)}<div><strong>That didn&rsquo;t work</strong>${esc(S.error)}</div><button class="iconbtn" data-act="dismiss" aria-label="Dismiss error">${svg(P.x)}</button></div>`;
-  h += `<div class="sechead"><h3>Defaults</h3><span class="rsub">used by every new thermostat</span></div><ul class="rows" role="list">
-    <li class="row"><div class="rtop"><span class="ico">${svg(P.power)}</span>
+  const entityField = (id, cands, bind, value, placeholder) => `<input class="in mono" type="text" id="${id}" data-cands="${cands}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="${bind}" value="${esc(value)}" placeholder="${placeholder}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`;
+  const panels = {};
+  // General: the master switches and the A/C's outdoor limits.
+  panels.general = `<div class="sechead"><h3>Master switches</h3></div><ul class="rows" role="list">
+    <li class="row"><div class="rtop"><span class="ico heat">${svg(P.heat)}</span>
         <span class="rtxt"><span class="rname">Master heat switch</span><span class="rsub">${esc(MASTER.hint)} New thermostats start with it; each one can still use another.</span></span>
         <span class="chip" data-slive></span></div>
-      <input class="in mono" type="text" id="s-master" data-cands="master_entity" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="s.master" value="${esc(d.master)}" placeholder="No default (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-      <p class="hint" id="sh-master"></p></li></ul>`;
-  h += `<div class="sechead"><h3>A/C</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
+      ${entityField("s-master", "master_entity", "s.master", d.master, "No default (leave empty)")}
+      <p class="hint" id="sh-master"></p></li>
+    <li class="row"><div class="rtop"><span class="ico cool">${svg(P.snow)}</span>
+        <span class="rtxt"><span class="rname">Master cool switch</span><span class="rsub">input_boolean for every thermostat: while it is off, no A/C cools. A/C heating and the underfloor heating are not affected.</span></span>
+        <span class="chip" data-clive></span></div>
+      ${entityField("s-coolmaster", "cool_master_entity", "s.coolmaster", d.coolMaster, "Not used (leave empty)")}
+      <p class="hint" id="sh-coolMaster"></p></li></ul>`;
+  panels.general += `<div class="sechead"><h3>A/C</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
     <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
         <span class="rtxt"><span class="rname">Outdoor temperature sensor</span><span class="rsub">In Auto mode, an A/C starts heating only while it is colder outside than the heating limit, and starts cooling only while it is warmer than the cooling limit. Below the heating limit it never cools, in any mode. Without it, the room temperature alone decides.</span></span>
         <span class="chip" data-olive></span></div>
-      <input class="in mono" type="text" id="s-outdoor" data-cands="outdoor_entity" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="s.outdoor" value="${esc(d.outdoor)}" placeholder="Not used (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      ${entityField("s-outdoor", "outdoor_entity", "s.outdoor", d.outdoor, "Not used (leave empty)")}
       <p class="hint" id="sh-outdoor"></p>
       <div class="grid2" style="margin-top:12px">
         <div class="field"><label class="l" for="s-heat-below">A/C heats when outside is below (°C)</label>
@@ -1358,7 +1527,10 @@ function renderSettings(head, body, backBtn){
         <div class="field"><label class="l" for="s-cool-above">A/C cools when outside is above (°C)</label>
           <input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}"><p class="hint" id="sh-ac_cool_above"></p></div>
       </div></li></ul>`;
-  if (d.schedule) h += sch.html();
+  // Schedule: temperatures, the week and overrides. Profiles: the day profiles.
+  panels.schedule = d.schedule ? sch.html() : "";
+  panels.profiles = d.schedule ? sch.profilesHtml() : "";
+  h += SET_TABS.map(tb => `<div class="tabpanel" role="tabpanel" id="tp-${tb.id}" aria-labelledby="tab-${tb.id}" ${S.stab === tb.id ? "" : "hidden"}>${panels[tb.id]}</div>`).join("");
   h += `<div id="saveRoot"></div>`;
   body.innerHTML = h;
   foldable(body, "settings");
@@ -1374,15 +1546,21 @@ function updateSettingsUi(){
   const inp = $("#s-master"); if (inp) inp.setAttribute("aria-invalid", errs.master ? "true" : "false");
   const chip = root.querySelector("[data-slive]");
   if (chip) { const lv = liveInput(errs.master ? null : v || null); chip.textContent = lv.text; chip.dataset.st = lv.st; }
+  const cm = d.coolMaster.trim(), ch = $("#sh-coolMaster");
+  if (ch) ch.innerHTML = errs.coolMaster ? `<span class="bad">${esc(errs.coolMaster)}</span>` : cm ? inputHint("cool_master_entity", cm, null) : "No cooling master: the A/Cs may always cool.";
+  const cin = $("#s-coolmaster"); if (cin) cin.setAttribute("aria-invalid", errs.coolMaster ? "true" : "false");
+  const cchip = root.querySelector("[data-clive]");
+  if (cchip) { const lv = liveInput(errs.coolMaster ? null : cm || null); cchip.textContent = lv.text; cchip.dataset.st = lv.st; }
   const oh = $("#sh-outdoor");
   if (oh) oh.innerHTML = errs.outdoor ? `<span class="bad">${esc(errs.outdoor)}</span>` : o ? inputHint("outdoor_entity", o, null) : "No outdoor sensor: Auto decides from the room temperature alone.";
   const oin = $("#s-outdoor"); if (oin) oin.setAttribute("aria-invalid", errs.outdoor ? "true" : "false");
   const ochip = root.querySelector("[data-olive]");
   if (ochip) { const lv = liveInput(errs.outdoor ? null : o || null); ochip.textContent = lv.text; ochip.dataset.st = lv.st; }
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
+  const gt = $("#tab-general"); if (gt) gt.dataset.err = err ? "1" : "0";
   const sr = $("#saveRoot"); if (!sr) return;
-  const names = { schedule:"schedule", default_master_entity:"default master switch", outdoor_entity:"outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit" };
-  const what = Object.keys(settingsChanges(d)).map(k => names[k]);
+  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"default master switch", cool_master_entity:"master cool switch", outdoor_entity:"outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit" };
+  const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
   sr.innerHTML = what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
       <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "";
 }
@@ -1596,7 +1774,7 @@ function openFromUrl(){
   if (!t) return;
   const src = climateOf(t)?.attributes?.schedule_source;
   if (src ? src === "custom" : !!t.options.custom_schedule) { S.tab = "schedule"; selectThermo(t.entry_id); }
-  else openSettings();
+  else { S.stab = "schedule"; openSettings(); }
   unfoldSection("Week schedule");
   requestAnimationFrame(() => $("#sch")?.scrollIntoView({ block:"start" }));
 }
@@ -1719,8 +1897,11 @@ const ACT = {
   "discard": () => { const t = cur(); if (t) { S.draft = newDraft(t); render(); } },
   "save": async () => {
     const t = cur(), d = S.draft; if (!t || !d) return;
-    const body = draftChanges(d, t); if (!Object.keys(body).length) return;
-    const ok = await act(() => api("PATCH", "magnolia_thermostat/thermostats/" + t.entry_id, body), "Saved " + (d.name.trim() || t.title));
+    const { profiles, ...body } = draftChanges(d, t); if (!profiles && !Object.keys(body).length) return;
+    const ok = await act(async () => {
+      if (profiles) await api("PATCH", "magnolia_thermostat/settings", { schedule:{ ...settings().schedule, profiles } });
+      if (Object.keys(body).length) await api("PATCH", "magnolia_thermostat/thermostats/" + t.entry_id, body);
+    }, "Saved " + (d.name.trim() || t.title));
     if (ok) { const nt = cur(); if (nt) S.draft = newDraft(nt); render(); }
   },
   "new": () => openSheet({ type:"new", draft:{ name:"", area_id:"", text:{ master_entity: settings().default_master_entity || "" }, options:{ deviation:PARAMS.deviation.def, window_grace:PARAMS.window_grace.def, cool_offset:PARAMS.cool_offset.def, ac_restart_delay:PARAMS.ac_restart_delay.def, ac_min_run:PARAMS.ac_min_run.def } } }),
@@ -1767,10 +1948,11 @@ function bind(el){
     case "area": if (d) { d.area_id = v; updateDraftUi(); } break;
     case "custom": if (d && d.custom !== el.checked) {
       // Start a new custom schedule as a copy of the global one.
-      d.custom = el.checked; if (d.custom && !d.schedule && settings().schedule) d.schedule = clone(settings().schedule);
+      d.custom = el.checked; if (d.custom && !d.schedule && settings().schedule) d.schedule = withProfiles(settings().schedule);
       render();
     } break;
     case "s.master": if (S.sdraft) { S.sdraft.master = v; updateSettingsUi(); } break;
+    case "s.coolmaster": if (S.sdraft) { S.sdraft.coolMaster = v; updateSettingsUi(); } break;
     case "s.outdoor": if (S.sdraft) { S.sdraft.outdoor = v; updateSettingsUi(); } break;
     case "s.num": if (S.sdraft) { S.sdraft[key] = v; updateSettingsUi(); } break;
     case "n.name": if (n) { n.name = v; updateNewUi(); } break;
@@ -1872,7 +2054,7 @@ const sugg = (() => {
 root.addEventListener("keydown", e => {
   const t = e.target; if (t?.dataset?.act !== "tab") return;
   // Disabled tabs are skipped.
-  const on = TABS.filter(tb => !tabOff(tb.id, S.draft)), n = on.length;
+  const on = pageTabs().filter(tb => !pageTabOff(tb.id)), n = on.length;
   const i = on.findIndex(tb => tb.id === t.dataset.tab);
   const j = { ArrowRight:i + 1, ArrowLeft:i - 1 + n, Home:0, End:n - 1 }[e.key];
   if (j === undefined) return;

@@ -48,7 +48,7 @@ The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** w
 
 **Heating.** The A/C heats on the same heat demand as the relay, while the master heating switch is on, the window allows it, and the thermostat is in Heat or Auto. It doesn't wait for the physical thermostat's request.
 
-**Cooling.** Cooling has its own hysteresis around a cooling target. In Cool mode that is the target itself. In Auto it is the target plus the **cooling offset** (default 2 °C), so heating and cooling never chase each other: with a target of 22 °C and a deviation of 0.3 °C, the A/C cools from 24.3 °C down to 23.7 °C. Cooling ignores the master *heating* switch, but stops while the window is open.
+**Cooling.** Cooling has its own hysteresis around a cooling target. In Cool mode that is the target itself. In Auto it is the target plus the **cooling offset** (default 2 °C), so heating and cooling never chase each other: with a target of 22 °C and a deviation of 0.3 °C, the A/C cools from 24.3 °C down to 23.7 °C. Cooling ignores the master *heating* switch, but stops while the window is open, and while the **master cool switch** (see [Setup](#setup)) is off.
 
 **Auto: heating or cooling.** In Auto the thermostat picks the A/C's mode from the room temperature (below the target: heat; above target + offset: cool) and the outdoor temperature, set in **Settings → A/C**:
 
@@ -103,17 +103,21 @@ Go to **Settings → Devices & services → Add integration → Magnolia Thermos
 
 Then add one thermostat per room: on the **Thermostats** page, or on the integration's page with **Add entry**. If you already had thermostats before the panel entry existed, it is added for you the next time Home Assistant starts.
 
-The gear button at the top of the **Thermostats** page opens **Settings**. There you can pick a default **master heat switch**. Every new thermostat starts with it, on the Thermostats page and in **Add entry**, and you can still choose another one for a thermostat. Changing the default does not change existing thermostats.
+The gear button at the top of the **Thermostats** page opens **Settings**, which has three tabs: **General**, **Schedule** and **Manage day profiles**.
 
-Under **A/C**, **Settings** holds the outdoor temperature sensor and the two outdoor limits that Auto uses (see [How it controls the A/C](#how-it-controls-the-ac)).
+On **General**, you can pick a default **master heat switch**. Every new thermostat starts with it, on the Thermostats page and in **Add entry**, and you can still choose another one for a thermostat. Changing the default does not change existing thermostats. The **master cool switch** is one `input_boolean` for all thermostats: while it is off (or unavailable), no A/C cools, and an A/C that is cooling stops. A/C heating and the underfloor heating are not affected. Leave it empty to always allow cooling.
 
-**Settings** also holds the heating schedule, one plan for all thermostats:
+Under **A/C**, **General** also holds the outdoor temperature sensor and the two outdoor limits that Auto uses (see [How it controls the A/C](#how-it-controls-the-ac)).
+
+The **Schedule** tab holds the heating schedule, one plan for all thermostats:
 
 - **Temperatures**: Active (22 °C), Sleep (19 °C), Away (15 °C) and Off, each with its own color. Change their temperatures and colors, or add your own. Each temperature also has an **A/C fan** speed for its periods: Auto, Quiet, Low, Medium, High, or Unchanged (the A/C keeps its own setting). By default Sleep uses Low. Each temperature, Off included, also sets the **A/C panel light**: Light on, Light off, or Light unchanged (the default). Each A/C names its fan speeds its own way; the thermostat uses a speed with a matching name (such as `low`, `mid`, `silent`), else picks from the A/C's speeds in order: Low and Quiet the slowest, Medium the middle one, High the fastest.
 - **Week schedule**: a 24-hour bar per weekday. Drag a handle to move a switch time (15-minute steps), click a period to change its temperature, double-click it to split it. Each day's **Profile** menu applies a saved day profile or saves the day as one; **Copy to** copies the day to other days.
 - **Overrides**: pick dates in the calendar (click for one day, Shift-click for a range, Ctrl-click for separate days) and choose the profile they follow instead of the week, for holidays or trips.
 
-Every thermostat follows the schedule: at each switch time it takes that period's temperature (and its A/C fan speed), and an **Off** period turns it off. While Override is on, the A/C still uses the fan speed of the current period. A thermostat with **Custom schedule** turned on (on its page, under **Schedule**) follows its own schedule instead, edited the same way.
+The **Manage day profiles** tab lists the day profiles. Edit each one like a day of the week, rename it, or delete it, and add new ones as a copy of a profile or a weekday (up to 30). Weekdays that show a profile change along with it. Deleting a profile that a weekday or an override uses, including an override in a thermostat's custom schedule, asks which profile they should use instead. **All day off** is always Off all day and can't be removed (it can be renamed), so there is always a profile to fall back to; schedules saved before it existed get it automatically.
+
+Every thermostat follows the schedule: at each switch time it takes that period's temperature (and its A/C fan speed), and an **Off** period turns it off. While Override is on, the A/C still uses the fan speed of the current period. A thermostat with **Custom schedule** turned on (on its page, under **Schedule**) follows its own schedule instead, edited the same way. Day profiles are shared: a custom schedule uses the profiles from **Settings**, and a day saved as a profile there is saved to **Settings** when you save the thermostat. Custom schedules from older versions keep working: the profiles their overrides use are moved to **Settings** once (with the room's name added when another profile already has that name). When a saved schedule change alters the period that is active now (its temperature, target, fan or panel light), each thermostat following that schedule applies it at once as if the period had just started, so the A/C gets the new setpoint, fan and light; Override is left as it is.
 
 While a thermostat follows its schedule, its target temperature and mode cannot be changed by hand. Turn on its **Override** switch (on its page, on the dashboard card, or the `switch.<name>_override` entity) to control it by hand; the schedule is ignored until you turn Override off again, and then it applies at once.
 

@@ -4,18 +4,21 @@ from __future__ import annotations
 
 from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_AREA, CONF_ENTRY_TYPE, DOMAIN, ENTRY_TYPE_HUB, signal_settings
+from .const import CONF_AREA, CONF_ENTRY_TYPE, CONF_SCHEDULE, DOMAIN, ENTRY_TYPE_HUB, signal_settings
 from .data import (
     MagnoliaThermostatConfigEntry,
     ThermostatRuntime,
     entity_options,
+    hub_entry,
     is_hub,
+    thermostat_entries,
 )
+from .schedule import default_schedule, merge_custom_profiles, normalize_profiles
 from .panel import async_setup_panel
 
 PLATFORMS: list[Platform] = [
@@ -52,6 +55,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: MagnoliaThermostatConfigEntry
 ) -> bool:
     """Set up a thermostat from a config entry."""
+    _merge_profiles(hass)
     if is_hub(entry):
         return True  # the panel is registered in async_setup
 
@@ -77,6 +81,30 @@ async def async_setup_entry(
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     return True
+
+
+@callback
+def _merge_profiles(hass: HomeAssistant) -> None:
+    """Keep day profiles in the global schedule only, with ids.
+
+    Custom schedules saved before profiles were shared have their own: those
+    their overrides use move to the global schedule. Runs whenever an entry is
+    set up and changes nothing once done.
+    """
+    hub = hub_entry(hass)
+    if hub is None:
+        return
+    saved = hub.options.get(CONF_SCHEDULE)
+    merged = normalize_profiles(saved or default_schedule())
+    changed = saved is not None and merged != saved
+    for entry in thermostat_entries(hass):
+        custom = entry.options.get(CONF_SCHEDULE)
+        if isinstance(custom, dict) and "profiles" in custom:
+            custom, merged = merge_custom_profiles(custom, merged, entry.title)
+            hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SCHEDULE: custom})
+            changed = True
+    if changed:
+        hass.config_entries.async_update_entry(hub, options={**hub.options, CONF_SCHEDULE: merged})
 
 
 async def async_unload_entry(

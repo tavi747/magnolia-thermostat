@@ -16,6 +16,9 @@ HUB_TITLE: Final = "Thermostats panel"
 
 # Hub settings: defaults used when a new thermostat is created.
 CONF_DEFAULT_MASTER: Final = "default_master_entity"
+# Hub setting: one input_boolean for every thermostat. While it is set and not
+# on, no A/C cools.
+CONF_COOL_MASTER: Final = "cool_master_entity"
 # Hub settings for the A/C: the outdoor temperature sensor, and the outdoor
 # temperatures that decide, in Auto mode, whether an A/C may heat or cool.
 CONF_OUTDOOR: Final = "outdoor_entity"
@@ -172,6 +175,7 @@ ATTR_FAN_LEVEL: Final = "fan_level"  # the fan level of the period in effect
 ATTR_LIGHT: Final = "ac_light"  # "on", "off" or None: the period's A/C panel light
 ATTR_COOL_TARGET: Final = "cool_target"
 ATTR_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
+ATTR_COOL_MASTER: Final = "cool_master"  # False while the cooling master switch blocks cooling
 # Schedule state on the climate entity. While Override is off the schedule sets
 # the target and mode, and manual changes are refused.
 ATTR_OVERRIDE: Final = "override"
