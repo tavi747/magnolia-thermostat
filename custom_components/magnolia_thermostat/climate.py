@@ -35,6 +35,9 @@ device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own
 * The A/C gets the mode, the setpoint and the fan level of the schedule period
   in effect. The setpoint and fan are sent again only when they change, so a
   change made on the A/C's remote lasts until the next period.
+* The A/C's panel light (a switch or light, optional) is set to the period's
+  "on" or "off" at the start of each period, and again when the A/C starts
+  (many A/Cs reset it then). A change made by hand lasts until then.
 * The thermostat switches the A/C off only if it switched it on itself, so an
   A/C started by hand is left alone.
 """
@@ -110,6 +113,7 @@ from .const import (
     ATTR_COOL_DEMAND,
     ATTR_COOL_TARGET,
     ATTR_FAN_LEVEL,
+    ATTR_LIGHT,
     ATTR_HEAT_DEMAND,
     ATTR_NEXT_SWITCH,
     ATTR_OVERRIDE,
@@ -121,6 +125,7 @@ from .const import (
     AC_CONTROL_ON_OFF,
     CONF_AC,
     CONF_AC_CONTROL,
+    CONF_AC_LIGHT,
     CONF_AC_COOL_ABOVE,
     CONF_AC_COOL_ENABLED,
     CONF_AC_HEAT_BELOW,
@@ -220,6 +225,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._sensor: str = options[CONF_SENSOR]
         self._heater: str | None = options.get(CONF_HEATER) or None
         self._ac: str | None = options.get(CONF_AC) or None
+        self._ac_light: str | None = options.get(CONF_AC_LIGHT) or None
 
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
@@ -235,6 +241,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._schedule_state: dict[str, Any] = {}
         # Fan level of the schedule period in effect, also while Override is on.
         self._fan_level: str | None = None
+        # The A/C panel light of the period in effect ("on", "off" or None to
+        # leave it), and the state last set (None: set it at the next evaluation).
+        self._light: str | None = None
+        self._light_sent: str | None = None
         self._override_entity: str | None = None
         # The A/C: whether the thermostat runs it (restored), what it wants it to
         # do, and the setpoint and fan mode last sent to it.
@@ -559,6 +569,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_AC_RESUME_AT: self._ac_wait_until("start"),
                     ATTR_AC_STOP_AT: self._ac_wait_until("stop"),
                     ATTR_FAN_LEVEL: self._fan_level,
+                    ATTR_LIGHT: self._light,
                     ATTR_OUTDOOR_TEMPERATURE: self._outdoor_temperature,
                 }
             )
@@ -585,9 +596,11 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             _LOGGER.error("Could not read the schedule for %s: %s", self._entry.title, err)
             self._schedule_state = {}
             self._fan_level = None
+            self._light = None
             return
         mode = schedule["modes"].get(mode_id) or {"name": mode_id, "temp": None, "color": None}
         self._fan_level = mode.get("fan")
+        self._light = mode.get("light")
         # A period starts when the time passes the end of the previous one (not
         # at start-up, and not when the schedule is edited).
         self._period_started = (
@@ -739,6 +752,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 self._ac_mode = ac_mode
                 await self._async_drive_ac(ac_state, ac_mode)
 
+            if self._ac_light and (self._ac_heat_available or self._ac_cool_available):
+                await self._async_drive_light()
+
             self.async_write_ha_state()
             async_dispatcher_send(self.hass, signal_state(self._entry.entry_id))
 
@@ -783,6 +799,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         """
         self._ac_sent = {}
         self._ac_command = None
+        self._light_sent = None
         if (
             not self._entry.runtime_data.override
             and ac_state is not None
@@ -816,6 +833,26 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         ):
             service = SERVICE_TURN_ON if on else SERVICE_TURN_OFF
             await self._async_call(HA_DOMAIN, service, {ATTR_ENTITY_ID: self._heater})
+
+    async def _async_drive_light(self) -> None:
+        """Set the A/C's panel light to the period's state, once.
+
+        Sent at the start of a period and when the A/C starts; a light that is
+        unavailable is retried at the next evaluation.
+        """
+        assert self._ac_light is not None
+        desired = self._light
+        if desired is None or self._light_sent == desired:
+            return
+        state = self.hass.states.get(self._ac_light)
+        if state is None or state.state not in (STATE_ON, STATE_OFF):
+            return
+        if state.state == desired or await self._async_call(
+            HA_DOMAIN,
+            SERVICE_TURN_ON if desired == STATE_ON else SERVICE_TURN_OFF,
+            {ATTR_ENTITY_ID: self._ac_light},
+        ):
+            self._light_sent = desired
 
     @callback
     def _wait_for_ac(self, kind: str, until: datetime) -> None:
@@ -913,6 +950,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if fresh:
             if not await self._async_set_ac_mode(ac_mode):
                 return
+            self._light_sent = None  # many A/Cs reset their panel light when they start
             if self._ac_sent.get("mode") != ac_mode:
                 self._ac_sent = {"mode": ac_mode}
         else:

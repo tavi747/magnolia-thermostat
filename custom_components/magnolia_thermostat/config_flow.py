@@ -21,6 +21,7 @@ from .const import (
     AC_CONTROL_SETPOINT,
     AC_CONTROLS,
     CONF_AC,
+    CONF_AC_LIGHT,
     CONF_AC_CONTROL,
     CONF_AC_COOL_ENABLED,
     CONF_AC_HEAT_ENABLED,
@@ -125,6 +126,9 @@ def settings_schema() -> vol.Schema:
         ),
         vol.Optional(CONF_AC): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="climate")
+        ),
+        vol.Optional(CONF_AC_LIGHT): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["switch", "light"])
         ),
         vol.Required(CONF_FLOOR_ENABLED, default=True): selector.BooleanSelector(),
         vol.Required(CONF_AC_HEAT_ENABLED, default=True): selector.BooleanSelector(),

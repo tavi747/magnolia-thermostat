@@ -38,6 +38,8 @@ CONF_PRESENCE: Final = "presence_entity"
 CONF_SENSOR: Final = "temperature_entity"
 CONF_HEATER: Final = "heater_entity"  # underfloor heating relay (optional)
 CONF_AC: Final = "ac_entity"  # A/C climate entity, heats and cools (optional)
+# The A/C's panel light: a switch or light, set by the schedule (optional).
+CONF_AC_LIGHT: Final = "ac_light_entity"
 CONF_DEVIATION: Final = "deviation"
 CONF_WINDOW_GRACE: Final = "window_grace"
 # Which devices the thermostat may use. Applied live, like the parameters.
@@ -106,7 +108,7 @@ OPTIONAL_SENSOR_KEYS: Final = (
 )
 
 # Inputs that may be left out. A thermostat needs a heating relay or an A/C.
-OPTIONAL_INPUT_KEYS: Final = (CONF_THERMOSTAT_REQUEST, CONF_PRESENCE, CONF_HEATER, CONF_AC)
+OPTIONAL_INPUT_KEYS: Final = (CONF_THERMOSTAT_REQUEST, CONF_PRESENCE, CONF_HEATER, CONF_AC, CONF_AC_LIGHT)
 
 # Options that name input entities. Changing one of them reloads the entry;
 # changing only a parameter (deviation, window grace) is applied live.
@@ -118,6 +120,7 @@ ENTITY_KEYS: Final = (
     CONF_SENSOR,
     CONF_HEATER,
     CONF_AC,
+    CONF_AC_LIGHT,
     *OPTIONAL_SENSOR_KEYS,
     # Turning the totals on or off adds or removes their sensors.
     CONF_TOTALS,
@@ -166,6 +169,7 @@ ATTR_AC_RESUME_AT: Final = "ac_resume_at"
 # ISO time the A/C may be switched off after its minimum run time, while it waits.
 ATTR_AC_STOP_AT: Final = "ac_stop_at"
 ATTR_FAN_LEVEL: Final = "fan_level"  # the fan level of the period in effect
+ATTR_LIGHT: Final = "ac_light"  # "on", "off" or None: the period's A/C panel light
 ATTR_COOL_TARGET: Final = "cool_target"
 ATTR_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
 # Schedule state on the climate entity. While Override is off the schedule sets
