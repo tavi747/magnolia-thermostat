@@ -66,6 +66,8 @@ After Home Assistant restarts, the A/C counts as having just started or stopped.
 
 **Setpoint and fan.** The A/C gets the target (rounded to its step and kept within its range) and the fan speed of the schedule period in effect (see below). Both are sent when the A/C starts, whenever they change, and at the start of each schedule period, so a change made on the A/C's remote lasts until the next period.
 
+**Panel light.** With an A/C panel light input, the light is set to the period's state (on or off) at the start of each schedule period, and again when the thermostat starts the A/C, since many A/Cs reset their display when they start. A temperature set to *Light unchanged* leaves it alone. A change made by hand lasts until then.
+
 **Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand, until the current schedule period ends. While the thermostat does have demand, and at the start of each period, it takes the A/C over: the A/C gets the period's mode, setpoint and fan, or, with On/off control, is switched off when the room needs nothing. (While Override is on, an A/C started by hand is not taken over.) To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off.
 
 ## Installation
@@ -107,7 +109,7 @@ Under **A/C**, **Settings** holds the outdoor temperature sensor and the two out
 
 **Settings** also holds the heating schedule, one plan for all thermostats:
 
-- **Temperatures**: Active (22 °C), Sleep (19 °C), Away (15 °C) and Off, each with its own color. Change their temperatures and colors, or add your own. Each temperature also has an **A/C fan** speed for its periods: Auto, Quiet, Low, Medium, High, or Unchanged (the A/C keeps its own setting). By default Sleep uses Low. Each A/C names its fan speeds its own way; the thermostat uses a speed with a matching name (such as `low`, `mid`, `silent`), else picks from the A/C's speeds in order: Low and Quiet the slowest, Medium the middle one, High the fastest.
+- **Temperatures**: Active (22 °C), Sleep (19 °C), Away (15 °C) and Off, each with its own color. Change their temperatures and colors, or add your own. Each temperature also has an **A/C fan** speed for its periods: Auto, Quiet, Low, Medium, High, or Unchanged (the A/C keeps its own setting). By default Sleep uses Low. Each temperature, Off included, also sets the **A/C panel light**: Light on, Light off, or Light unchanged (the default). Each A/C names its fan speeds its own way; the thermostat uses a speed with a matching name (such as `low`, `mid`, `silent`), else picks from the A/C's speeds in order: Low and Quiet the slowest, Medium the middle one, High the fastest.
 - **Week schedule**: a 24-hour bar per weekday. Drag a handle to move a switch time (15-minute steps), click a period to change its temperature, double-click it to split it. Each day's **Profile** menu applies a saved day profile or saves the day as one; **Copy to** copies the day to other days.
 - **Overrides**: pick dates in the calendar (click for one day, Shift-click for a range, Ctrl-click for separate days) and choose the profile they follow instead of the week, for holidays or trips.
 
@@ -130,6 +132,7 @@ Each thermostat has these fields:
 | Room temperature sensor | A temperature `sensor`. |
 | Underfloor heating relay (optional) | The `switch` or `light` that drives the underfloor heating. |
 | A/C (optional) | The `climate` entity of the room's A/C. A thermostat needs a relay, an A/C, or both. |
+| A/C panel light (optional) | A `switch` or `light` that turns the A/C's own panel light (display) on and off. Each schedule temperature turns it on, off, or leaves it as it is. Used while A/C heating or A/C cooling is on. |
 | Underfloor heating, A/C heating, A/C cooling | Which devices the thermostat may use. All on by default. |
 | Cooling offset | In Auto, the A/C cools to the target plus this. Default 2 °C. |
 | A/C restart delay | Compressor protection: the thermostat switches the A/C on no sooner than this after it last went off, for example when the window closes again. From 2 to 60 minutes. Default 5 min. |
@@ -153,7 +156,7 @@ Each room's device has these entities:
 
 | Entity | Purpose |
 |---|---|
-| `climate.<room>` | Mode (Auto, Heat, Cool or Off, as its devices allow), target temperature (5–35 °C, 0.1 steps), current temperature, and the current action (heating, cooling, idle or off). With an A/C it also has the attributes `ac_mode` (what it wants the A/C to do), `ac_owned`, `cool_target`, `fan_level` and `outdoor_temperature`. |
+| `climate.<room>` | Mode (Auto, Heat, Cool or Off, as its devices allow), target temperature (5–35 °C, 0.1 steps), current temperature, and the current action (heating, cooling, idle or off). With an A/C it also has the attributes `ac_mode` (what it wants the A/C to do), `ac_owned`, `cool_target`, `fan_level`, `ac_light` (the period's panel light: `on`, `off` or none) and `outdoor_temperature`. |
 | Heat demand, Cool demand (binary sensors) | The hysteresis memories: on while the room needs heat, or cooling. Cool demand exists only with an A/C. |
 | Master switch, Thermostat request, Window, Presence, Underfloor heating relay (binary sensors) | Show the state of each input entity on the device page. The `source_entity` attribute names the entity each one shows. |
 | Underfloor heating, A/C heating, A/C cooling (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |

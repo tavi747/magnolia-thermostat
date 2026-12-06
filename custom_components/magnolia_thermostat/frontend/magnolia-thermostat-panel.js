@@ -440,6 +440,7 @@ const INPUTS = [
   { key:"temperature_entity", label:"Temperature sensor", hint:"Temperature sensor of the room.", icon:"thermo" },
   { key:"heater_entity", label:"Underfloor heating relay", hint:"switch or light that drives the underfloor heating.", icon:"relay", optional:true },
   { key:"ac_entity", label:"A/C", hint:"climate entity of the A/C, which can heat and cool.", icon:"snow", optional:true },
+  { key:"ac_light_entity", label:"A/C panel light", hint:"switch or light that turns the A/C's own panel light on and off. Each schedule temperature can turn it on or off.", icon:"bulb", optional:true },
   // Optional measurements: shown as sensors on the thermostat's device.
   // group: "floor" (the underfloor heating circuit), "ac" or "total".
   ...measureInputs("floor", "", "of the underfloor heating circuit"),
@@ -477,10 +478,18 @@ const TABS = [
 const acOn = d => d.options.ac_heat_enabled !== false || d.options.ac_cool_enabled !== false;
 // Totals are used only while their checkbox is on.
 // So are the A/C input and the A/C measurements, which need A/C heating or cooling.
-const inactive = (i, d) => (i.group === "total" && !d.options.totals_enabled) || ((i.key === "ac_entity" || i.group === "ac") && !acOn(d));
-// The A/C Measurements tab is disabled while the thermostat uses no A/C.
-const tabOff = (id, d) => id === "ac" && !!d && !acOn(d);
-const AC_TAB_OFF = "Check A/C heating or A/C cooling under Devices, on the General tab, to use it.";
+const AC_KEYS = ["ac_entity", "ac_light_entity"];
+const floorOn = d => d.options.floor_enabled !== false;
+const inactive = (i, d) => (i.group === "total" && !d.options.totals_enabled)
+  || ((AC_KEYS.includes(i.key) || i.group === "ac") && !acOn(d))
+  || (i.group === "floor" && !floorOn(d));
+// Measurement tabs are disabled while their device is unchecked under Devices.
+const AC_OFF = "Check A/C heating or A/C cooling under Devices, on the General tab, to use it.";
+const TAB_NEEDS = {
+  floor: { on:floorOn, why:"Check Underfloor heating under Devices, on the General tab, to use it." },
+  ac: { on:acOn, why:AC_OFF },
+};
+const tabOff = (id, d) => !!d && !!TAB_NEEDS[id] && !TAB_NEEDS[id].on(d);
 const PARAMS = {
   deviation: { min:0.1, max:5, step:0.1, def:0.3 },
   window_grace: { min:0, max:3600, step:1, def:60 },
@@ -503,6 +512,8 @@ const AC_CONTROLS = [
 ];
 // A/C fan level of each schedule temperature; mapped to each A/C's own fan modes.
 const FAN_LEVELS = [["", "Unchanged"], ["auto", "Auto"], ["quiet", "Quiet"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]];
+// A/C panel light of each schedule temperature, set at the start of its periods.
+const LIGHT_STATES = [["", "Light unchanged"], ["on", "Light on"], ["off", "Light off"]];
 const MODE_LABEL = { auto:"Auto", heat:"Heat", cool:"Cool", off:"Off" };
 const OUTDOOR = { min:-30, max:45 };
 const TARGET = { min:5, max:35, step:0.1 };
@@ -529,6 +540,7 @@ const P = {
   bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   fan:'<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4C11 6 13 3.5 15.5 4.5S16 9.5 13.4 11.2M13.6 12c4.4-1 6.9 1 5.9 3.5S14.5 16 12.8 13.4M11.2 13.4c-1.7 2.6-6.4 3-6.9.2S7.3 10 11.6 10.4"/>',
   sync:'<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
+  bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
   meter:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h5"/>',
   chev:'<path d="M9 6l6 6-6 6"/>', back:'<path d="M15 6l-6 6 6 6"/>', plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
   trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -733,6 +745,7 @@ const sch = (() => {
       <div class="mtop"><span class="sdot"></span>${fixed ? `<span class="grow">${esc(m.name)}</span>` : `<input class="nm" id="sch-nm-${k}" data-sx="name" data-k="${k}" value="${esc(m.name)}" maxlength="40" aria-label="Temperature name">`}<input type="color" value="${m.color}" data-sx="color" data-k="${k}" aria-label="${esc(m.name)} color">${fixed ? "" : `<button class="mdel" data-sa="delmode" data-k="${k}" aria-label="Delete ${esc(m.name)}" title="Delete">×</button>`}</div>
       ${m.temp == null ? `<div class="notemp">No heating</div>` : `<div class="step"><button data-sa="temp" data-k="${k}" data-d="-0.5" aria-label="Lower ${esc(m.name)}">−</button><b>${m.temp.toFixed(1)} °C</b><button data-sa="temp" data-k="${k}" data-d="0.5" aria-label="Raise ${esc(m.name)}">+</button></div>`}
       ${m.temp == null ? `<div class="fan none"></div>` : `<label class="fan" title="A/C fan speed in this temperature's periods">${svg(P.fan)}<select data-sx="fan" data-k="${k}" aria-label="${esc(m.name)} A/C fan">${FAN_LEVELS.map(([v, l]) => `<option value="${v}" ${(m.fan || "") === v ? "selected" : ""}>${v ? "Fan " + l.toLowerCase() : "Fan unchanged"}</option>`).join("")}</select></label>`}
+      <label class="fan" title="A/C panel light at the start of this temperature's periods">${svg(P.bulb)}<select data-sx="light" data-k="${k}" aria-label="${esc(m.name)} A/C panel light">${LIGHT_STATES.map(([v, l]) => `<option value="${v}" ${(m.light || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <div class="sw">${SCH_SWATCH.map(c => `<button style="background:${c}" data-sa="color" data-k="${k}" data-v="${c}" aria-pressed="${c.toLowerCase() === m.color.toLowerCase()}" aria-label="Color ${c}"></button>`).join("")}</div></div>`;
     }).join("") + (n < 20 ? `<button class="addmode" data-sa="addmode">+ Add temperature</button>` : "");
     $("#sch-tsum").innerHTML = Object.values(modes).map(m => `<span><i class="sdot" style="--c:${m.color}"></i>${esc(m.name)}<small>${m.temp == null ? "off" : m.temp.toFixed(1) + "°"}</small></span>`).join("");
@@ -1046,6 +1059,7 @@ const sch = (() => {
     if (x === "color") edit();
     if (x === "name") { const v = e.target.value.trim(); if (v) sc().modes[e.target.dataset.k].name = v; edit(); }
     if (x === "fan") { sc().modes[e.target.dataset.k].fan = e.target.value || null; edit(); }
+    if (x === "light") { sc().modes[e.target.dataset.k].light = e.target.value || null; edit(); }
     if (x === "cp" && U.pop) cpCount();
   });
   root.addEventListener("submit", e => {
@@ -1176,7 +1190,7 @@ function renderDetail(){
     <div class="dact">
       ${t.device_id ? `<button class="btn" data-act="open-device">${svg(P.open)}Device</button>` : ""}
       <button class="btn danger" data-act="delete">${svg(P.trash)}Delete</button></div>
-    <div class="tabs" role="tablist" aria-label="Thermostat settings">${TABS.map(tb => `<button class="tab" role="tab" id="tab-${tb.id}" data-act="tab" data-tab="${tb.id}" aria-controls="tp-${tb.id}" aria-selected="${S.tab === tb.id}" tabindex="${S.tab === tb.id ? 0 : -1}"${tabOff(tb.id, d) ? ` disabled aria-disabled="true" title="${esc(AC_TAB_OFF)}"` : tb.title ? ` title="${esc(tb.title)}"` : ""}>${esc(tb.label)}<span class="terr" aria-hidden="true"></span></button>`).join("")}</div>`;
+    <div class="tabs" role="tablist" aria-label="Thermostat settings">${TABS.map(tb => `<button class="tab" role="tab" id="tab-${tb.id}" data-act="tab" data-tab="${tb.id}" aria-controls="tp-${tb.id}" aria-selected="${S.tab === tb.id}" tabindex="${S.tab === tb.id ? 0 : -1}"${tabOff(tb.id, d) ? ` disabled aria-disabled="true" title="${esc(TAB_NEEDS[tb.id].why)}"` : tb.title ? ` title="${esc(tb.title)}"` : ""}>${esc(tb.label)}<span class="terr" aria-hidden="true"></span></button>`).join("")}</div>`;
 
   let h = "";
   if (S.error) h += `<div class="banner" role="alert">${svg(P.alert)}<div><strong>That didn&rsquo;t work</strong>${esc(S.error)}</div><button class="iconbtn" data-act="dismiss" aria-label="Dismiss error">${svg(P.x)}</button></div>`;
@@ -1456,9 +1470,11 @@ function updateDraftUi(){
   const ch = $("#h-cool_offset"); if (ch) ch.innerHTML = errs.cool_offset ? `<span class="bad">${esc(errs.cool_offset)}</span>` : "In Auto, the A/C cools to the target plus this offset.";
   const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature, !!(d.text.ac_entity || "").trim());
   // The A/C input is active only while A/C heating or cooling is checked in Devices.
-  const acUsed = acOn(d), acIn = $("#in-ac_entity");
-  if (acIn) { acIn.disabled = !acUsed; $("#row-ac_entity")?.classList.toggle("off", !acUsed); }
-  const ah = $("#h-ac_entity"); if (ah && !acUsed) ah.textContent = "Check A/C heating or A/C cooling under Devices, on the General tab, to use it.";
+  const acUsed = acOn(d);
+  for (const k of AC_KEYS) {
+    const inp = $("#in-" + k); if (inp) { inp.disabled = !acUsed; $("#row-" + k)?.classList.toggle("off", !acUsed); }
+    const h = $("#h-" + k); if (h && !acUsed) h.textContent = AC_OFF;
+  }
   const acc = $("#f-ac_control"), hasAc = acUsed && !!(d.text.ac_entity || "").trim();
   if (acc) acc.disabled = !hasAc;
   const ach = $("#h-ac_control"); if (ach) ach.textContent = hasAc ? (AC_CONTROLS.find(c => c[0] === d.options.ac_control) || AC_CONTROLS[0])[2] : "Set the A/C on the Inputs tab to use it.";
@@ -1478,7 +1494,7 @@ function updateDraftUi(){
     b.dataset.err = errTabs.has(tb.id) ? "1" : "0";
     const off = tabOff(tb.id, d);
     b.disabled = off; b.setAttribute("aria-disabled", String(off));
-    if (off) b.title = AC_TAB_OFF; else if (tb.title) b.title = tb.title; else b.removeAttribute("title");
+    if (off) b.title = TAB_NEEDS[tb.id].why; else if (tb.title) b.title = tb.title; else b.removeAttribute("title");
   }
   if (tabOff(S.tab, d)) showTab("general");
   const changes = draftChanges(d, t), n = Object.keys(changes).length + (changes.options ? Object.keys(changes.options).length - 1 : 0);

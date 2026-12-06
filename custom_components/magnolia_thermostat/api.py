@@ -24,6 +24,7 @@ from homeassistant.helpers import (
 from .config_flow import OPTIONAL_SENSOR_CLASSES, device_errors, settings_schema
 from .const import (
     CONF_AC,
+    CONF_AC_LIGHT,
     CONF_AC_COOL_ABOVE,
     CONF_AC_HEAT_BELOW,
     CONF_AREA,
@@ -59,6 +60,7 @@ INPUT_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_SENSOR: (("sensor",), "temperature"),
     CONF_HEATER: (("switch", "light"), None),
     CONF_AC: (("climate",), None),
+    CONF_AC_LIGHT: (("switch", "light"), None),
     **{
         key: (("sensor",), device_class.value)
         for key, device_class in OPTIONAL_SENSOR_CLASSES.items()
