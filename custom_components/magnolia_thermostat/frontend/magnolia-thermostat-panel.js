@@ -271,26 +271,47 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .rochip small{color:var(--text2);font:13px var(--mono);margin-left:2px}
 .sch .rofoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--text2);font-size:13px}
 :is(.sch,.schp) .sdot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none;background:var(--c)}
-.sch .modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-.sch .smode{border:1px solid var(--line);border-radius:12px;padding:10px 12px;border-top:4px solid var(--c);min-width:0}
-.sch .mtop{display:flex;align-items:center;gap:8px;font-weight:600}
-.sch .mtop .nm{font-weight:600;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;margin-left:-5px;width:100%;min-width:0}
-.sch .mtop .nm:hover,.sch .mtop .nm:focus{border-color:var(--line);background:var(--ct-field)}
+.sch .modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.sch .smode{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:14px;min-width:0;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,var(--surface)) 0,var(--surface) 70px);
+  border:1px solid color-mix(in srgb,var(--c) 26%,var(--line))}
+.sch .mtop{display:flex;align-items:center;gap:9px;min-height:30px}
+.sch .mtop .sdot{box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent),0 0 0 4px color-mix(in srgb,var(--c) 18%,transparent)}
+.sch .mname{flex:1;min-width:0;font:600 15.5px var(--sans);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sch input.mname{background:none;border:1px solid transparent;border-radius:7px;padding:3px 6px;margin-left:-7px}
+.sch input.mname:hover,.sch input.mname:focus{border-color:var(--line);background:var(--ct-field);outline:none}
 .sch input[type=color]{width:30px;height:24px;border:1px solid var(--line);border-radius:6px;padding:0;background:none;flex:none;cursor:pointer}
 :is(.sch,.schp) .mdel{flex:none;width:30px;height:30px;border-radius:50%;border:0;background:none;color:var(--text2);font-size:18px;line-height:1}
 :is(.sch,.schp) .mdel:hover{background:var(--ct-soft);color:var(--text)}
-.sch .step{display:flex;align-items:center;gap:6px;margin-top:8px}
-.sch .step button{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--ct-field);font-size:18px;flex:none}
-.sch .step b{font:600 17px var(--mono);min-width:62px;text-align:center;white-space:nowrap}
-.sch .notemp{margin-top:8px;color:var(--text2);height:32px;display:flex;align-items:center}
-.sch .fan{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--text2)}
-.sch .fan select{flex:1;min-width:0;min-height:30px;border:1px solid var(--line);border-radius:8px;background:var(--ct-field);padding:0 6px;font-size:13px}
-.sch .fan.none{visibility:hidden}
-.sch .sw{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
-.sch .sw button{width:20px;height:20px;border-radius:50%;border:2px solid transparent;padding:0}
-.sch .sw button[aria-pressed="true"]{border-color:var(--text)}
-.sch .addmode{border:1.5px dashed var(--line);border-radius:12px;background:none;color:var(--accent);font-weight:600;min-height:110px}
-.sch .addmode:hover{border-color:var(--accent)}
+.sch .smode .mdel{width:28px;height:28px;border-radius:8px;cursor:pointer}
+.sch .smode .mdel:hover{background:color-mix(in srgb,var(--ct-danger,#e5534b) 14%,transparent);color:var(--ct-danger,#e5534b)}
+.sch .mtemp{display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 6px;border-radius:12px;background:var(--ct-field);border:1px solid var(--line)}
+.sch .mtemp button{width:36px;height:36px;border-radius:9px;border:0;background:none;color:var(--text);font-size:20px;cursor:pointer}
+.sch .mtemp button:hover{background:color-mix(in srgb,var(--text) 8%,transparent)}
+.sch .mtemp .val{display:flex;align-items:baseline;gap:3px}
+.sch .mtemp .val b{font:600 24px var(--mono);letter-spacing:-.02em}
+.sch .mtemp .val span{font-size:13px;color:var(--text2)}
+.sch .mtemp.none{flex-direction:column;justify-content:center;align-items:flex-start;padding:0 12px;gap:0}
+.sch .mtemp.none b{font-weight:600;font-size:14.5px}
+.sch .mtemp.none small{color:var(--text2);font-size:12px}
+.sch .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sch .opt{display:flex;align-items:center;gap:6px;height:34px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--text2);font-size:13px;min-width:0}
+.sch .opt .i{width:15px;height:15px;flex:none}
+.sch .opt select{flex:1;min-width:0;border:0;background:none;color:var(--text);font:500 13px var(--sans);appearance:none;-webkit-appearance:none;cursor:pointer;outline:none;padding:0}
+.sch .opt::after{content:"";width:6px;height:6px;border-right:1.5px solid var(--text2);border-bottom:1.5px solid var(--text2);transform:rotate(45deg) translateY(-2px);flex:none}
+.sch .opt:focus-within{border-color:var(--accent)}
+.sch .opt.dis{opacity:.45}
+.sch .opt.dis select{cursor:default}
+.sch .sw{display:grid;grid-template-columns:repeat(11,1fr);gap:4px;justify-items:center;padding-top:12px;border-top:1px solid var(--line)}
+.sch .sw button,.sch .sw .cust{width:100%;max-width:18px;aspect-ratio:1;border-radius:50%;border:0;padding:0;background:var(--s);cursor:pointer;transition:transform .12s}
+.sch .sw button:hover,.sch .sw .cust:hover{transform:scale(1.15)}
+.sch .sw [aria-pressed="true"],.sch .sw .cust.on{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--text)}
+.sch .sw .cust{position:relative;overflow:hidden;background:conic-gradient(#e5534b,#d4a72c,#57ab5a,#3d9be9,#a371f7,#db61a2,#e5534b)}
+.sch .sw .cust:focus-within{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--accent)}
+.sch .sw .cust input[type=color]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0}
+.sch .addmode{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:200px;border:1.5px dashed var(--line);border-radius:14px;background:none;color:var(--text2);font:600 14px var(--sans);cursor:pointer}
+.sch .addmode b{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--ct-soft2);color:var(--accent);font-size:20px}
+.sch .addmode:hover{border-color:var(--accent);color:var(--accent)}
 .sch .pnm{display:block;font:600 16px var(--sans);color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;margin-left:-5px;width:calc((var(--n, 12) + 2) * 1ch + 10px);min-width:100%;max-width:calc(100% + 5px);box-sizing:border-box}
 .sch .pnm:hover,.sch .pnm:focus{border-color:var(--line);background:var(--ct-field)}
 .sch .pbadges{display:flex;gap:6px;align-items:center;justify-content:flex-end}
@@ -860,14 +881,21 @@ const sch = (() => {
     }
     $("#sch-modes").className = "modes";
     $("#sch-modes").innerHTML = Object.entries(modes).map(([k, m]) => {
-      const fixed = SCH_FIXED.includes(k);
+      const fixed = SCH_FIXED.includes(k), nm = esc(m.name), custom = !SCH_SWATCH.some(c => c.toLowerCase() === m.color.toLowerCase());
+      const opt = (v, l) => `<option value="${v}">${l}</option>`;
       return `<div class="smode" style="--c:${m.color}">
-      <div class="mtop"><span class="sdot"></span>${fixed ? `<span class="grow">${esc(m.name)}</span>` : `<input class="nm" id="sch-nm-${k}" data-sx="name" data-k="${k}" value="${esc(m.name)}" maxlength="40" aria-label="Temperature name">`}<input type="color" value="${m.color}" data-sx="color" data-k="${k}" aria-label="${esc(m.name)} color">${fixed ? "" : `<button class="mdel" data-sa="delmode" data-k="${k}" aria-label="Delete ${esc(m.name)}" title="Delete">×</button>`}</div>
-      ${m.temp == null ? `<div class="notemp">No heating</div>` : `<div class="step"><button data-sa="temp" data-k="${k}" data-d="-0.5" aria-label="Lower ${esc(m.name)}">−</button><b>${m.temp.toFixed(1)} °C</b><button data-sa="temp" data-k="${k}" data-d="0.5" aria-label="Raise ${esc(m.name)}">+</button></div>`}
-      ${m.temp == null ? `<div class="fan none"></div>` : `<label class="fan" title="A/C fan speed in this temperature's periods">${svg(P.fan)}<select data-sx="fan" data-k="${k}" aria-label="${esc(m.name)} A/C fan">${FAN_LEVELS.map(([v, l]) => `<option value="${v}" ${(m.fan || "") === v ? "selected" : ""}>${v ? "Fan " + l.toLowerCase() : "Fan unchanged"}</option>`).join("")}</select></label>`}
-      <label class="fan" title="A/C panel light at the start of this temperature's periods">${svg(P.bulb)}<select data-sx="light" data-k="${k}" aria-label="${esc(m.name)} A/C panel light">${LIGHT_STATES.map(([v, l]) => `<option value="${v}" ${(m.light || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <div class="sw">${SCH_SWATCH.map(c => `<button style="background:${c}" data-sa="color" data-k="${k}" data-v="${c}" aria-pressed="${c.toLowerCase() === m.color.toLowerCase()}" aria-label="Color ${c}"></button>`).join("")}</div></div>`;
-    }).join("") + (n < 20 ? `<button class="addmode" data-sa="addmode">+ Add temperature</button>` : "");
+      <div class="mtop"><span class="sdot"></span>${fixed ? `<span class="mname">${nm}</span>` : `<input class="mname" id="sch-nm-${k}" data-sx="name" data-k="${k}" value="${nm}" maxlength="40" aria-label="Temperature name">`}${fixed ? "" : `<button class="mdel" data-sa="delmode" data-k="${k}" aria-label="Delete ${nm}" title="Delete">×</button>`}</div>
+      ${m.temp == null ? `<div class="mtemp none"><b>No heating</b><small>Heating and A/C off</small></div>`
+        : `<div class="mtemp"><button data-sa="temp" data-k="${k}" data-d="-0.5" aria-label="Lower ${nm}">−</button><div class="val"><b>${m.temp.toFixed(1)}</b><span>°C</span></div><button data-sa="temp" data-k="${k}" data-d="0.5" aria-label="Raise ${nm}">+</button></div>`}
+      <div class="opts">
+        ${m.temp == null ? `<label class="opt dis" title="Off has no A/C fan speed">${svg(P.fan)}<select disabled aria-label="${nm} A/C fan"><option>—</option></select></label>`
+          : `<label class="opt" title="A/C fan speed in this temperature's periods">${svg(P.fan)}<select data-sx="fan" data-k="${k}" aria-label="${nm} A/C fan">${FAN_LEVELS.map(([v, l]) => opt(v, l)).join("")}</select></label>`}
+        <label class="opt" title="A/C panel light at the start of this temperature's periods">${svg(P.bulb)}<select data-sx="light" data-k="${k}" aria-label="${nm} A/C panel light">${LIGHT_STATES.map(([v, l]) => opt(v, v ? l.replace("Light ", "").replace(/^./, x => x.toUpperCase()) : "Unchanged")).join("")}</select></label>
+      </div>
+      <div class="sw">${SCH_SWATCH.map(c => `<button style="--s:${c}" data-sa="color" data-k="${k}" data-v="${c}" aria-pressed="${c.toLowerCase() === m.color.toLowerCase()}" aria-label="Color ${c}"></button>`).join("")}<label class="cust${custom ? " on" : ""}" title="Custom color"><input type="color" value="${m.color}" data-sx="color" data-k="${k}" aria-label="${nm} custom color"></label></div></div>`;
+    }).join("") + (n < 20 ? `<button class="addmode" data-sa="addmode"><b aria-hidden="true">+</b>Add temperature</button>` : "");
+    // Select the saved fan and light (set after, so option labels stay simple).
+    for (const sel of $("#sch-modes").querySelectorAll("select[data-sx]")) sel.value = modes[sel.dataset.k][sel.dataset.sx] || "";
   }
   function setFold(v){
     U.folded = v;
