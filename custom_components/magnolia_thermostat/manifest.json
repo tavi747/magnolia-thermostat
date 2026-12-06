@@ -15,5 +15,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/tavi747/magnolia-thermostat/issues",
   "requirements": [],
-  "version": "0.6.12"
+  "version": "0.6.13"
 }
