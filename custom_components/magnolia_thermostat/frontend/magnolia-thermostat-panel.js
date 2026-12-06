@@ -750,15 +750,16 @@ const newProfileId = () => "p" + Date.now().toString(36) + Math.floor(Math.rando
 const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x);
 function newSettingsDraft(){
   const s = settings();
-  return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def, ac_startup_delay: s.ac_startup_delay ?? AC_STARTUP.def,
+  return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", outdoorFallback: s.outdoor_fallback_entity || "", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def, ac_startup_delay: s.ac_startup_delay ?? AC_STARTUP.def,
     schedule: s.schedule ? clone(s.schedule) : null, replacements:{} };
 }
-// Errors by field: master, coolMaster, outdoor, ac_heat_below, ac_cool_above, ac_command_delay, ac_startup_delay.
+// Errors by field: master, coolMaster, outdoor, outdoorFallback, ac_heat_below, ac_cool_above, ac_command_delay, ac_startup_delay.
 function settingsErrors(d){
   const e = {}, bad = "Not a valid entity for this input.";
   const m = d.master.trim(); if (m && !isCandidate("master_entity", m)) e.master = bad;
   const cm = d.coolMaster.trim(); if (cm && !isCandidate("cool_master_entity", cm)) e.coolMaster = bad;
   const o = d.outdoor.trim(); if (o && !isCandidate("outdoor_entity", o)) e.outdoor = bad;
+  const of = d.outdoorFallback.trim(); if (of && !isCandidate("outdoor_fallback_entity", of)) e.outdoorFallback = bad;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const v = num(d[k]); if (v === null || v < OUTDOOR.min || v > OUTDOOR.max) e[k] = `Between ${OUTDOOR.min} and ${OUTDOOR.max}.`; }
   { const v = num(d.ac_command_delay); if (v === null || !Number.isInteger(v) || v < AC_DELAY.min || v > AC_DELAY.max) e.ac_command_delay = `A whole number from ${AC_DELAY.min} to ${AC_DELAY.max}.`; }
   { const v = num(d.ac_startup_delay); if (v === null || !Number.isInteger(v) || v < AC_STARTUP.min || v > AC_STARTUP.max) e.ac_startup_delay = `A whole number from ${AC_STARTUP.min} to ${AC_STARTUP.max}.`; }
@@ -770,6 +771,7 @@ function settingsChanges(d){
   if (v !== (s.default_master_entity || "")) out.default_master_entity = v || null;
   const cm = d.coolMaster.trim(); if (cm !== (s.cool_master_entity || "")) out.cool_master_entity = cm || null;
   const o = d.outdoor.trim(); if (o !== (s.outdoor_entity || "")) out.outdoor_entity = o || null;
+  const of = d.outdoorFallback.trim(); if (of !== (s.outdoor_fallback_entity || "")) out.outdoor_fallback_entity = of || null;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const x = num(d[k]); if (x !== null && x !== num(s[k])) out[k] = x; }
   { const x = num(d.ac_command_delay); if (x !== null && x !== num(s.ac_command_delay ?? AC_DELAY.def)) out.ac_command_delay = x; }
   { const x = num(d.ac_startup_delay); if (x !== null && x !== num(s.ac_startup_delay ?? AC_STARTUP.def)) out.ac_startup_delay = x; }
@@ -1688,6 +1690,9 @@ function renderSettings(head, body, backBtn){
         <span class="chip" data-olive></span></div>
       ${entityField("s-outdoor", "outdoor_entity", "s.outdoor", d.outdoor, "Not used (leave empty)")}
       <p class="hint" id="sh-outdoor"></p>
+      <div class="field" style="margin-top:12px"><label class="l" for="s-outdoor-fb">Fallback outdoor sensor, for example from a weather service: used while the sensor above has no reading. With neither, the last reading is used (also after a restart).</label>
+      ${entityField("s-outdoor-fb", "outdoor_fallback_entity", "s.outdoorfb", d.outdoorFallback, "Not used (leave empty)")}
+      <p class="hint" id="sh-outdoorFallback"></p></div>
       <div class="grid2" style="margin-top:12px">
         <div class="field"><label class="l" for="s-heat-below">A/C heats when outside is below (°C)</label>
           <input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}"><p class="hint" id="sh-ac_heat_below"></p></div>
@@ -1733,12 +1738,15 @@ function updateSettingsUi(){
   const oh = $("#sh-outdoor");
   if (oh) oh.innerHTML = errs.outdoor ? `<span class="bad">${esc(errs.outdoor)}</span>` : o ? inputHint("outdoor_entity", o, null) : "No outdoor sensor: Auto decides from the room temperature alone.";
   const oin = $("#s-outdoor"); if (oin) oin.setAttribute("aria-invalid", errs.outdoor ? "true" : "false");
+  { const of = d.outdoorFallback.trim(), fh = $("#sh-outdoorFallback");
+    if (fh) fh.innerHTML = errs.outdoorFallback ? `<span class="bad">${esc(errs.outdoorFallback)}</span>` : of ? inputHint("outdoor_fallback_entity", of, null) : "";
+    const fin = $("#s-outdoor-fb"); if (fin) fin.setAttribute("aria-invalid", errs.outdoorFallback ? "true" : "false"); }
   const ochip = root.querySelector("[data-olive]");
   if (ochip) { const lv = liveInput(errs.outdoor ? null : o || null); ochip.textContent = lv.text; ochip.dataset.st = lv.st; }
   for (const k of ["ac_heat_below", "ac_cool_above", "ac_command_delay", "ac_startup_delay"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
   const gt = $("#tab-general"); if (gt) gt.dataset.err = err ? "1" : "0";
   const sr = $("#saveRoot"); if (!sr) return;
-  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"default master switch", cool_master_entity:"master cool switch", outdoor_entity:"outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart" };
+  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"default master switch", cool_master_entity:"master cool switch", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart" };
   const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
   sr.innerHTML = what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
       <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "";
@@ -2202,6 +2210,7 @@ function bind(el){
     case "s.master": if (S.sdraft) { S.sdraft.master = v; updateSettingsUi(); } break;
     case "s.coolmaster": if (S.sdraft) { S.sdraft.coolMaster = v; updateSettingsUi(); } break;
     case "s.outdoor": if (S.sdraft) { S.sdraft.outdoor = v; updateSettingsUi(); } break;
+    case "s.outdoorfb": if (S.sdraft) { S.sdraft.outdoorFallback = v; updateSettingsUi(); } break;
     case "s.num": if (S.sdraft) { S.sdraft[key] = v; updateSettingsUi(); } break;
     case "n.name": if (n) { n.name = v; updateNewUi(); } break;
     case "n.area": if (n) { n.area_id = v; updateNewUi(); } break;

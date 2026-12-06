@@ -38,6 +38,7 @@ from .const import (
     CONF_HEATER,
     CONF_HOME_ON_RETURN,
     CONF_OUTDOOR,
+    CONF_OUTDOOR_FALLBACK,
     CONF_ROOM_OWNERS,
     CONF_SCHEDULE,
     AWAY_KEYS,
@@ -130,6 +131,7 @@ def matches_device_class(state: Any, device_class: str | None) -> bool:
 # Entities offered for the global settings (not thermostat options).
 SETTINGS_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_OUTDOOR: (("sensor",), "temperature"),
+    CONF_OUTDOOR_FALLBACK: (("sensor",), "temperature"),
     CONF_COOL_MASTER: (("input_boolean",), None),
 }
 
@@ -447,6 +449,7 @@ class ThermostatStateView(_ThermostatView):
             CONF_COOL_MASTER: options.get(CONF_COOL_MASTER),
             CONF_SCHEDULE: normalize_profiles(options.get(CONF_SCHEDULE) or default_schedule()),
             CONF_OUTDOOR: options.get(CONF_OUTDOOR),
+            CONF_OUTDOOR_FALLBACK: options.get(CONF_OUTDOOR_FALLBACK),
             CONF_AC_HEAT_BELOW: options.get(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW),
             CONF_AC_COOL_ABOVE: options.get(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE),
             CONF_AC_COMMAND_DELAY: options.get(CONF_AC_COMMAND_DELAY, DEFAULT_AC_COMMAND_DELAY),
@@ -602,17 +605,19 @@ class SettingsView(_ThermostatView):
                     options[CONF_SCHEDULE] = validate_schedule(body[CONF_SCHEDULE])
                 except ValueError as err:
                     raise _BadRequest(str(err)) from err
-            if CONF_OUTDOOR in body:
-                value = body[CONF_OUTDOOR]
+            for key in (CONF_OUTDOOR, CONF_OUTDOOR_FALLBACK):
+                if key not in body:
+                    continue
+                value = body[key]
                 if value in (None, ""):
-                    options.pop(CONF_OUTDOOR, None)
+                    options.pop(key, None)
                 else:
                     state = self.hass.states.get(value) if isinstance(value, str) else None
                     if state is None or state.domain != "sensor":
                         raise _BadRequest(f"{value} is not a sensor")
                     if not matches_device_class(state, "temperature"):
                         raise _BadRequest(f"{value} is not a temperature sensor")
-                    options[CONF_OUTDOOR] = value
+                    options[key] = value
             for key in (CONF_AC_HEAT_BELOW, CONF_AC_COOL_ABOVE):
                 if key in body:
                     value = body[key]

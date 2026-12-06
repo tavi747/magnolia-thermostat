@@ -161,6 +161,7 @@ from .const import (
     CONF_DEVIATION,
     CONF_FLOOR_ENABLED,
     CONF_OUTDOOR,
+    CONF_OUTDOOR_FALLBACK,
     CONF_COOL_MASTER,
     CONF_SCHEDULE,
     CONF_HEATER,
@@ -476,7 +477,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         Both are only used with an A/C.
         """
         self._stop_outdoor_tracking()
-        tracked = [self._hub_option(key) for key in (CONF_OUTDOOR, CONF_COOL_MASTER)] if self._ac else []
+        tracked = [self._hub_option(key) for key in (CONF_OUTDOOR, CONF_OUTDOOR_FALLBACK, CONF_COOL_MASTER)] if self._ac else []
         if tracked := [entity_id for entity_id in tracked if entity_id]:
             self._cancel_outdoor_tracking = async_track_state_change_event(
                 self.hass, tracked, self._async_input_changed
@@ -749,7 +750,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         below the heating limit it is heating weather, so the A/C never cools.
         """
         if self._outdoor_temperature is None:
-            return ac_mode != HVACMode.COOL or not self._hub_option(CONF_OUTDOOR)
+            return ac_mode != HVACMode.COOL or not self._outdoor_sensors()
         if ac_mode == HVACMode.COOL and self._outdoor_temperature < self._heat_below:
             return False
         if self._attr_hvac_mode != HVACMode.AUTO:
@@ -767,7 +768,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if not self._cool_master_on():
             return True
         if self._outdoor_temperature is None:
-            return bool(self._hub_option(CONF_OUTDOOR))
+            return bool(self._outdoor_sensors())
         return self._outdoor_temperature < self._heat_below
 
     def _cool_master_on(self) -> bool:
@@ -780,14 +781,24 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         return float(self._hub_option(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW))
 
     def _update_outdoor_temperature(self) -> None:
-        """Read the outdoor sensor. While it has no reading, the last one is kept."""
-        outdoor = self._hub_option(CONF_OUTDOOR) if self._ac else None
-        if not outdoor:
+        """Read the outdoor sensor, or the fallback one while it has no reading.
+
+        While neither has a reading, the last one is kept (it is also restored
+        after a restart).
+        """
+        sensors = self._outdoor_sensors() if self._ac else []
+        if not sensors:
             self._outdoor_temperature = None
             return
-        state = self.hass.states.get(outdoor)
-        if (reading := _as_float(state.state if state else None)) is not None:
-            self._outdoor_temperature = reading
+        for sensor in sensors:
+            state = self.hass.states.get(sensor)
+            if (reading := _as_float(state.state if state else None)) is not None:
+                self._outdoor_temperature = reading
+                return
+
+    def _outdoor_sensors(self) -> list[str]:
+        """The outdoor sensors set in the global settings: the main one first, then the fallback."""
+        return [s for s in (self._hub_option(CONF_OUTDOOR), self._hub_option(CONF_OUTDOOR_FALLBACK)) if s]
 
     # --------------------------------------------------------------- control
 

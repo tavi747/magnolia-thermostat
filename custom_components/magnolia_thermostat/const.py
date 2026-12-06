@@ -22,6 +22,9 @@ CONF_COOL_MASTER: Final = "cool_master_entity"
 # Hub settings for the A/C: the outdoor temperature sensor, and the outdoor
 # temperatures that decide, in Auto mode, whether an A/C may heat or cool.
 CONF_OUTDOOR: Final = "outdoor_entity"
+# A second outdoor sensor (for example from a weather service), used while the
+# first has no reading.
+CONF_OUTDOOR_FALLBACK: Final = "outdoor_fallback_entity"
 CONF_AC_HEAT_BELOW: Final = "ac_heat_below"
 CONF_AC_COOL_ABOVE: Final = "ac_cool_above"
 # Hub setting: seconds to wait between two commands sent to an A/C (0: none).
