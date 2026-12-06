@@ -57,6 +57,9 @@ CONF_COOL_OFFSET: Final = "cool_offset"
 # Compressor protection: the A/C is started no sooner than this many minutes
 # after it last went off (for example when a window closes again).
 CONF_AC_RESTART_DELAY: Final = "ac_restart_delay"
+# Compressor protection: once started, the A/C runs at least this many minutes
+# before the thermostat switches it off.
+CONF_AC_MIN_RUN: Final = "ac_min_run"
 
 # Optional measurement inputs, shown as sensors on the thermostat's device.
 # The unprefixed ones are the underfloor heating circuit's.
@@ -126,6 +129,9 @@ DEFAULT_AC_COOL_ABOVE: Final = 18.0
 DEFAULT_AC_RESTART_DELAY: Final = 5  # minutes
 MIN_AC_RESTART_DELAY: Final = 2
 MAX_AC_RESTART_DELAY: Final = 60
+DEFAULT_AC_MIN_RUN: Final = 2  # minutes
+MIN_AC_MIN_RUN: Final = 1
+MAX_AC_MIN_RUN: Final = 5
 
 MIN_DEVIATION: Final = 0.1
 MAX_DEVIATION: Final = 5.0
@@ -154,6 +160,8 @@ ATTR_AC_MODE: Final = "ac_mode"  # "heat", "cool" or None: what the thermostat w
 ATTR_AC_ENTITY: Final = "ac_entity"
 # ISO time the A/C may start again after its restart delay, while it waits.
 ATTR_AC_RESUME_AT: Final = "ac_resume_at"
+# ISO time the A/C may be switched off after its minimum run time, while it waits.
+ATTR_AC_STOP_AT: Final = "ac_stop_at"
 ATTR_FAN_LEVEL: Final = "fan_level"  # the fan level of the period in effect
 ATTR_COOL_TARGET: Final = "cool_target"
 ATTR_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"

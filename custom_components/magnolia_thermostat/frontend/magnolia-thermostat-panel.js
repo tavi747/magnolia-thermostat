@@ -457,7 +457,9 @@ const PARAMS = {
   window_grace: { min:0, max:3600, step:1, def:60 },
   cool_offset: { min:0.5, max:10, step:0.1, def:2 },
   ac_restart_delay: { min:2, max:60, step:1, def:5 },
+  ac_min_run: { min:1, max:5, step:1, def:2 },
 };
+const MIN_RUN_HINT = "Compressor protection: once started, the A/C runs at least this long before it is switched off.";
 const RESTART_HINT = "Compressor protection: after the A/C goes off (for example when a window opens), it is switched on again no sooner than this.";
 // Which devices the thermostat may use, and the input each one needs.
 const DEVICES = [
@@ -525,10 +527,11 @@ function statusOf(t){
   return { heating:"heat", cooling:"cool" }[c.attributes.hvac_action] || "ok";
 }
 const statusLabel = s => ({ heat:"Heating", cool:"Cooling", ok:"Idle", off:"Off", warn:"Needs attention" }[s]);
-// " · restarts 14:05" while the A/C waits out its restart delay.
-function resumeText(iso){
+// " · restarts 14:05" / " · stops 14:05" while the A/C waits out its restart
+// delay or minimum run time.
+function whenText(what, iso){
   const d = iso ? new Date(iso) : null;
-  return d && !isNaN(d) && d > Date.now() ? " · restarts " + d.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }) : "";
+  return d && !isNaN(d) && d > Date.now() ? ` · ${what} ` + d.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }) : "";
 }
 function actionText(t){
   const c = climateOf(t);
@@ -1198,6 +1201,8 @@ function renderDetail(){
         <input class="in" id="p-cool_offset" type="number" inputmode="decimal" data-bind="param" data-key="cool_offset" min="0.5" max="10" step="0.1" value="${esc(d.options.cool_offset)}"><p class="hint" id="h-cool_offset">In Auto, the A/C cools to the target plus this offset.</p></div>
       <div class="field"><label class="l" for="p-ac_restart_delay">A/C restart delay (min)</label>
         <input class="in" id="p-ac_restart_delay" type="number" inputmode="numeric" data-bind="param" data-key="ac_restart_delay" min="2" max="60" step="1" value="${esc(d.options.ac_restart_delay)}"><p class="hint" id="h-ac_restart_delay">${esc(RESTART_HINT)}</p></div>
+      <div class="field"><label class="l" for="p-ac_min_run">A/C minimum run time (min)</label>
+        <input class="in" id="p-ac_min_run" type="number" inputmode="numeric" data-bind="param" data-key="ac_min_run" min="1" max="5" step="1" value="${esc(d.options.ac_min_run)}"><p class="hint" id="h-ac_min_run">${esc(MIN_RUN_HINT)}</p></div>
     </div><p class="hint" id="bandHint" style="margin:0"></p></div>`;
 
   // Name & area
@@ -1282,7 +1287,7 @@ function statusHtml(t){
   const masterOff = st(t.options.master_entity)?.state === "off";
   const modes = ["auto", "heat", "cool", "off"].filter(m => (a.hvac_modes || ["heat", "off"]).includes(m));
   const ac = st(a.ac_entity || t.options.ac_entity), fan = ac?.attributes?.fan_mode;
-  const acText = !ac ? "" : ["unavailable","unknown"].includes(ac.state) ? ac.state : ac.state === "off" ? "off" + resumeText(a.ac_resume_at) : `${ac.state}${fan ? " · fan " + fan : ""}${a.ac_owned ? "" : " (by hand)"}`;
+  const acText = !ac ? "" : ["unavailable","unknown"].includes(ac.state) ? ac.state : ac.state === "off" ? "off" + whenText("restarts", a.ac_resume_at) : `${ac.state}${fan ? " · fan " + fan : ""}${a.ac_owned ? "" : " (by hand)"}${whenText("stops", a.ac_stop_at)}`;
   // Override off: the schedule sets target and mode, and the controls are locked.
   const ovEnt = a.override_entity || t.entities.override, ov = a.override === true, lock = !ov ? "disabled" : "";
   const src = a.schedule_source === "custom" ? "Own schedule" : "Global schedule";
@@ -1343,6 +1348,7 @@ function updateDraftUi(){
   for (const k of ["deviation", "window_grace", "name"]) {
     const h = $("#h-" + k); if (h) h.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : "";
   }
+  const mh = $("#h-ac_min_run"); if (mh) mh.innerHTML = errs.ac_min_run ? `<span class="bad">${esc(errs.ac_min_run)}</span>` : esc(MIN_RUN_HINT);
   const rh = $("#h-ac_restart_delay"); if (rh) rh.innerHTML = errs.ac_restart_delay ? `<span class="bad">${esc(errs.ac_restart_delay)}</span>` : esc(RESTART_HINT);
   const ch = $("#h-cool_offset"); if (ch) ch.innerHTML = errs.cool_offset ? `<span class="bad">${esc(errs.cool_offset)}</span>` : "In Auto, the A/C cools to the target plus this offset.";
   const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature, !!(d.text.ac_entity || "").trim());
@@ -1562,10 +1568,10 @@ const ACT = {
     const ok = await act(() => api("PATCH", "magnolia_thermostat/thermostats/" + t.entry_id, body), "Saved " + (d.name.trim() || t.title));
     if (ok) { const nt = cur(); if (nt) S.draft = newDraft(nt); render(); }
   },
-  "new": () => openSheet({ type:"new", draft:{ name:"", area_id:"", text:{ master_entity: settings().default_master_entity || "" }, options:{ deviation:PARAMS.deviation.def, window_grace:PARAMS.window_grace.def, cool_offset:PARAMS.cool_offset.def, ac_restart_delay:PARAMS.ac_restart_delay.def } } }),
+  "new": () => openSheet({ type:"new", draft:{ name:"", area_id:"", text:{ master_entity: settings().default_master_entity || "" }, options:{ deviation:PARAMS.deviation.def, window_grace:PARAMS.window_grace.def, cool_offset:PARAMS.cool_offset.def, ac_restart_delay:PARAMS.ac_restart_delay.def, ac_min_run:PARAMS.ac_min_run.def } } }),
   "do-new": async () => {
     const n = S.sheet.draft; if (!newReady()) return;
-    const options = { deviation:num(n.options.deviation), window_grace:num(n.options.window_grace), cool_offset:num(n.options.cool_offset), ac_restart_delay:num(n.options.ac_restart_delay) };
+    const options = { deviation:num(n.options.deviation), window_grace:num(n.options.window_grace), cool_offset:num(n.options.cool_offset), ac_restart_delay:num(n.options.ac_restart_delay), ac_min_run:num(n.options.ac_min_run) };
     for (const i of INPUTS) { const v = (n.text[i.key] || "").trim(); if (v) options[i.key] = v; }
     let created = null;
     const ok = await act(async () => { created = await api("POST", "magnolia_thermostat/thermostats", { name:n.name.trim(), area_id:n.area_id || null, options }); }, "Thermostat created", true);

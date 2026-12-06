@@ -1,6 +1,6 @@
 """Configuration numbers for a thermostat's parameters.
 
-Hysteresis, cooling offset and the A/C restart delay.
+Hysteresis, cooling offset, and the A/C's restart delay and minimum run time.
 """
 
 from __future__ import annotations
@@ -21,19 +21,23 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
     CONF_AC,
+    CONF_AC_MIN_RUN,
     CONF_AC_RESTART_DELAY,
     CONF_COOL_OFFSET,
     CONF_DEVIATION,
     CONF_WINDOW_GRACE,
+    DEFAULT_AC_MIN_RUN,
     DEFAULT_AC_RESTART_DELAY,
     DEFAULT_COOL_OFFSET,
     DEFAULT_DEVIATION,
     DEFAULT_WINDOW_GRACE,
     DOMAIN,
+    MAX_AC_MIN_RUN,
     MAX_AC_RESTART_DELAY,
     MAX_COOL_OFFSET,
     MAX_DEVIATION,
     MAX_WINDOW_GRACE,
+    MIN_AC_MIN_RUN,
     MIN_AC_RESTART_DELAY,
     MIN_COOL_OFFSET,
     MIN_DEVIATION,
@@ -92,6 +96,18 @@ PARAMETERS: tuple[ParameterDescription, ...] = (
         native_unit_of_measurement=UnitOfTime.MINUTES,
         device_class=NumberDeviceClass.DURATION,
         default=DEFAULT_AC_RESTART_DELAY,
+        as_int=True,
+        needs=CONF_AC,
+    ),
+    ParameterDescription(
+        key=CONF_AC_MIN_RUN,
+        translation_key="ac_min_run",
+        native_min_value=MIN_AC_MIN_RUN,
+        native_max_value=MAX_AC_MIN_RUN,
+        native_step=1,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        device_class=NumberDeviceClass.DURATION,
+        default=DEFAULT_AC_MIN_RUN,
         as_int=True,
         needs=CONF_AC,
     ),

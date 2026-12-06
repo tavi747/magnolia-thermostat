@@ -21,6 +21,7 @@
           "window_grace": "Window grace time",
           "cool_offset": "Cooling offset",
           "ac_restart_delay": "A/C restart delay",
+          "ac_min_run": "A/C minimum run time",
           "power_entity": "Underfloor heating: power sensor (optional)",
           "current_entity": "Underfloor heating: current sensor (optional)",
           "voltage_entity": "Underfloor heating: voltage sensor (optional)",
@@ -54,7 +55,8 @@
           "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay.",
           "totals_enabled": "For a room with more than one heating device (e.g. underfloor heating and an A/C): choose your own helpers that add up their measurements below.",
           "ac_power_entity": "The A/C's measurements, shown on the thermostat's device page.",
-          "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes."
+          "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes.",
+          "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes."
         }
       },
       "hub": {
@@ -92,6 +94,7 @@
           "window_grace": "Window grace time",
           "cool_offset": "Cooling offset",
           "ac_restart_delay": "A/C restart delay",
+          "ac_min_run": "A/C minimum run time",
           "power_entity": "Underfloor heating: power sensor (optional)",
           "current_entity": "Underfloor heating: current sensor (optional)",
           "voltage_entity": "Underfloor heating: voltage sensor (optional)",
@@ -123,7 +126,8 @@
           "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay.",
           "totals_enabled": "For a room with more than one heating device (e.g. underfloor heating and an A/C): choose your own helpers that add up their measurements below.",
           "ac_power_entity": "The A/C's measurements, shown on the thermostat's device page.",
-          "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes."
+          "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes.",
+          "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes."
         }
       }
     },
@@ -167,6 +171,9 @@
       },
       "ac_restart_delay": {
         "name": "A/C restart delay"
+      },
+      "ac_min_run": {
+        "name": "A/C minimum run time"
       }
     },
     "switch": {
