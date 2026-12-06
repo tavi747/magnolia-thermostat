@@ -121,6 +121,7 @@ from .const import (
     ATTR_SCHEDULE_COLOR,
     ATTR_SCHEDULE_MODE,
     ATTR_OUTDOOR_TEMPERATURE,
+    ATTR_COOL_MASTER,
     ATTR_SCHEDULE_SOURCE,
     AC_CONTROL_ON_OFF,
     CONF_AC,
@@ -137,6 +138,7 @@ from .const import (
     CONF_DEVIATION,
     CONF_FLOOR_ENABLED,
     CONF_OUTDOOR,
+    CONF_COOL_MASTER,
     CONF_SCHEDULE,
     CONF_HEATER,
     CONF_MASTER,
@@ -162,7 +164,7 @@ from .const import (
     signal_state,
 )
 from .data import MagnoliaThermostatConfigEntry, hub_entry
-from .schedule import default_schedule, scheduled_mode
+from .schedule import schedule_for, scheduled_mode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -418,11 +420,15 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
     @callback
     def _track_outdoor(self) -> None:
-        """Follow the outdoor sensor from the global settings (only used with an A/C)."""
+        """Follow the outdoor sensor and the cooling master switch from the global settings.
+
+        Both are only used with an A/C.
+        """
         self._stop_outdoor_tracking()
-        if self._ac and (outdoor := self._hub_option(CONF_OUTDOOR)):
+        tracked = [self._hub_option(key) for key in (CONF_OUTDOOR, CONF_COOL_MASTER)] if self._ac else []
+        if tracked := [entity_id for entity_id in tracked if entity_id]:
             self._cancel_outdoor_tracking = async_track_state_change_event(
-                self.hass, [outdoor], self._async_input_changed
+                self.hass, tracked, self._async_input_changed
             )
 
     @callback
@@ -451,7 +457,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         await self._async_control()
 
     async def _async_global_changed(self) -> None:
-        """Apply new global settings: the schedule, the outdoor sensor and its limits."""
+        """Apply new global settings: the schedule, the outdoor sensor, its limits and the cooling master."""
         self._track_outdoor()
         await self._async_control()
 
@@ -571,6 +577,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_FAN_LEVEL: self._fan_level,
                     ATTR_LIGHT: self._light,
                     ATTR_OUTDOOR_TEMPERATURE: self._outdoor_temperature,
+                    ATTR_COOL_MASTER: self._cool_master_on(),
                 }
             )
         return attributes
@@ -578,9 +585,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     def _schedule_source(self) -> tuple[str, dict[str, Any]]:
         """Return ("custom", own schedule) or ("global", the hub's schedule)."""
         options = self._entry.options
-        if options.get(CONF_CUSTOM_SCHEDULE) and options.get(CONF_SCHEDULE):
-            return "custom", options[CONF_SCHEDULE]
-        return "global", self._hub_option(CONF_SCHEDULE) or default_schedule()
+        hub = hub_entry(self.hass)
+        source = "custom" if options.get(CONF_CUSTOM_SCHEDULE) and options.get(CONF_SCHEDULE) else "global"
+        return source, schedule_for(options, hub.options if hub else {})
 
     @callback
     def _apply_schedule(self) -> None:
@@ -602,7 +609,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._fan_level = mode.get("fan")
         self._light = mode.get("light")
         # A period starts when the time passes the end of the previous one (not
-        # at start-up, and not when the schedule is edited).
+        # at start-up). Saving a schedule that changes the current period's
+        # settings starts it again too (see api.py).
         self._period_started = (
             self._period_until is not None and now >= self._period_until
         ) or self._entry.runtime_data.apply_period
@@ -676,6 +684,11 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         limit = float(self._hub_option(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE))
         return self._outdoor_temperature > limit
 
+    def _cool_master_on(self) -> bool:
+        """The global cooling master switch allows cooling: not set, or on."""
+        master = self._hub_option(CONF_COOL_MASTER)
+        return not master or self._is_on(master)
+
     @property
     def _heat_below(self) -> float:
         return float(self._hub_option(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW))
@@ -701,9 +714,11 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
             ac_state = self.hass.states.get(self._ac) if self._ac else None
             # Cooling is requested only when the A/C may cool now: in Cool or
-            # Auto mode, with A/C cooling on, and the outdoor temperature allowing it.
+            # Auto mode, with A/C cooling on, the cooling master switch on (when
+            # set), and the outdoor temperature allowing it.
             may_cool = (
                 self._ac_cool_available
+                and self._cool_master_on()
                 and mode in _COOLING_MODES
                 and self._outdoor_allows(HVACMode.COOL, ac_state)
             )

@@ -7,6 +7,15 @@ Each temperature also has an A/C fan level, used while an A/C runs in its period
 The schedule is edited in the panel's Settings screen and kept in the hub entry's
 options. Times are minutes after midnight in 15-minute steps; a day is a list of
 switch points, each starting a period that runs until the next one.
+
+Day profiles are kept in the global schedule only, and each has a stable id.
+A thermostat's custom schedule has no profiles of its own: its overrides use
+the global ones (see schedule_for). Overrides name their profile by its number
+in that list.
+
+The global schedule has one locked profile, "All day off": Off all day long. It
+can be renamed but not changed or removed, so there is always a profile to fall
+back to.
 """
 
 from __future__ import annotations
@@ -15,6 +24,8 @@ from datetime import date, datetime, time, timedelta
 import json
 import re
 from typing import Any
+
+from .const import CONF_CUSTOM_SCHEDULE, CONF_SCHEDULE
 
 # Temperatures that always exist. "off" has no target: heating is off.
 FIXED_MODES = ("active", "sleep", "away", "off")
@@ -36,6 +47,8 @@ MAX_LABEL = 60
 
 _MODE_ID = re.compile(r"^[a-z0-9_]{1,24}$")
 _COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+_PROFILE_ID = _MODE_ID
+OFF_PROFILE_ID = "off"
 
 _WORKDAY = [
     {"s": 0, "m": "sleep"},
@@ -45,6 +58,13 @@ _WORKDAY = [
     {"s": 1350, "m": "sleep"},
 ]
 _WEEKEND = [{"s": 0, "m": "sleep"}, {"s": 480, "m": "active"}, {"s": 1380, "m": "sleep"}]
+OFF_PROFILE_NAME = "All day off"
+
+
+def off_profile() -> dict[str, Any]:
+    """Return a new locked "All day off" profile."""
+    return {"id": OFF_PROFILE_ID, "name": OFF_PROFILE_NAME, "segs": [{"s": 0, "m": MODE_OFF}], "locked": True}
+
 
 DEFAULT_SCHEDULE: dict[str, Any] = {
     "modes": {
@@ -54,10 +74,11 @@ DEFAULT_SCHEDULE: dict[str, Any] = {
         "off": {"name": "Off", "temp": None, "color": "#9AA0A6", "fan": None, "light": None},
     },
     "profiles": [
-        {"name": "Workday", "segs": _WORKDAY},
-        {"name": "Weekend", "segs": _WEEKEND},
-        {"name": "Home all day", "segs": [{"s": 0, "m": "sleep"}, {"s": 420, "m": "active"}, {"s": 1350, "m": "sleep"}]},
-        {"name": "Away all day", "segs": [{"s": 0, "m": "away"}]},
+        {"id": "workday", "name": "Workday", "segs": _WORKDAY},
+        {"id": "weekend", "name": "Weekend", "segs": _WEEKEND},
+        {"id": "home", "name": "Home all day", "segs": [{"s": 0, "m": "sleep"}, {"s": 420, "m": "active"}, {"s": 1350, "m": "sleep"}]},
+        {"id": "away", "name": "Away all day", "segs": [{"s": 0, "m": "away"}]},
+        off_profile(),
     ],
     "days": [_WORKDAY] * 5 + [_WEEKEND] * 2,
     "overrides": [],
@@ -67,6 +88,91 @@ DEFAULT_SCHEDULE: dict[str, Any] = {
 def default_schedule() -> dict[str, Any]:
     """Return a fresh copy of the default schedule, with no lists shared between days."""
     return json.loads(json.dumps(DEFAULT_SCHEDULE))
+
+
+def _with_ids(profiles: list[Any]) -> list[Any]:
+    """Give every profile that has none an id, unique in the list."""
+    used = {p["id"] for p in profiles if isinstance(p, dict) and isinstance(p.get("id"), str)}
+    out = []
+    for index, profile in enumerate(profiles):
+        if isinstance(profile, dict) and not isinstance(profile.get("id"), str):
+            new_id, n = f"p{index}", index
+            while new_id in used:
+                n += 1
+                new_id = f"p{n}"
+            used.add(new_id)
+            profile = {**profile, "id": new_id}
+        out.append(profile)
+    return out
+
+
+def normalize_profiles(schedule: dict[str, Any]) -> dict[str, Any]:
+    """Return the global schedule with profile ids and its locked "All day off" profile.
+
+    A missing locked profile is appended, which keeps the overrides' profile
+    numbers valid. Schedules saved before ids and the locked profile existed get
+    them this way.
+    """
+    profiles = schedule.get("profiles")
+    if not isinstance(profiles, list):
+        return schedule
+    if not any(isinstance(p, dict) and p.get("locked") for p in profiles):
+        profiles = [*profiles, off_profile()]
+    profiles = _with_ids(profiles)
+    if profiles == schedule["profiles"]:
+        return schedule
+    return {**schedule, "profiles": profiles}
+
+
+def global_profiles(hub_options: Any) -> list[dict[str, Any]]:
+    """Return the global day profiles, which custom schedules share."""
+    return normalize_profiles(hub_options.get("schedule") or default_schedule())["profiles"]
+
+
+def merge_custom_profiles(
+    custom: dict[str, Any], hub_schedule: dict[str, Any], owner: str
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Move a custom schedule's own profiles into the global schedule.
+
+    Returns the custom schedule without profiles, its overrides renumbered, and
+    the global schedule with the profiles it lacked appended (the global
+    overrides keep their numbers). A profile its overrides use is matched to a
+    global one with the same name and periods; otherwise it is added, named
+    after `owner` when its name is already taken.
+    """
+    own = custom.get("profiles")
+    if not isinstance(own, list):
+        return custom, hub_schedule
+    hub_schedule = normalize_profiles(hub_schedule)
+    profiles = list(hub_schedule["profiles"])
+    names = {p["name"].lower() for p in profiles}
+    mapped: dict[int, int] = {}
+    overrides = []
+    for override in custom.get("overrides", []):
+        index = override.get("p")
+        if not isinstance(index, int) or not 0 <= index < len(own):
+            continue  # validation would refuse it: drop it
+        if index not in mapped:
+            mine = own[index]
+            match = next(
+                (
+                    i
+                    for i, p in enumerate(profiles)
+                    if p["name"].lower() == str(mine.get("name", "")).lower() and p["segs"] == mine.get("segs")
+                ),
+                None,
+            )
+            if match is None:
+                name = str(mine.get("name") or "Profile")
+                if name.lower() in names:
+                    name = f"{name} ({owner})"[:MAX_NAME]
+                names.add(name.lower())
+                profiles = _with_ids([*profiles, {"name": name, "segs": mine.get("segs")}])
+                match = len(profiles) - 1
+            mapped[index] = match
+        overrides.append({**override, "p": mapped[index]})
+    rest = {k: v for k, v in custom.items() if k != "profiles"}
+    return {**rest, "overrides": overrides}, {**hub_schedule, "profiles": profiles}
 
 
 def _name(value: Any, what: str, limit: int = MAX_NAME, required: bool = True) -> str:
@@ -157,21 +263,53 @@ def _date(value: Any, what: str) -> date:
         raise ValueError(f"{what} is not a valid date: {value}") from err
 
 
-def validate_schedule(raw: Any) -> dict[str, Any]:
-    """Return a cleaned copy of a schedule, or raise ValueError saying what is wrong."""
+def validate_schedule(raw: Any, shared_profiles: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Return a cleaned copy of a schedule, or raise ValueError saying what is wrong.
+
+    The global schedule has its own profiles. A custom schedule is validated
+    with `shared_profiles`, the global ones: it is returned without profiles,
+    and its overrides must use one of those.
+    """
     if not isinstance(raw, dict):
         raise ValueError("The schedule must be a mapping")
     modes = _modes(raw.get("modes"))
+    if shared_profiles is not None:
+        return _validate_rest(raw, modes, shared_profiles, with_profiles=False)
 
     profiles_raw = raw.get("profiles", [])
-    if not isinstance(profiles_raw, list) or len(profiles_raw) > MAX_PROFILES:
-        raise ValueError(f"Profiles must be a list of at most {MAX_PROFILES}")
+    if not isinstance(profiles_raw, list):
+        raise ValueError("Profiles must be a list")
+    profiles_raw = normalize_profiles({"profiles": profiles_raw})["profiles"]
+    # The locked profile doesn't count towards the limit.
+    if len(profiles_raw) > MAX_PROFILES + 1:
+        raise ValueError(f"At most {MAX_PROFILES} profiles are allowed")
     profiles = []
     for index, profile in enumerate(profiles_raw):
         if not isinstance(profile, dict):
             raise ValueError("Each profile must be a mapping")
         name = _name(profile.get("name"), f"Name of profile {index + 1}")
-        profiles.append({"name": name, "segs": _segs(profile.get("segs"), modes, f"Profile {name}")})
+        profile_id = profile.get("id")
+        if not isinstance(profile_id, str) or not _PROFILE_ID.match(profile_id):
+            raise ValueError(f"Invalid profile id: {profile_id!r}")
+        if any(p["id"] == profile_id for p in profiles):
+            raise ValueError(f"Two profiles have the id {profile_id}")
+        locked = profile.get("locked", False)
+        if not isinstance(locked, bool):
+            raise ValueError(f"Profile {name}: 'locked' must be true or false")
+        if locked:
+            if any(p.get("locked") for p in profiles):
+                raise ValueError("Only one profile can be locked")
+            # Always Off all day, whatever was sent.
+            profiles.append({"id": profile_id, "name": name, "segs": [{"s": 0, "m": MODE_OFF}], "locked": True})
+            continue
+        profiles.append({"id": profile_id, "name": name, "segs": _segs(profile.get("segs"), modes, f"Profile {name}")})
+    return _validate_rest(raw, modes, profiles, with_profiles=True)
+
+
+def _validate_rest(
+    raw: dict[str, Any], modes: dict[str, Any], profiles: list[dict[str, Any]], with_profiles: bool
+) -> dict[str, Any]:
+    """Validate the week and the overrides, which use `profiles`."""
 
     days_raw = raw.get("days")
     if not isinstance(days_raw, list) or len(days_raw) != 7:
@@ -200,7 +338,10 @@ def validate_schedule(raw: Any) -> dict[str, Any]:
         if after["from"] <= before["to"]:
             raise ValueError(f"Overrides {before['from']} and {after['from']} overlap")
 
-    return {"modes": modes, "profiles": profiles, "days": days, "overrides": overrides}
+    out = {"modes": modes, "days": days, "overrides": overrides}
+    if with_profiles:
+        out["profiles"] = profiles
+    return out
 
 
 def _segs_for(schedule: dict[str, Any], day: date) -> list[dict[str, Any]]:
@@ -233,3 +374,20 @@ def scheduled_mode(schedule: dict[str, Any], now: datetime) -> tuple[str, dateti
                 start = datetime.combine(day, time(seg["s"] // 60, seg["s"] % 60), now.tzinfo)
                 return mode, start
     return mode, None
+
+
+def schedule_for(options: Any, hub_options: Any) -> dict[str, Any]:
+    """Return the schedule a thermostat follows: its own when Custom schedule is on, else the global one."""
+    if options.get(CONF_CUSTOM_SCHEDULE) and options.get(CONF_SCHEDULE):
+        custom = options[CONF_SCHEDULE]
+        if "profiles" in custom:  # not yet merged into the global profiles
+            return custom
+        return {**custom, "profiles": global_profiles(hub_options)}
+    return hub_options.get(CONF_SCHEDULE) or default_schedule()
+
+
+def current_period(schedule: dict[str, Any], now: datetime) -> tuple[Any, ...]:
+    """Return what the period in effect at `now` sets: its temperature id, target, fan and light."""
+    mode_id, _until = scheduled_mode(schedule, now)
+    mode = schedule["modes"].get(mode_id) or {}
+    return mode_id, mode.get("temp"), mode.get("fan"), mode.get("light")

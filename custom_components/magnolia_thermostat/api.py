@@ -15,6 +15,7 @@ from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers import (
     area_registry as ar,
     device_registry as dr,
@@ -29,6 +30,7 @@ from .const import (
     CONF_AC_HEAT_BELOW,
     CONF_AREA,
     CONF_CUSTOM_SCHEDULE,
+    CONF_COOL_MASTER,
     CONF_DEFAULT_MASTER,
     CONF_HEATER,
     CONF_OUTDOOR,
@@ -49,7 +51,14 @@ from .const import (
     OPTIONAL_SENSOR_KEYS,
 )
 from .data import hub_entry, is_hub, thermostat_entries
-from .schedule import default_schedule, validate_schedule
+from .schedule import (
+    current_period,
+    default_schedule,
+    schedule_for,
+    validate_schedule,
+    global_profiles,
+    normalize_profiles,
+)
 
 # Which entities may be chosen for each input: (domains, required device class).
 INPUT_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
@@ -100,6 +109,7 @@ def matches_device_class(state: Any, device_class: str | None) -> bool:
 # Entities offered for the global settings (not thermostat options).
 SETTINGS_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_OUTDOOR: (("sensor",), "temperature"),
+    CONF_COOL_MASTER: (("input_boolean",), None),
 }
 
 # Messages for the config flow's device errors.
@@ -116,6 +126,61 @@ def async_register_api(hass: HomeAssistant) -> None:
     hass.http.register_view(ThermostatsView(hass))
     hass.http.register_view(ThermostatDetailView(hass))
     hass.http.register_view(SettingsView(hass))
+
+
+def _remap_custom(
+    options: Any, old: list[dict[str, Any]], new: list[dict[str, Any]], replacements: dict[str, str]
+) -> Any:
+    """Renumber a custom schedule's overrides after the global profiles changed.
+
+    Profiles are matched by id. An override of a deleted profile follows its
+    replacement, or the locked "All day off" profile when none was given.
+    """
+    custom = options.get(CONF_SCHEDULE)
+    if not isinstance(custom, dict) or "profiles" in custom or not custom.get("overrides"):
+        return options
+    index = {p["id"]: i for i, p in enumerate(new)}
+    fallback = next(i for i, p in enumerate(new) if p.get("locked"))
+
+    def new_index(p: int) -> int:
+        if not 0 <= p < len(old):
+            return fallback
+        pid = old[p].get("id")
+        if pid in index:
+            return index[pid]
+        return index.get(replacements.get(pid, ""), fallback)
+
+    overrides = [{**o, "p": new_index(o["p"])} for o in custom["overrides"]]
+    if overrides == custom["overrides"]:
+        return options
+    return {**options, CONF_SCHEDULE: {**custom, "overrides": overrides}}
+
+
+def _rebind(
+    entry: ConfigEntry,
+    old_options: Any,
+    new_options: Any,
+    old_hub: Any,
+    new_hub: Any,
+) -> None:
+    """Re-apply the current period to a thermostat whose schedule settings changed.
+
+    When the period in effect now gets another temperature, target, fan or
+    light, the thermostat applies it as if it had just started, so the A/C gets
+    the new setpoint, fan and light even if they were changed on it by hand.
+    Override is left as it is. Called before the options are saved; the
+    thermostat picks this up at its next evaluation.
+    """
+    if entry.state is not ConfigEntryState.LOADED:
+        return
+    now = dt_util.now()
+    try:
+        before = current_period(schedule_for(old_options, old_hub), now)
+        after = current_period(schedule_for(new_options, new_hub), now)
+    except (KeyError, IndexError, TypeError):  # stored data is validated; be safe
+        before, after = None, ()
+    if before != after:
+        entry.runtime_data.apply_period = True
 
 
 class _BadRequest(Exception):
@@ -206,13 +271,17 @@ class _ThermostatView(HomeAssistantView):
             raise _BadRequest(DEVICE_ERRORS.get(next(iter(errors.values())), "Invalid devices"))
         return options
 
-    @staticmethod
-    def _validate_schedule_options(raw: dict[str, Any]) -> dict[str, Any]:
-        """Validate a thermostat's own schedule and whether it is used."""
+    def _validate_schedule_options(self, raw: dict[str, Any]) -> dict[str, Any]:
+        """Validate a thermostat's own schedule and whether it is used.
+
+        Its overrides use the global day profiles; it keeps none of its own.
+        """
         out: dict[str, Any] = {}
         if raw.get(CONF_SCHEDULE) is not None:
+            hub = hub_entry(self.hass)
+            shared = global_profiles(hub.options if hub else {})
             try:
-                out[CONF_SCHEDULE] = validate_schedule(raw[CONF_SCHEDULE])
+                out[CONF_SCHEDULE] = validate_schedule(raw[CONF_SCHEDULE], shared)
             except ValueError as err:
                 raise _BadRequest(str(err)) from err
         custom = raw.get(CONF_CUSTOM_SCHEDULE, False)
@@ -290,7 +359,8 @@ class ThermostatStateView(_ThermostatView):
         options = hub.options if hub else {}
         settings = {
             CONF_DEFAULT_MASTER: options.get(CONF_DEFAULT_MASTER),
-            CONF_SCHEDULE: options.get(CONF_SCHEDULE) or default_schedule(),
+            CONF_COOL_MASTER: options.get(CONF_COOL_MASTER),
+            CONF_SCHEDULE: normalize_profiles(options.get(CONF_SCHEDULE) or default_schedule()),
             CONF_OUTDOOR: options.get(CONF_OUTDOOR),
             CONF_AC_HEAT_BELOW: options.get(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW),
             CONF_AC_COOL_ABOVE: options.get(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE),
@@ -385,6 +455,10 @@ class ThermostatDetailView(_ThermostatView):
         if options is not None and options != dict(entry.options):
             entry_changes["options"] = options
         if entry_changes:
+            if "options" in entry_changes:
+                hub = hub_entry(self.hass)
+                hub_options = hub.options if hub else {}
+                _rebind(entry, entry.options, options, hub_options, hub_options)
             self.hass.config_entries.async_update_entry(entry, **entry_changes)
         return self.json({"ok": True})
 
@@ -414,16 +488,24 @@ class SettingsView(_ThermostatView):
                 raise _BadRequest("The Thermostats panel hub is not set up")
             body = await self._read_body(request)
             options = dict(hub.options)
-            if CONF_DEFAULT_MASTER in body:
-                value = body[CONF_DEFAULT_MASTER]
+            for key in (CONF_DEFAULT_MASTER, CONF_COOL_MASTER):
+                if key not in body:
+                    continue
+                value = body[key]
                 if value in (None, ""):
-                    options.pop(CONF_DEFAULT_MASTER, None)
+                    options.pop(key, None)
                 else:
                     if not isinstance(value, str) or value.split(".", 1)[0] != "input_boolean":
                         raise _BadRequest(f"{value} must be an input_boolean entity")
                     if self.hass.states.get(value) is None:
                         raise _BadRequest(f"{value} does not exist")
-                    options[CONF_DEFAULT_MASTER] = value
+                    options[key] = value
+            # Deleted profile id -> the id of the profile that replaces it.
+            replacements = body.get("profile_replacements") or {}
+            if not isinstance(replacements, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in replacements.items()
+            ):
+                raise _BadRequest("'profile_replacements' must map profile ids to profile ids")
             if CONF_SCHEDULE in body:
                 try:
                     options[CONF_SCHEDULE] = validate_schedule(body[CONF_SCHEDULE])
@@ -455,7 +537,19 @@ class SettingsView(_ThermostatView):
 
         # The hub has no update listener, so this never reloads anything.
         if options != dict(hub.options):
+            # Custom schedules share the global profiles: their overrides follow
+            # the profiles' new numbers. Each thermostat re-applies its period
+            # when its settings changed.
+            old_profiles, new_profiles = global_profiles(hub.options), global_profiles(options)
+            changed = {}
+            for entry in thermostat_entries(self.hass):
+                new_options = _remap_custom(entry.options, old_profiles, new_profiles, replacements)
+                _rebind(entry, entry.options, new_options, hub.options, options)
+                if new_options is not entry.options:
+                    changed[entry.entry_id] = (entry, new_options)
             self.hass.config_entries.async_update_entry(hub, options=options)
+            for entry, new_options in changed.values():
+                self.hass.config_entries.async_update_entry(entry, options=new_options)
             # Thermostats apply the schedule and outdoor settings at once.
             async_dispatcher_send(self.hass, SIGNAL_SCHEDULE)
         return self.json({"ok": True})
