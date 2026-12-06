@@ -91,6 +91,7 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import (
     async_call_later,
+    async_track_point_in_utc_time,
     async_track_state_change_event,
     async_track_time_change,
     async_track_time_interval,
@@ -104,6 +105,7 @@ from .const import (
     ATTR_AC_ENTITY,
     ATTR_AC_MODE,
     ATTR_AC_OWNED,
+    ATTR_AC_RESUME_AT,
     ATTR_COOL_DEMAND,
     ATTR_COOL_TARGET,
     ATTR_FAN_LEVEL,
@@ -122,6 +124,7 @@ from .const import (
     CONF_AC_COOL_ENABLED,
     CONF_AC_HEAT_BELOW,
     CONF_AC_HEAT_ENABLED,
+    CONF_AC_RESTART_DELAY,
     CONF_COOL_OFFSET,
     CONF_CUSTOM_SCHEDULE,
     CONF_DEVIATION,
@@ -137,6 +140,7 @@ from .const import (
     CONTROL_INTERVAL,
     DEFAULT_AC_COOL_ABOVE,
     DEFAULT_AC_HEAT_BELOW,
+    DEFAULT_AC_RESTART_DELAY,
     DEFAULT_COOL_OFFSET,
     DEFAULT_DEVIATION,
     DEFAULT_TARGET_TEMP,
@@ -235,6 +239,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._ac_mode: str | None = None
         self._ac_sent: dict[str, Any] = {}
         self._ac_command: tuple[str, datetime] | None = None
+        # Compressor protection: while the A/C waits out its restart delay, when
+        # it may start, and the timer that re-evaluates then.
+        self._ac_resume_at: datetime | None = None
+        self._cancel_ac_resume: CALLBACK_TYPE | None = None
         # When the current schedule period ends, and whether one just started.
         self._period_until: datetime | None = None
         self._period_started = False
@@ -257,6 +265,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     @property
     def _cool_offset(self) -> float:
         return float(self._option(CONF_COOL_OFFSET, DEFAULT_COOL_OFFSET))
+
+    @property
+    def _ac_restart_delay(self) -> timedelta:
+        """Least time between the A/C going off and the thermostat starting it."""
+        minutes = self._option(CONF_AC_RESTART_DELAY, DEFAULT_AC_RESTART_DELAY)
+        return timedelta(minutes=float(minutes))
 
     @property
     def _floor_available(self) -> bool:
@@ -371,6 +385,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             async_dispatcher_connect(self.hass, SIGNAL_SCHEDULE, self._async_global_changed)
         )
         self.async_on_remove(self._cancel_window_grace_timer)
+        self.async_on_remove(self._stop_ac_wait)
         self.async_on_remove(self._stop_outdoor_tracking)
         self._track_outdoor()
         # Evaluate once Home Assistant has started (immediately when it already
@@ -531,6 +546,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_AC_ENTITY: self._ac,
                     ATTR_AC_OWNED: self._ac_owned,
                     ATTR_AC_MODE: self._ac_mode,
+                    ATTR_AC_RESUME_AT: (
+                        self._ac_resume_at.isoformat() if self._ac_resume_at else None
+                    ),
                     ATTR_FAN_LEVEL: self._fan_level,
                     ATTR_OUTDOOR_TEMPERATURE: self._outdoor_temperature,
                 }
@@ -790,6 +808,29 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             service = SERVICE_TURN_ON if on else SERVICE_TURN_OFF
             await self._async_call(HA_DOMAIN, service, {ATTR_ENTITY_ID: self._heater})
 
+    @callback
+    def _wait_for_ac(self, resume_at: datetime) -> None:
+        """Re-evaluate when the A/C's restart delay ends."""
+        if self._ac_resume_at == resume_at and self._cancel_ac_resume is not None:
+            return
+        self._stop_ac_wait()
+        self._ac_resume_at = resume_at
+        self._cancel_ac_resume = async_track_point_in_utc_time(
+            self.hass, self._async_ac_delay_ended, resume_at + timedelta(seconds=1)
+        )
+
+    async def _async_ac_delay_ended(self, _now: datetime) -> None:
+        self._cancel_ac_resume = None
+        await self._async_control()
+
+    @callback
+    def _stop_ac_wait(self) -> None:
+        """Forget a pending restart (the A/C started, or isn't wanted any more)."""
+        if self._cancel_ac_resume is not None:
+            self._cancel_ac_resume()
+            self._cancel_ac_resume = None
+        self._ac_resume_at = None
+
     async def _async_set_ac_mode(self, ac_mode: str) -> bool:
         """Set the A/C's mode, unless that was just asked for. Return False on failure."""
         now = dt_util.utcnow()
@@ -818,6 +859,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         entity = {ATTR_ENTITY_ID: self._ac}
 
         if ac_mode is None:
+            self._stop_ac_wait()
             if self._ac_owned:
                 if ac_state.state != HVACMode.OFF:
                     # Ownership ends once the A/C reports off; a failed call is
@@ -833,6 +875,14 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if (modes := attributes.get(ATTR_HVAC_MODES)) and ac_mode not in modes:
             _LOGGER.warning("%s can't %s; it supports %s", self._ac, ac_mode, ", ".join(modes))
             return
+        # Compressor protection: an A/C that is off starts no sooner than the
+        # restart delay after it went off (by the thermostat, the window or by hand).
+        if ac_state.state == HVACMode.OFF:
+            resume_at = ac_state.last_changed + self._ac_restart_delay
+            if dt_util.utcnow() < resume_at:
+                self._wait_for_ac(resume_at)
+                return
+        self._stop_ac_wait()
         # Right after a mode change the A/C may restore its own setpoint and fan
         # for that mode, so both are sent again.
         fresh = ac_state.state != ac_mode
