@@ -44,6 +44,11 @@ device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own
   (many A/Cs reset it then). A change made by hand lasts until then.
 * The thermostat switches the A/C off only if it switched it on itself, so an
   A/C started by hand is left alone.
+* Commands to the A/C (mode, setpoint, fan, light) are spaced by the hub's
+  pause between commands, since cloud integrations may drop commands sent back
+  to back. After a setpoint, fan or light command the thermostat checks that
+  the A/C reports it, and sends it again (up to AC_VERIFY_RETRIES times) when
+  it doesn't. Once confirmed, a change made on the A/C lasts until the next period.
 """
 
 from __future__ import annotations
@@ -134,6 +139,11 @@ from .const import (
     CONF_AC_COOL_ABOVE,
     CONF_AC_COOL_ENABLED,
     CONF_AC_HEAT_BELOW,
+    CONF_AC_COMMAND_DELAY,
+    DEFAULT_AC_COMMAND_DELAY,
+    AC_VERIFY_AFTER,
+    AC_VERIFY_SLACK,
+    AC_VERIFY_RETRIES,
     CONF_AC_HEAT_ENABLED,
     CONF_AC_MIN_RUN,
     CONF_AC_RESTART_DELAY,
@@ -272,6 +282,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._cancel_ac_wait: CALLBACK_TYPE | None = None
         # When the current schedule period ends, and whether one just started.
         self._period_until: datetime | None = None
+        # Commands awaiting confirmation from the A/C: key -> (value, sent at, retries used).
+        self._ac_verify: dict[str, tuple[Any, datetime, int]] = {}
+        # Commands sent to the A/C during the current evaluation (for the pause).
+        self._ac_commands_now = 0
         self._period_started = False
         self._outdoor_temperature: float | None = None
         # Follows the room owners; set up once the entity is added.
@@ -746,6 +760,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     async def _async_control(self) -> None:
         """Evaluate the inputs and switch the relay and the A/C when needed."""
         async with self._control_lock:
+            self._ac_commands_now = 0
             self._check_mode()
             self._apply_schedule()
             self._update_current_temperature()
@@ -858,6 +873,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._ac_sent = {}
         self._ac_command = None
         self._light_sent = None
+        self._ac_verify = {}
         if (
             not self._entry.runtime_data.override
             and ac_state is not None
@@ -874,6 +890,66 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             _LOGGER.error("Could not call %s.%s with %s: %s", domain, service, data, err)
             return False
         return True
+
+    @property
+    def _ac_command_delay(self) -> float:
+        """Seconds to wait between two commands to the A/C (hub setting; 0: none)."""
+        try:
+            return max(0.0, float(self._hub_option(CONF_AC_COMMAND_DELAY, DEFAULT_AC_COMMAND_DELAY)))
+        except (TypeError, ValueError):
+            return float(DEFAULT_AC_COMMAND_DELAY)
+
+    async def _async_ac_call(self, domain: str, service: str, data: dict[str, Any]) -> bool:
+        """Call a service on the A/C or its light, pausing after an earlier command of this evaluation."""
+        if self._ac_commands_now and (delay := self._ac_command_delay):
+            await asyncio.sleep(delay)
+        self._ac_commands_now += 1
+        return await self._async_call(domain, service, data)
+
+    async def _async_send_checked(
+        self, key: str, value: Any, sent: Any, reported: Any, fresh: bool,
+        domain: str, service: str, data: dict[str, Any],
+    ) -> bool:
+        """Send a setting to the A/C when needed and check that it took. Return True when it counts as sent.
+
+        A new value is sent unless the A/C already reports it (and didn't just
+        change mode). A value sent before is sent again while the A/C doesn't
+        report it, after AC_VERIFY_AFTER and at most AC_VERIFY_RETRIES times.
+        """
+        now = dt_util.utcnow()
+        pending = self._ac_verify.get(key)
+        if sent == value:
+            if pending is None or pending[0] != value:
+                return True
+            if reported == value:
+                del self._ac_verify[key]
+                return True
+            if now - pending[1] < AC_VERIFY_AFTER - AC_VERIFY_SLACK:
+                return True
+            if pending[2] >= AC_VERIFY_RETRIES:
+                _LOGGER.warning(
+                    "%s still reports %s %s instead of %s after %d retries; giving up until the next period",
+                    self._ac, key, reported, value, AC_VERIFY_RETRIES,
+                )
+                del self._ac_verify[key]
+                return True
+            tries = pending[2] + 1
+            _LOGGER.info("%s reports %s %s instead of %s; sending it again (%d/%d)",
+                         self._ac, key, reported, value, tries, AC_VERIFY_RETRIES)
+        else:
+            if not fresh and reported == value:
+                self._ac_verify.pop(key, None)
+                return True
+            tries = 0
+        if not await self._async_ac_call(domain, service, data):
+            return False
+        self._ac_verify[key] = (value, dt_util.utcnow(), tries)
+        return True
+
+    def _ac_reported(self) -> dict[str, Any]:
+        """The A/C's attributes as it reports them now."""
+        state = self.hass.states.get(self._ac) if self._ac else None
+        return dict(state.attributes) if state else {}
 
     async def _async_switch_relay(self, on: bool) -> None:
         """Switch the relay when its state is known and differs.
@@ -900,12 +976,13 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         """
         assert self._ac_light is not None
         desired = self._light
-        if desired is None or self._light_sent == desired:
+        if desired is None or (self._light_sent == desired and "light" not in self._ac_verify):
             return
         state = self.hass.states.get(self._ac_light)
         if state is None or state.state not in (STATE_ON, STATE_OFF):
             return
-        if state.state == desired or await self._async_call(
+        if await self._async_send_checked(
+            "light", desired, self._light_sent, state.state, False,
             HA_DOMAIN,
             SERVICE_TURN_ON if desired == STATE_ON else SERVICE_TURN_OFF,
             {ATTR_ENTITY_ID: self._ac_light},
@@ -950,7 +1027,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             and now - self._ac_command[1] < AC_COMMAND_RETRY
         ):
             return True  # sent recently; the A/C hasn't reported it yet
-        if not await self._async_call(
+        if not await self._async_ac_call(
             CLIMATE_DOMAIN, SERVICE_SET_HVAC_MODE, {ATTR_ENTITY_ID: self._ac, ATTR_HVAC_MODE: ac_mode}
         ):
             return False
@@ -987,6 +1064,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 self._stop_ac_wait()
                 self._ac_owned = False
                 self._ac_sent = {}
+                self._ac_verify = {}
                 self._ac_command = None
             return
 
@@ -1020,17 +1098,18 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         setpoint = ac_setpoint(
             self._target() if ac_mode == HVACMode.HEAT else self._cool_target(), attributes
         )
-        if self._ac_sent.get(ATTR_TEMPERATURE) != setpoint:
-            if (
-                not fresh and as_number(attributes.get(ATTR_TEMPERATURE)) == setpoint
-            ) or await self._async_call(
-                CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE, {**entity, ATTR_TEMPERATURE: setpoint}
-            ):
-                self._ac_sent[ATTR_TEMPERATURE] = setpoint
+        # The A/C's state is read again for each check: a pause may have passed.
+        if await self._async_send_checked(
+            ATTR_TEMPERATURE, setpoint, self._ac_sent.get(ATTR_TEMPERATURE),
+            as_number(self._ac_reported().get(ATTR_TEMPERATURE)), fresh,
+            CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE, {**entity, ATTR_TEMPERATURE: setpoint},
+        ):
+            self._ac_sent[ATTR_TEMPERATURE] = setpoint
 
         fan = pick_fan_mode(self._fan_level, attributes.get(ATTR_FAN_MODES))
-        if fan is not None and self._ac_sent.get(ATTR_FAN_MODE) != fan:
-            if (not fresh and attributes.get(ATTR_FAN_MODE) == fan) or await self._async_call(
-                CLIMATE_DOMAIN, SERVICE_SET_FAN_MODE, {**entity, ATTR_FAN_MODE: fan}
-            ):
-                self._ac_sent[ATTR_FAN_MODE] = fan
+        if fan is not None and await self._async_send_checked(
+            ATTR_FAN_MODE, fan, self._ac_sent.get(ATTR_FAN_MODE),
+            self._ac_reported().get(ATTR_FAN_MODE), fresh,
+            CLIMATE_DOMAIN, SERVICE_SET_FAN_MODE, {**entity, ATTR_FAN_MODE: fan},
+        ):
+            self._ac_sent[ATTR_FAN_MODE] = fan

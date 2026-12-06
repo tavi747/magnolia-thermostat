@@ -24,6 +24,9 @@ CONF_COOL_MASTER: Final = "cool_master_entity"
 CONF_OUTDOOR: Final = "outdoor_entity"
 CONF_AC_HEAT_BELOW: Final = "ac_heat_below"
 CONF_AC_COOL_ABOVE: Final = "ac_cool_above"
+# Hub setting: seconds to wait between two commands sent to an A/C (0: none).
+# Cloud integrations (Gree, TCL, ...) may drop commands sent back to back.
+CONF_AC_COMMAND_DELAY: Final = "ac_command_delay"
 # A room's Away switch (see away.py): who set it last. Today only by hand (the
 # switch, the dashboard card, an automation). A presence follower (a person,
 # zone or device tracker) would set it with its own source, so a manual change
@@ -163,6 +166,18 @@ DEFAULT_TARGET_TEMP: Final = 22.0
 DEFAULT_COOL_OFFSET: Final = 2.0
 DEFAULT_AC_HEAT_BELOW: Final = 20.0
 DEFAULT_AC_COOL_ABOVE: Final = 18.0
+DEFAULT_AC_COMMAND_DELAY: Final = 10  # seconds
+MIN_AC_COMMAND_DELAY: Final = 0
+MAX_AC_COMMAND_DELAY: Final = 20
+# After a setpoint, fan or light command, the thermostat checks that the A/C
+# reports it and sends it again, at most this many times, waiting at least
+# AC_VERIFY_AFTER between checks. Once confirmed, a change made on the A/C
+# itself is left alone until the next period. The thermostat is evaluated on
+# whole minutes and a command may go out some seconds after one (pauses), so a
+# check is due AC_VERIFY_SLACK early: every 2 minutes, not every 3.
+AC_VERIFY_RETRIES: Final = 5
+AC_VERIFY_AFTER: Final = timedelta(minutes=2)
+AC_VERIFY_SLACK: Final = timedelta(seconds=45)
 DEFAULT_AC_RESTART_DELAY: Final = 5  # minutes
 MIN_AC_RESTART_DELAY: Final = 2
 MAX_AC_RESTART_DELAY: Final = 60
