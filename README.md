@@ -123,7 +123,7 @@ While a thermostat follows its schedule, its target temperature and mode cannot 
 
 ### Away
 
-Each thermostat has an **Away** switch (`switch.<name>_away`, or the house button on the dashboard card). Turn it on when the room's occupant leaves: the thermostat uses the schedule's **Away** temperature (its target, A/C fan and panel light) instead of the period in effect, and stays there however the schedule changes, until you turn Away off again. A thermostat with a custom schedule uses the Away temperature of its own schedule. Like an Away period, it turns on a thermostat that the schedule had turned off.
+Each thermostat has an **Away** switch (`switch.<name>_away`, the house button on the dashboard card, or the Away switch next to Override on its page in the **Thermostats** panel; both are hidden while the thermostat is off, unless the room is away already). Turn it on when the room's occupant leaves: the thermostat uses the schedule's **Away** temperature (its target, A/C fan and panel light) instead of the period in effect, and stays there however the schedule changes, until you turn Away off again. A thermostat with a custom schedule uses the Away temperature of its own schedule. Like an Away period, it turns on a thermostat that the schedule had turned off.
 
 For example, Bedroom North is Active from 08:00 to 22:30. Its occupant leaves at 11:30 and presses Away: the room goes to 15 °C at once. Back at 16:00, they press Away again and the room returns to Active.
 
@@ -255,6 +255,7 @@ All options can be set in the card's visual editor.
 The **Thermostats** page in the sidebar is visible to administrators. It lists every thermostat with its current state. For each one, you can:
 
 - see the room temperature, change the target temperature, and switch between its modes (Auto, Heat, Cool, Off)
+- turn Override and [Away](#away) on or off, and apply the schedule
 - choose which devices it uses (underfloor heating, A/C heating, A/C cooling) and its cooling offset
 - see the live state of each input entity, and change which entity is used
 - change the deviation and window grace time, with a preview of the resulting thresholds
