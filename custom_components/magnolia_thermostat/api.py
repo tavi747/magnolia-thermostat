@@ -64,6 +64,35 @@ INPUT_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
 }
 
 
+# Units that identify a sensor with no device class, such as a "Combine the
+# state of several sensors" helper or a template sensor: a sum of the room's
+# power sensors is in W, but often declares no device class.
+DEVICE_CLASS_UNITS: dict[str, frozenset[str]] = {
+    "power": frozenset({"mW", "W", "kW", "MW", "GW", "TW", "BTU/h"}),
+    "current": frozenset({"mA", "A"}),
+    "voltage": frozenset({"µV", "mV", "V", "kV", "MV"}),
+    "energy": frozenset(
+        {"mWh", "Wh", "kWh", "MWh", "GWh", "TWh", "cal", "kcal", "Mcal", "Gcal", "J", "kJ", "MJ", "GJ"}
+    ),
+    "temperature": frozenset({"°C", "°F", "K"}),
+}
+
+
+def matches_device_class(state: Any, device_class: str | None) -> bool:
+    """Whether a state fits an input that needs this device class.
+
+    A sensor with the device class fits. So does one without any device class
+    whose unit belongs to that class.
+    """
+    if not device_class:
+        return True
+    actual = state.attributes.get("device_class")
+    if actual == device_class:
+        return True
+    unit = state.attributes.get("unit_of_measurement")
+    return actual is None and unit in DEVICE_CLASS_UNITS.get(device_class, ())
+
+
 # Entities offered for the global settings (not thermostat options).
 SETTINGS_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_OUTDOOR: (("sensor",), "temperature"),
@@ -159,7 +188,7 @@ class _ThermostatView(HomeAssistantView):
             state = self.hass.states.get(entity_id)
             if state is None:
                 raise _BadRequest(f"{entity_id} does not exist")
-            if device_class and state.attributes.get("device_class") != device_class:
+            if not matches_device_class(state, device_class):
                 raise _BadRequest(f"{entity_id} is not a {device_class} sensor")
 
         # One thermostat per relay and per A/C: two controllers would fight.
@@ -235,7 +264,7 @@ class ThermostatStateView(_ThermostatView):
             for key, (domains, device_class) in filters.items():
                 if state.domain not in domains:
                     continue
-                if device_class and state.attributes.get("device_class") != device_class:
+                if not matches_device_class(state, device_class):
                     continue
                 candidates[key].append(
                     {
@@ -404,7 +433,7 @@ class SettingsView(_ThermostatView):
                     state = self.hass.states.get(value) if isinstance(value, str) else None
                     if state is None or state.domain != "sensor":
                         raise _BadRequest(f"{value} is not a sensor")
-                    if state.attributes.get("device_class") != "temperature":
+                    if not matches_device_class(state, "temperature"):
                         raise _BadRequest(f"{value} is not a temperature sensor")
                     options[CONF_OUTDOOR] = value
             for key in (CONF_AC_HEAT_BELOW, CONF_AC_COOL_ABOVE):
