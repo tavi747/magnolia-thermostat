@@ -3,13 +3,47 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers import entity_registry as er
 
 from .const import CONF_ENTRY_TYPE, DOMAIN, ENTITY_KEYS, ENTRY_TYPE_HUB
+
+# hass.data key: when Home Assistant finished starting. None while it starts;
+# missing when the integration was set up after start (no hold then).
+_STARTED_AT = f"{DOMAIN}_started_at"
+
+
+@callback
+def track_startup(hass: HomeAssistant) -> None:
+    """Remember when Home Assistant finishes starting, if it is starting now."""
+    if hass.is_running:
+        return
+    hass.data[_STARTED_AT] = None
+
+    @callback
+    def _started(_event: Any) -> None:
+        hass.data[_STARTED_AT] = dt_util.utcnow()
+
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _started)
+
+
+def ac_hold_until(hass: HomeAssistant, delay: timedelta) -> datetime | None:
+    """Until when A/C commands wait after a restart: None when they may go out.
+
+    While Home Assistant is still starting, the hold lasts at least `delay` from now.
+    """
+    if not delay or _STARTED_AT not in hass.data:
+        return None
+    started = hass.data[_STARTED_AT]
+    now = dt_util.utcnow()
+    until = (started or now) + delay
+    return until if now < until else None
 
 
 @dataclass

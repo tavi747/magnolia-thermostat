@@ -572,6 +572,8 @@ const AWAY_DELAY = { min:0, max:240 };
 const OUTDOOR = { min:-30, max:45 };
 // Pause between commands to an A/C, in seconds (0: none).
 const AC_DELAY = { min:0, max:20, def:10 };
+// Wait after a Home Assistant restart before any A/C command, in minutes (0: none).
+const AC_STARTUP = { min:0, max:5, def:2 };
 const TARGET = { min:5, max:35, step:0.1 };
 
 function mount(host, root){
@@ -748,10 +750,10 @@ const newProfileId = () => "p" + Date.now().toString(36) + Math.floor(Math.rando
 const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x);
 function newSettingsDraft(){
   const s = settings();
-  return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def,
+  return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def, ac_startup_delay: s.ac_startup_delay ?? AC_STARTUP.def,
     schedule: s.schedule ? clone(s.schedule) : null, replacements:{} };
 }
-// Errors by field: master, coolMaster, outdoor, ac_heat_below, ac_cool_above, ac_command_delay.
+// Errors by field: master, coolMaster, outdoor, ac_heat_below, ac_cool_above, ac_command_delay, ac_startup_delay.
 function settingsErrors(d){
   const e = {}, bad = "Not a valid entity for this input.";
   const m = d.master.trim(); if (m && !isCandidate("master_entity", m)) e.master = bad;
@@ -759,6 +761,7 @@ function settingsErrors(d){
   const o = d.outdoor.trim(); if (o && !isCandidate("outdoor_entity", o)) e.outdoor = bad;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const v = num(d[k]); if (v === null || v < OUTDOOR.min || v > OUTDOOR.max) e[k] = `Between ${OUTDOOR.min} and ${OUTDOOR.max}.`; }
   { const v = num(d.ac_command_delay); if (v === null || !Number.isInteger(v) || v < AC_DELAY.min || v > AC_DELAY.max) e.ac_command_delay = `A whole number from ${AC_DELAY.min} to ${AC_DELAY.max}.`; }
+  { const v = num(d.ac_startup_delay); if (v === null || !Number.isInteger(v) || v < AC_STARTUP.min || v > AC_STARTUP.max) e.ac_startup_delay = `A whole number from ${AC_STARTUP.min} to ${AC_STARTUP.max}.`; }
   return e;
 }
 const settingsError = d => Object.keys(settingsErrors(d)).length > 0;
@@ -769,6 +772,7 @@ function settingsChanges(d){
   const o = d.outdoor.trim(); if (o !== (s.outdoor_entity || "")) out.outdoor_entity = o || null;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const x = num(d[k]); if (x !== null && x !== num(s[k])) out[k] = x; }
   { const x = num(d.ac_command_delay); if (x !== null && x !== num(s.ac_command_delay ?? AC_DELAY.def)) out.ac_command_delay = x; }
+  { const x = num(d.ac_startup_delay); if (x !== null && x !== num(s.ac_startup_delay ?? AC_STARTUP.def)) out.ac_startup_delay = x; }
   if (d.schedule && canon(d.schedule) !== canon(settings().schedule)) {
     out.schedule = d.schedule;
     // Which profile replaces each deleted one, for the custom schedules' overrides.
@@ -1695,6 +1699,12 @@ function renderSettings(head, body, backBtn){
       <div class="grid2" style="margin-top:12px">
         <div class="field"><label class="l" for="s-ac-delay">Pause (seconds, ${AC_DELAY.min}–${AC_DELAY.max})</label>
           <input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}"><p class="hint" id="sh-ac_command_delay"></p></div>
+      </div></li>
+    <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
+        <span class="rtxt"><span class="rname">Wait after a restart</span><span class="rsub">After Home Assistant restarts, no command is sent to an A/C or its light for this many minutes, counted from when Home Assistant has started, so the A/C integrations can settle. The underfloor heating isn't held. 0 sends commands right away.</span></span></div>
+      <div class="grid2" style="margin-top:12px">
+        <div class="field"><label class="l" for="s-ac-startup">Wait (minutes, ${AC_STARTUP.min}–${AC_STARTUP.max})</label>
+          <input class="in" id="s-ac-startup" type="number" inputmode="numeric" step="1" min="${AC_STARTUP.min}" max="${AC_STARTUP.max}" data-bind="s.num" data-key="ac_startup_delay" value="${esc(d.ac_startup_delay)}"><p class="hint" id="sh-ac_startup_delay"></p></div>
       </div></li></ul>`;
   // Schedule: temperatures, the week and overrides. Profiles: the day profiles.
   panels.schedule = d.schedule ? sch.html() : "";
@@ -1725,10 +1735,10 @@ function updateSettingsUi(){
   const oin = $("#s-outdoor"); if (oin) oin.setAttribute("aria-invalid", errs.outdoor ? "true" : "false");
   const ochip = root.querySelector("[data-olive]");
   if (ochip) { const lv = liveInput(errs.outdoor ? null : o || null); ochip.textContent = lv.text; ochip.dataset.st = lv.st; }
-  for (const k of ["ac_heat_below", "ac_cool_above", "ac_command_delay"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
+  for (const k of ["ac_heat_below", "ac_cool_above", "ac_command_delay", "ac_startup_delay"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
   const gt = $("#tab-general"); if (gt) gt.dataset.err = err ? "1" : "0";
   const sr = $("#saveRoot"); if (!sr) return;
-  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"default master switch", cool_master_entity:"master cool switch", outdoor_entity:"outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", ac_command_delay:"pause between A/C commands" };
+  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"default master switch", cool_master_entity:"master cool switch", outdoor_entity:"outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart" };
   const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
   sr.innerHTML = what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
       <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "";

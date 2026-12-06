@@ -27,6 +27,9 @@ CONF_AC_COOL_ABOVE: Final = "ac_cool_above"
 # Hub setting: seconds to wait between two commands sent to an A/C (0: none).
 # Cloud integrations (Gree, TCL, ...) may drop commands sent back to back.
 CONF_AC_COMMAND_DELAY: Final = "ac_command_delay"
+# Hub setting: minutes after Home Assistant has started during which no command
+# is sent to an A/C, while the A/C integrations settle (0: none).
+CONF_AC_STARTUP_DELAY: Final = "ac_startup_delay"
 # A room's Away switch (see away.py): who set it last. Today only by hand (the
 # switch, the dashboard card, an automation). A presence follower (a person,
 # zone or device tracker) would set it with its own source, so a manual change
@@ -169,6 +172,9 @@ DEFAULT_AC_COOL_ABOVE: Final = 18.0
 DEFAULT_AC_COMMAND_DELAY: Final = 10  # seconds
 MIN_AC_COMMAND_DELAY: Final = 0
 MAX_AC_COMMAND_DELAY: Final = 20
+DEFAULT_AC_STARTUP_DELAY: Final = 2  # minutes
+MIN_AC_STARTUP_DELAY: Final = 0
+MAX_AC_STARTUP_DELAY: Final = 5
 # After a setpoint, fan or light command, the thermostat checks that the A/C
 # reports it and sends it again, at most this many times, waiting at least
 # AC_VERIFY_AFTER between checks. Once confirmed, a change made on the A/C

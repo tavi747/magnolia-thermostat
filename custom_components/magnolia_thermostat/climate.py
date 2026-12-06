@@ -49,6 +49,9 @@ device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own
   to back. After a setpoint, fan or light command the thermostat checks that
   the A/C reports it, and sends it again (up to AC_VERIFY_RETRIES times) when
   it doesn't. Once confirmed, a change made on the A/C lasts until the next period.
+* After Home Assistant restarts, no command goes to the A/C or its light for
+  the hub's start-up wait (counted from when Home Assistant has started), while
+  the A/C integrations settle. The underfloor relay isn't held.
 """
 
 from __future__ import annotations
@@ -140,6 +143,8 @@ from .const import (
     CONF_AC_COOL_ENABLED,
     CONF_AC_HEAT_BELOW,
     CONF_AC_COMMAND_DELAY,
+    CONF_AC_STARTUP_DELAY,
+    DEFAULT_AC_STARTUP_DELAY,
     DEFAULT_AC_COMMAND_DELAY,
     AC_VERIFY_AFTER,
     AC_VERIFY_SLACK,
@@ -184,7 +189,7 @@ from .const import (
     signal_state,
 )
 from .away import RoomOwners
-from .data import MagnoliaThermostatConfigEntry, hub_entry
+from .data import MagnoliaThermostatConfigEntry, ac_hold_until, hub_entry
 from .schedule import away_mode, default_schedule, schedule_for, scheduled_mode
 
 _LOGGER = logging.getLogger(__name__)
@@ -286,6 +291,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._ac_verify: dict[str, tuple[Any, datetime, int]] = {}
         # Commands sent to the A/C during the current evaluation (for the pause).
         self._ac_commands_now = 0
+        # Re-evaluation when the A/C start-up wait after a restart ends.
+        self._cancel_startup_hold: CALLBACK_TYPE | None = None
         self._period_started = False
         self._outdoor_temperature: float | None = None
         # Follows the room owners; set up once the entity is added.
@@ -808,7 +815,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             if self._ac and self._period_started:
                 self._take_over_ac(ac_state)
 
-            if self._ac:
+            held = self._ac_startup_hold() if self._ac else None
+            if self._ac and held is None:
                 heat_ok = (
                     self._ac_heat_available
                     and can_heat
@@ -825,7 +833,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 self._ac_mode = ac_mode
                 await self._async_drive_ac(ac_state, ac_mode)
 
-            if self._ac_light and (self._ac_heat_available or self._ac_cool_available):
+            if held is None and self._ac_light and (self._ac_heat_available or self._ac_cool_available):
                 await self._async_drive_light()
 
             self.async_write_ha_state()
@@ -898,6 +906,31 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return max(0.0, float(self._hub_option(CONF_AC_COMMAND_DELAY, DEFAULT_AC_COMMAND_DELAY)))
         except (TypeError, ValueError):
             return float(DEFAULT_AC_COMMAND_DELAY)
+
+    def _ac_startup_hold(self) -> datetime | None:
+        """Until when A/C commands wait after a restart (None: they may go out); re-evaluate then."""
+        try:
+            minutes = float(self._hub_option(CONF_AC_STARTUP_DELAY, DEFAULT_AC_STARTUP_DELAY))
+        except (TypeError, ValueError):
+            minutes = float(DEFAULT_AC_STARTUP_DELAY)
+        until = ac_hold_until(self.hass, timedelta(minutes=max(0.0, minutes)))
+        if until is not None and self._cancel_startup_hold is None:
+
+            async def _ended(_now: datetime) -> None:
+                self._cancel_startup_hold = None
+                await self._async_control()
+
+            self._cancel_startup_hold = async_track_point_in_utc_time(
+                self.hass, _ended, until + timedelta(seconds=1)
+            )
+            self.async_on_remove(self._stop_startup_hold)
+        return until
+
+    @callback
+    def _stop_startup_hold(self) -> None:
+        if self._cancel_startup_hold is not None:
+            self._cancel_startup_hold()
+            self._cancel_startup_hold = None
 
     async def _async_ac_call(self, domain: str, service: str, data: dict[str, Any]) -> bool:
         """Call a service on the A/C or its light, pausing after an earlier command of this evaluation."""
