@@ -124,6 +124,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .tab .terr{display:none;position:absolute;top:9px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--ct-danger)}
 .tab[data-err="1"] .terr{display:block}
+.tab[disabled]{opacity:.4;cursor:not-allowed;background:none;color:var(--text2)}
 .row.off{opacity:.55}
 .dwrap{max-width:760px;margin:0 auto;padding:16px calc(14px + var(--sr)) 24px calc(14px + var(--sl))}
 .banner{position:sticky;top:8px;z-index:5;display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 8px 12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--ct-danger);border-left-width:5px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
@@ -475,7 +476,11 @@ const TABS = [
 // The A/C input is used only while A/C heating or A/C cooling is checked in Devices.
 const acOn = d => d.options.ac_heat_enabled !== false || d.options.ac_cool_enabled !== false;
 // Totals are used only while their checkbox is on.
-const inactive = (i, d) => (i.group === "total" && !d.options.totals_enabled) || (i.key === "ac_entity" && !acOn(d));
+// So are the A/C input and the A/C measurements, which need A/C heating or cooling.
+const inactive = (i, d) => (i.group === "total" && !d.options.totals_enabled) || ((i.key === "ac_entity" || i.group === "ac") && !acOn(d));
+// The A/C Measurements tab is disabled while the thermostat uses no A/C.
+const tabOff = (id, d) => id === "ac" && !!d && !acOn(d);
+const AC_TAB_OFF = "Check A/C heating or A/C cooling under Devices, on the General tab, to use it.";
 const PARAMS = {
   deviation: { min:0.1, max:5, step:0.1, def:0.3 },
   window_grace: { min:0, max:3600, step:1, def:60 },
@@ -1165,12 +1170,13 @@ function renderDetail(){
     return;
   }
   const d = S.draft;
+  if (tabOff(S.tab, d)) S.tab = "general";
   head.innerHTML = `<div class="dtop">${backBtn}<div class="dtitle"><h2 id="dtitle" tabindex="-1">${esc(t.title)}</h2>
       <p>${esc(areaName(t.area_id) || "No area")} · <span data-headact>${esc(actionText(t))}</span></p></div></div>
     <div class="dact">
       ${t.device_id ? `<button class="btn" data-act="open-device">${svg(P.open)}Device</button>` : ""}
       <button class="btn danger" data-act="delete">${svg(P.trash)}Delete</button></div>
-    <div class="tabs" role="tablist" aria-label="Thermostat settings">${TABS.map(tb => `<button class="tab" role="tab" id="tab-${tb.id}" data-act="tab" data-tab="${tb.id}" aria-controls="tp-${tb.id}" aria-selected="${S.tab === tb.id}" tabindex="${S.tab === tb.id ? 0 : -1}"${tb.title ? ` title="${esc(tb.title)}"` : ""}>${esc(tb.label)}<span class="terr" aria-hidden="true"></span></button>`).join("")}</div>`;
+    <div class="tabs" role="tablist" aria-label="Thermostat settings">${TABS.map(tb => `<button class="tab" role="tab" id="tab-${tb.id}" data-act="tab" data-tab="${tb.id}" aria-controls="tp-${tb.id}" aria-selected="${S.tab === tb.id}" tabindex="${S.tab === tb.id ? 0 : -1}"${tabOff(tb.id, d) ? ` disabled aria-disabled="true" title="${esc(AC_TAB_OFF)}"` : tb.title ? ` title="${esc(tb.title)}"` : ""}>${esc(tb.label)}<span class="terr" aria-hidden="true"></span></button>`).join("")}</div>`;
 
   let h = "";
   if (S.error) h += `<div class="banner" role="alert">${svg(P.alert)}<div><strong>That didn&rsquo;t work</strong>${esc(S.error)}</div><button class="iconbtn" data-act="dismiss" aria-label="Dismiss error">${svg(P.x)}</button></div>`;
@@ -1249,7 +1255,7 @@ function renderDetail(){
 
 // Show tab `id` of the thermostat page, without redrawing it.
 function showTab(id, focus){
-  if (!TABS.some(tb => tb.id === id)) return;
+  if (!TABS.some(tb => tb.id === id) || tabOff(id, S.draft)) return;
   S.tab = id;
   sch.closePop();
   for (const tb of TABS) {
@@ -1467,7 +1473,14 @@ function updateDraftUi(){
   }
   // A dot on each tab that holds a field to fix.
   const errTabs = new Set(Object.keys(errs).map(tabOfError));
-  for (const tb of TABS) { const b = $("#tab-" + tb.id); if (b) b.dataset.err = errTabs.has(tb.id) ? "1" : "0"; }
+  for (const tb of TABS) {
+    const b = $("#tab-" + tb.id); if (!b) continue;
+    b.dataset.err = errTabs.has(tb.id) ? "1" : "0";
+    const off = tabOff(tb.id, d);
+    b.disabled = off; b.setAttribute("aria-disabled", String(off));
+    if (off) b.title = AC_TAB_OFF; else if (tb.title) b.title = tb.title; else b.removeAttribute("title");
+  }
+  if (tabOff(S.tab, d)) showTab("general");
   const changes = draftChanges(d, t), n = Object.keys(changes).length + (changes.options ? Object.keys(changes.options).length - 1 : 0);
   const bad = Object.keys(errs).length > 0;
   const sr = $("#saveRoot"); if (!sr) return;
@@ -1842,10 +1855,12 @@ const sugg = (() => {
 // Tab bar: arrow keys, Home and End move between tabs.
 root.addEventListener("keydown", e => {
   const t = e.target; if (t?.dataset?.act !== "tab") return;
-  const i = TABS.findIndex(tb => tb.id === t.dataset.tab), n = TABS.length;
+  // Disabled tabs are skipped.
+  const on = TABS.filter(tb => !tabOff(tb.id, S.draft)), n = on.length;
+  const i = on.findIndex(tb => tb.id === t.dataset.tab);
   const j = { ArrowRight:i + 1, ArrowLeft:i - 1 + n, Home:0, End:n - 1 }[e.key];
   if (j === undefined) return;
-  e.preventDefault(); showTab(TABS[j % n].id, true);
+  e.preventDefault(); showTab(on[j % n].id, true);
 });
 root.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
