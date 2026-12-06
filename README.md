@@ -164,6 +164,12 @@ The card shows:
 - **Window indicator**: *Window open* or *Window closed*, from the thermostat's window sensor.
 - **Animation**: an underfloor heating scene. While the master switch is on, a soft light pulse travels along the pipe and the thermostat's LED breathes. While the relay is on, hot water flows through the pipe, the floor glows and heat rises from it. When the window opens, it swings open and cold air flows in. The animation pauses when the card is off screen, and stays still when your device asks for reduced motion.
 - **Tiles**: the values you choose.
+- **Icon view** (`view: icons`): instead of the animation, three icons, each colored by what it is doing and flashing softly while it runs. Select an icon to open its entity.
+  - **Underfloor**: the heating relay's own icon. Red and flashing while the relay is on; faded red while the thermostat could heat but the relay is off (*Ready*); grey when off. With `floor_power_threshold`, it flashes only while the thermostat's Power sensor reads above that.
+  - **A/C**: the A/C's own icon. Red when it heats, blue when it cools, teal when it dries, grey-blue for fan only; grey when off. It flashes while its power is above `ac_power_threshold`, and is faded (*idle*) below it. The power sensor is the one on the A/C's device, or `ac_power_entity`. Without one, the A/C's own action (heating, cooling...) decides.
+  - **Window**: the window sensor's own icon. Blue and flashing while open, grey when closed. The window chip in the header is hidden in this view.
+
+  An icon whose device the thermostat doesn't have is hidden. Change an icon with `icons`, for example `icons: {floor: mdi:heating-coil}`. Change the colors with the CSS variables `--ct-icon-heat`, `--ct-icon-cool`, `--ct-icon-dry` and `--ct-icon-fan`.
 - **− / +** to change the target temperature, and a power button to turn the thermostat on (Auto when it has it, else Heat) or off. Quick taps are sent as a single change.
 - **Apply schedule** (the calendar button next to Override): turns Override off and applies the current schedule period now, including the A/C's mode, setpoint and fan. It appears when the thermostat has the Apply schedule button entity.
 
@@ -173,6 +179,11 @@ The card finds the window, relay, master switch and measurement sensors on the t
 |---|---|---|
 | `entity` | | The `climate` entity of a Magnolia Thermostat. Required. |
 | `name` | entity name | Card title. |
+| `view` | `graphical` | `graphical`: the animated scene. `icons`: the icon view. |
+| `ac_power_entity` | power sensor on the A/C's device | The A/C's power sensor, for the icon view. |
+| `ac_power_threshold` | `50` | The A/C counts as running above this power, in W. |
+| `floor_power_threshold` | | When set, the underfloor heating counts as running only while the relay is on and the Power sensor reads above this, in W. |
+| `icons` | | Replace the icon view's icons. Keys: `floor`, `ac`, `window`. |
 | `fields` | `temperature`, `target`, `fan`, `power`, `energy_month`, `cost_month`, `window` | Tiles to show, in this order. A tile whose entity doesn't exist is hidden. |
 | `step` | `0.5` | Target change per tap of − or +. |
 | `decimals` | `2` | Most decimals shown on numeric tiles, from 0 to 2. Values above 2 are treated as 2. A sensor's own display precision is used when it is lower. |
