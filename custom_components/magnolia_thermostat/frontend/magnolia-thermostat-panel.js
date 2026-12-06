@@ -570,6 +570,8 @@ const MODE_LABEL = { auto:"Auto", heat:"Heat", cool:"Cool", off:"Off" };
 // Room owners: how long all of them must be away before Away turns on, in minutes.
 const AWAY_DELAY = { min:0, max:240 };
 const OUTDOOR = { min:-30, max:45 };
+// Pause between commands to an A/C, in seconds (0: none).
+const AC_DELAY = { min:0, max:20, def:10 };
 const TARGET = { min:5, max:35, step:0.1 };
 
 function mount(host, root){
@@ -746,16 +748,17 @@ const newProfileId = () => "p" + Date.now().toString(36) + Math.floor(Math.rando
 const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x);
 function newSettingsDraft(){
   const s = settings();
-  return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18,
+  return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def,
     schedule: s.schedule ? clone(s.schedule) : null, replacements:{} };
 }
-// Errors by field: master, coolMaster, outdoor, ac_heat_below, ac_cool_above.
+// Errors by field: master, coolMaster, outdoor, ac_heat_below, ac_cool_above, ac_command_delay.
 function settingsErrors(d){
   const e = {}, bad = "Not a valid entity for this input.";
   const m = d.master.trim(); if (m && !isCandidate("master_entity", m)) e.master = bad;
   const cm = d.coolMaster.trim(); if (cm && !isCandidate("cool_master_entity", cm)) e.coolMaster = bad;
   const o = d.outdoor.trim(); if (o && !isCandidate("outdoor_entity", o)) e.outdoor = bad;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const v = num(d[k]); if (v === null || v < OUTDOOR.min || v > OUTDOOR.max) e[k] = `Between ${OUTDOOR.min} and ${OUTDOOR.max}.`; }
+  { const v = num(d.ac_command_delay); if (v === null || !Number.isInteger(v) || v < AC_DELAY.min || v > AC_DELAY.max) e.ac_command_delay = `A whole number from ${AC_DELAY.min} to ${AC_DELAY.max}.`; }
   return e;
 }
 const settingsError = d => Object.keys(settingsErrors(d)).length > 0;
@@ -765,6 +768,7 @@ function settingsChanges(d){
   const cm = d.coolMaster.trim(); if (cm !== (s.cool_master_entity || "")) out.cool_master_entity = cm || null;
   const o = d.outdoor.trim(); if (o !== (s.outdoor_entity || "")) out.outdoor_entity = o || null;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const x = num(d[k]); if (x !== null && x !== num(s[k])) out[k] = x; }
+  { const x = num(d.ac_command_delay); if (x !== null && x !== num(s.ac_command_delay ?? AC_DELAY.def)) out.ac_command_delay = x; }
   if (d.schedule && canon(d.schedule) !== canon(settings().schedule)) {
     out.schedule = d.schedule;
     // Which profile replaces each deleted one, for the custom schedules' overrides.
@@ -1685,6 +1689,12 @@ function renderSettings(head, body, backBtn){
           <input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}"><p class="hint" id="sh-ac_heat_below"></p></div>
         <div class="field"><label class="l" for="s-cool-above">A/C cools when outside is above (°C)</label>
           <input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}"><p class="hint" id="sh-ac_cool_above"></p></div>
+      </div></li>
+    <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
+        <span class="rtxt"><span class="rname">Pause between A/C commands</span><span class="rsub">Cloud A/Cs (Gree, TCL, …) may miss commands sent back to back. When a period starts, the mode, setpoint, fan and light are sent this many seconds apart, then checked: a setting the A/C doesn't report is sent again, up to 5 times. 0 sends them without a pause.</span></span></div>
+      <div class="grid2" style="margin-top:12px">
+        <div class="field"><label class="l" for="s-ac-delay">Pause (seconds, ${AC_DELAY.min}–${AC_DELAY.max})</label>
+          <input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}"><p class="hint" id="sh-ac_command_delay"></p></div>
       </div></li></ul>`;
   // Schedule: temperatures, the week and overrides. Profiles: the day profiles.
   panels.schedule = d.schedule ? sch.html() : "";
@@ -1715,10 +1725,10 @@ function updateSettingsUi(){
   const oin = $("#s-outdoor"); if (oin) oin.setAttribute("aria-invalid", errs.outdoor ? "true" : "false");
   const ochip = root.querySelector("[data-olive]");
   if (ochip) { const lv = liveInput(errs.outdoor ? null : o || null); ochip.textContent = lv.text; ochip.dataset.st = lv.st; }
-  for (const k of ["ac_heat_below", "ac_cool_above"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
+  for (const k of ["ac_heat_below", "ac_cool_above", "ac_command_delay"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
   const gt = $("#tab-general"); if (gt) gt.dataset.err = err ? "1" : "0";
   const sr = $("#saveRoot"); if (!sr) return;
-  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"default master switch", cool_master_entity:"master cool switch", outdoor_entity:"outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit" };
+  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"default master switch", cool_master_entity:"master cool switch", outdoor_entity:"outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", ac_command_delay:"pause between A/C commands" };
   const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
   sr.innerHTML = what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
       <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "";

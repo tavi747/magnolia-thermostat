@@ -55,6 +55,10 @@ from .const import (
     DOMAIN,
     MAX_OUTDOOR_LIMIT,
     MIN_OUTDOOR_LIMIT,
+    CONF_AC_COMMAND_DELAY,
+    DEFAULT_AC_COMMAND_DELAY,
+    MIN_AC_COMMAND_DELAY,
+    MAX_AC_COMMAND_DELAY,
     OPTIONAL_INPUT_KEYS,
     OPTIONAL_SENSOR_KEYS,
 )
@@ -441,6 +445,7 @@ class ThermostatStateView(_ThermostatView):
             CONF_OUTDOOR: options.get(CONF_OUTDOOR),
             CONF_AC_HEAT_BELOW: options.get(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW),
             CONF_AC_COOL_ABOVE: options.get(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE),
+            CONF_AC_COMMAND_DELAY: options.get(CONF_AC_COMMAND_DELAY, DEFAULT_AC_COMMAND_DELAY),
         }
         return self.json(
             {
@@ -613,6 +618,15 @@ class SettingsView(_ThermostatView):
                             f"'{key}' must be between {MIN_OUTDOOR_LIMIT:g} and {MAX_OUTDOOR_LIMIT:g} °C"
                         )
                     options[key] = round(float(value), 1)
+            if CONF_AC_COMMAND_DELAY in body:
+                value = body[CONF_AC_COMMAND_DELAY]
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
+                    raise _BadRequest(f"'{CONF_AC_COMMAND_DELAY}' must be a whole number of seconds")
+                if not MIN_AC_COMMAND_DELAY <= value <= MAX_AC_COMMAND_DELAY:
+                    raise _BadRequest(
+                        f"'{CONF_AC_COMMAND_DELAY}' must be between {MIN_AC_COMMAND_DELAY} and {MAX_AC_COMMAND_DELAY} seconds"
+                    )
+                options[CONF_AC_COMMAND_DELAY] = int(value)
         except _BadRequest as bad:
             return self._bad(bad)
 
