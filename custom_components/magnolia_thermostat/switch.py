@@ -1,6 +1,7 @@
 """A thermostat's switches.
 
-Override lets it be controlled by hand instead of by its schedule. The device
+Override lets it be controlled by hand instead of by its schedule. Away tells
+it that nobody is in the room, so it uses the Away temperature. The device
 switches turn the use of the underfloor relay, A/C heating and A/C cooling on or
 off; they are stored in the entry's options and apply at once.
 """
@@ -25,10 +26,12 @@ from .const import (
     CONF_AC_HEAT_ENABLED,
     CONF_FLOOR_ENABLED,
     CONF_HEATER,
+    AWAY_SOURCE_MANUAL,
     DOMAIN,
     signal_settings,
     signal_state,
 )
+from .away import async_set_away
 from .data import MagnoliaThermostatConfigEntry, remove_stale_entity
 
 # Device switch -> the input it needs.
@@ -44,8 +47,8 @@ async def async_setup_entry(
     entry: MagnoliaThermostatConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the Override switch, and a switch for each device the thermostat has."""
-    entities: list[SwitchEntity] = [OverrideSwitch(entry)]
+    """Set up the Override and Away switches, and a switch for each device the thermostat has."""
+    entities: list[SwitchEntity] = [OverrideSwitch(entry), AwaySwitch(entry)]
     for key, needs in DEVICE_SWITCHES.items():
         if entry.options.get(needs):
             entities.append(DeviceSwitch(entry, key))
@@ -130,3 +133,40 @@ class DeviceSwitch(SwitchEntity):
         self.hass.config_entries.async_update_entry(
             self._entry, options={**self._entry.options, self._key: value}
         )
+
+
+class AwaySwitch(SwitchEntity):
+    """On: nobody is in the room, and the thermostat uses the Away temperature.
+
+    Off: it follows its schedule again. Automations can drive it, for example
+    from the occupant's person entity. Who set it last and when are kept on the
+    climate entity (away_source, away_since), which restores them.
+    """
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "away"
+
+    def __init__(self, entry: MagnoliaThermostatConfigEntry) -> None:
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_away"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the climate entity, which restores the value after a restart."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, signal_state(self._entry.entry_id), self.async_write_ha_state
+            )
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return self._entry.runtime_data.away
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        async_set_away(self.hass, self._entry, True, AWAY_SOURCE_MANUAL)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        async_set_away(self.hass, self._entry, False, AWAY_SOURCE_MANUAL)

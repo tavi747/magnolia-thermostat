@@ -8,7 +8,8 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN, signal_settings, signal_state
+from .away import async_set_away
+from .const import AWAY_SOURCE_MANUAL, DOMAIN, signal_settings, signal_state
 from .data import MagnoliaThermostatConfigEntry
 
 
@@ -22,7 +23,7 @@ async def async_setup_entry(
 
 
 class ApplyScheduleButton(ButtonEntity):
-    """Turn Override off and apply the current period as if it had just started.
+    """Turn Override and Away off and apply the current period as if it had just started.
 
     The thermostat takes the period's target and mode, and the A/C gets the
     period's mode, setpoint and fan (an A/C set by hand is taken over), or is
@@ -38,6 +39,8 @@ class ApplyScheduleButton(ButtonEntity):
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
 
     async def async_press(self) -> None:
+        # Back on schedule: the room is no longer away either.
+        async_set_away(self.hass, self._entry, False, AWAY_SOURCE_MANUAL)
         runtime = self._entry.runtime_data
         runtime.override = False
         runtime.apply_period = True

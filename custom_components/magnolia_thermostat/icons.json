@@ -56,6 +56,12 @@
         "state": {
           "off": "mdi:snowflake-off"
         }
+      },
+      "away": {
+        "default": "mdi:home-account",
+        "state": {
+          "on": "mdi:home-export-outline"
+        }
       }
     },
     "sensor": {

@@ -121,6 +121,35 @@ Every thermostat follows the schedule: at each switch time it takes that period'
 
 While a thermostat follows its schedule, its target temperature and mode cannot be changed by hand. Turn on its **Override** switch (on its page, on the dashboard card, or the `switch.<name>_override` entity) to control it by hand; the schedule is ignored until you turn Override off again, and then it applies at once.
 
+### Away
+
+Each thermostat has an **Away** switch (`switch.<name>_away`, or the house button on the dashboard card). Turn it on when the room's occupant leaves: the thermostat uses the schedule's **Away** temperature (its target, A/C fan and panel light) instead of the period in effect, and stays there however the schedule changes, until you turn Away off again. A thermostat with a custom schedule uses the Away temperature of its own schedule. Like an Away period, it turns on a thermostat that the schedule had turned off.
+
+For example, Bedroom North is Active from 08:00 to 22:30. Its occupant leaves at 11:30 and presses Away: the room goes to 15 °C at once. Back at 16:00, they press Away again and the room returns to Active.
+
+- Turning Away **on** also turns Override off, so a room left on manual control doesn't keep heating for nobody. You can still turn Override on meanwhile.
+- Turning Away **off** returns the thermostat to its schedule at once: it applies the period in effect now as if it had just started, so the A/C gets that period's setpoint, fan and light. **Apply schedule** turns Away off too.
+- Away is remembered across restarts. The climate entity's `away_source` attribute tells who set it last (`manual` for the switch, the card and automations) and `away_since` when.
+
+To follow the occupant automatically, use an automation with their person entity:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: person.alex
+    to: not_home
+    for: "00:10:00"
+    id: away
+  - trigger: state
+    entity_id: person.alex
+    to: home
+    id: home
+actions:
+  - action: "switch.turn_{{ 'on' if trigger.id == 'away' else 'off' }}"
+    target:
+      entity_id: switch.bedroom_north_away
+```
+
 To return a thermostat to its schedule right away, press **Apply schedule** (on its page, next to Override, or the `button.<name>_apply_schedule` entity, also usable in automations). It turns Override off and applies the period that is active now as if it had just started: the thermostat takes the period's target and mode, and the A/C gets the period's mode, setpoint and fan, taking over an A/C set by hand (with On/off control it is switched off instead when the room needs nothing).
 
 Each thermostat has these fields:
@@ -166,6 +195,7 @@ Each room's device has these entities:
 | Underfloor heating, A/C heating, A/C cooling (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |
 | A/C control (configuration select) | A/C regulates itself, or On/off by room sensor. Exists only with an A/C. |
 | Apply schedule (button) | Turns Override off and applies the current schedule period now, including the A/C's settings. |
+| Away (switch) | On while nobody is in the room: the thermostat uses the Away temperature until it is turned off. See [Away](#away). |
 | Deviation, Window grace time, Cooling offset, A/C restart delay, A/C minimum run time (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. The A/C ones exist only with an A/C. |
 | Underfloor, A/C and Total power, current, voltage, energy this month and energy today (sensors) | Show the optional measurement inputs, with the source's unit. They exist only for the inputs that are set. The energy sensors have no state class, so they don't appear a second time in the Energy dashboard: use the original sensors there. |
 
@@ -191,6 +221,7 @@ The card shows:
 
   An icon whose device the thermostat doesn't have is hidden. Change an icon with `icons`, for example `icons: {floor: mdi:heating-coil}`. Change the colors with the CSS variables `--ct-icon-heat`, `--ct-icon-cool`, `--ct-icon-dry` and `--ct-icon-fan`.
 - **− / +** to change the target temperature, and a power button to turn the thermostat on (Auto when it has it, else Heat) or off. Quick taps are sent as a single change.
+- **Away** (the house button): turns the room's [Away](#away) switch on or off. It is filled while the room is away, and the target shows *Away · until you're back*. It is hidden while the thermostat is off (unless the room is away already).
 - **Apply schedule** (the calendar button next to Override): turns Override off and applies the current schedule period now, including the A/C's mode, setpoint and fan. It appears when the thermostat has the Apply schedule button entity.
 
 The card finds the window, relay, master switch and measurement sensors on the thermostat's device, so `entity` is the only required option. Select a tile or the window indicator to open its entity.
@@ -207,13 +238,13 @@ The card finds the window, relay, master switch and measurement sensors on the t
 | `fields` | `temperature`, `target`, `fan`, `power`, `energy_month`, `cost_month`, `window` | Tiles to show, in this order. A tile whose entity doesn't exist is hidden. |
 | `step` | `0.5` | Target change per tap of − or +. |
 | `decimals` | `2` | Most decimals shown on numeric tiles, from 0 to 2. Values above 2 are treated as 2. A sensor's own display precision is used when it is lower. |
-| `show_status`, `show_window`, `show_request`, `show_presence`, `show_controls`, `show_apply`, `animations` | `true` | Show or hide each part. `show_apply` is the Apply schedule button. |
+| `show_status`, `show_window`, `show_request`, `show_presence`, `show_controls`, `show_apply`, `show_away`, `animations` | `true` | Show or hide each part. `show_apply` is the Apply schedule button, `show_away` the Away button. |
 | `price` | | Price per kWh, for the cost tiles. |
 | `price_entity` | | Entity holding the price per kWh. Used instead of `price`. |
 | `currency` | Home Assistant's currency | Shown with the cost. |
 | `humidity_entity` | | A humidity sensor, for the `humidity` tile. |
 | `labels` | | Replace tile labels, for example `labels: {energy_month: Month}`. |
-| `entities` | | Override a detected entity, for example `entities: {window: binary_sensor.bathroom_window}`. Keys: `master`, `thermostat_request`, `window`, `presence`, `heater`, `heat_demand`, `cool_demand`, `power`, `current`, `voltage`, `energy_month`, `energy_today` (the underfloor heating's), `ac_power`, `ac_current`, `ac_voltage`, `ac_energy_month`, `ac_energy_today`, `total_power`, `total_current`, `total_energy_month`, `total_energy_today`, `deviation`. |
+| `entities` | | Override a detected entity, for example `entities: {window: binary_sensor.bathroom_window}`. Keys: `master`, `thermostat_request`, `window`, `presence`, `heater`, `heat_demand`, `cool_demand`, `power`, `current`, `voltage`, `energy_month`, `energy_today` (the underfloor heating's), `ac_power`, `ac_current`, `ac_voltage`, `ac_energy_month`, `ac_energy_today`, `total_power`, `total_current`, `total_energy_month`, `total_energy_today`, `deviation`, `away` (the switch or `input_boolean` the Away button toggles). |
 
 Available fields: `temperature`, `target`, `humidity`, `fan` (the A/C's fan speed, as the A/C names it; *Off* while the A/C is off), `ac` (the A/C's mode and fan), `outdoor`, `cool_demand`, `power`, `current`, `energy_today`, `energy_month`, `cost_today`, `cost_month` (the room's: the total when set, else the underfloor heating's, else the A/C's), `floor_power`, `floor_energy_today`, `floor_energy_month`, `ac_power`, `ac_current`, `ac_energy_today`, `ac_energy_month`, `voltage` (the underfloor heating's), `window`, `relay`, `master`, `thermostat_request`, `heat_demand`, `mode`, `thresholds` (the temperatures where the relay turns on and off).
 

@@ -58,7 +58,7 @@
     "power", "current", "voltage", "energy_month", "energy_today",
     "ac_power", "ac_current", "ac_voltage", "ac_energy_month", "ac_energy_today",
     "total_power", "total_current", "total_energy_month", "total_energy_today",
-    "deviation", "window_grace", "cool_offset", "apply_schedule",
+    "deviation", "window_grace", "cool_offset", "apply_schedule", "away",
   ];
   const MODE_TEXT = { auto: "Auto", heat: "Heat", cool: "Cool", off: "Off" };
 
@@ -76,6 +76,7 @@
     show_presence: true,
     show_controls: true,
     show_apply: true,
+    show_away: true,
     animations: true,
     ac_power_threshold: 50,
   };
@@ -114,6 +115,7 @@
   --ct-cold:var(--state-climate-cool-color,#4fa3ff);
   --ct-ok:var(--success-color,#43a047);
   --ct-presence:#ff1744;
+  --ct-away:#2BA89A;
   --ct-icon-heat:#e53935;
   --ct-icon-cool:#1e88e5;
   --ct-icon-dry:#26a69a;
@@ -176,6 +178,9 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .ctl .mode.on{background:var(--ct-heat);color:#fff}
 .ctl .ovr.on{background:var(--warning-color,#ffa726);color:#fff}
 .ctl .apply.busy ha-icon{animation:ct-spin .8s linear}
+.ctl .away.on{background:var(--ct-away);color:#fff}
+/* Narrow cards: smaller buttons, so the target keeps room. */
+@container (max-width:340px){.ctl{gap:5px}.ctl button{width:36px;height:40px;border-radius:10px}.ctl .set{height:40px}.ctl button ha-icon{--mdc-icon-size:20px}}
 @keyframes ct-spin{to{transform:rotate(360deg)}}
 .ctl.locked .set .tl{color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0 6px}
 .ctl .set{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;height:44px;border-radius:12px;background:var(--ct-tile)}
@@ -851,6 +856,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       <button class="plus" aria-label="Raise target temperature"><ha-icon icon="mdi:plus"></ha-icon></button>
       <button class="ovr hidden" role="switch" aria-checked="false" aria-label="Override: control by hand instead of the schedule" title="Override"><ha-icon icon="mdi:hand-back-right"></ha-icon></button>
       <button class="apply hidden" aria-label="Apply schedule: turn Override off and apply the current period now" title="Apply schedule"><ha-icon icon="mdi:calendar-sync"></ha-icon></button>
+      <button class="away hidden" role="switch" aria-checked="false" aria-label="Away: nobody is in the room, use the Away temperature" title="Away"><ha-icon icon="mdi:home-account"></ha-icon></button>
     </div>
   </div>
 </ha-card>`;
@@ -858,7 +864,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._el = {
         card: $("ha-card"), name: $(".name"), win: $(".win"), winIcon: $(".win ha-icon"), winText: $(".win span"),
         status: $(".status.main"), req: $(".req"), pres: $(".pres"), rtxt: $(".rtxt"), stxt: $(".stxt"), illus: $(".illus"), canvas: $("canvas"), tiles: $(".tiles"),
-        ctl: $(".ctl"), mode: $(".mode"), minus: $(".minus"), plus: $(".plus"), set: $(".set"), tv: $(".tv"), tl: $(".set .tl"), ovr: $(".ovr"), apply: $(".apply"),
+        ctl: $(".ctl"), mode: $(".mode"), minus: $(".minus"), plus: $(".plus"), set: $(".set"), tv: $(".tv"), tl: $(".set .tl"), ovr: $(".ovr"), apply: $(".apply"), away: $(".away"),
       };
       const more = (id) => id && this._fire("hass-more-info", { entityId: id });
       const key = (fn) => (e) => {
@@ -893,6 +899,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._el.mode.addEventListener("click", () => this._toggleMode());
       this._el.ovr.addEventListener("click", () => this._toggleOverride());
       this._el.apply.addEventListener("click", () => this._applySchedule());
+      this._el.away.addEventListener("click", () => this._toggleAway());
       this._el.set.addEventListener("click", () => this._openSchedule());
       this._el.set.addEventListener("keydown", key(() => this._openSchedule()));
       this._el.tiles.addEventListener("click", (e) => {
@@ -973,9 +980,21 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const applyId = this._roles().apply_schedule;
       el.apply.classList.toggle("hidden", !applyId || c.show_apply === false);
       el.apply.disabled = !available;
+      // Away: the room's own switch. While on, the room uses the Away temperature.
+      const awayId = this._roles().away, awaySt = awayId && this._hass.states[awayId];
+      const awayOn = awaySt ? awaySt.state === "on" : sa.away === true;
+      // Nothing to save in a room that is off: no button, unless it is away
+      // already, so Away can always be turned off again.
+      const roomOff = isKnown(st) && st.state === "off";
+      el.away.classList.toggle("hidden", !awayId || c.show_away === false || (roomOff && !awayOn));
+      el.away.classList.toggle("on", awayOn);
+      el.away.setAttribute("aria-checked", awayOn ? "true" : "false");
+      el.away.firstElementChild.setAttribute("icon", awayOn ? "mdi:home-export-outline" : "mdi:home-account");
+      el.away.title = awayOn ? "Away: on. Select when you are back, to resume the schedule" : "Away: select when you leave the room, to use the Away temperature";
+      el.away.disabled = !awaySt || !isKnown(awaySt);
       el.mode.disabled = el.minus.disabled = el.plus.disabled = !available || locked;
       el.ctl.classList.toggle("locked", locked);
-      el.tl.textContent = !hasOverride ? "Target" : locked ? this._scheduleText(sa) : "Override";
+      el.tl.textContent = !hasOverride ? "Target" : !locked ? "Override" : awayOn ? "Away · until you're back" : this._scheduleText(sa);
       // The Thermostats panel is for admins only.
       const link = !!(this._hass.user && this._hass.user.is_admin) && available;
       el.set.classList.toggle("link", link);
@@ -1412,6 +1431,15 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     }
 
+    // The room's Away switch (or the switch or input_boolean set in entities.away).
+    _toggleAway() {
+      const id = this._roles().away, st = id && this._hass.states[id];
+      if (!st) return;
+      const domain = id.split(".")[0];
+      this._hass.callService(domain, st.state === "on" ? "turn_off" : "turn_on", { entity_id: id })
+        .catch((err) => this._fire("hass-notification", { message: `Could not change Away: ${err.message || err}` }));
+    }
+
     _toggleOverride() {
       const st = this._hass.states[this._config.entity];
       const id = st && st.attributes.override_entity;
@@ -1490,6 +1518,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         { name: "show_presence", selector: { boolean: {} } },
         { name: "show_controls", selector: { boolean: {} } },
         { name: "show_apply", selector: { boolean: {} } },
+        { name: "show_away", selector: { boolean: {} } },
         { name: "animations", selector: { boolean: {} } },
       ],
     },
@@ -1550,6 +1579,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     show_presence: "Show presence indicator",
     show_controls: "Show − / + controls",
     show_apply: "Show the Apply schedule button",
+    show_away: "Show the Away button",
     animations: "Animations",
     step: "Target step",
     decimals: "Decimals (at most)",

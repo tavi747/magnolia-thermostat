@@ -24,6 +24,14 @@ CONF_COOL_MASTER: Final = "cool_master_entity"
 CONF_OUTDOOR: Final = "outdoor_entity"
 CONF_AC_HEAT_BELOW: Final = "ac_heat_below"
 CONF_AC_COOL_ABOVE: Final = "ac_cool_above"
+# A room's Away switch (see away.py): who set it last. Today only by hand (the
+# switch, the dashboard card, an automation). A presence follower (a person,
+# zone or device tracker) would set it with its own source, so a manual change
+# can be told apart from it.
+AWAY_SOURCE_MANUAL: Final = "manual"
+AWAY_SOURCE_PRESENCE: Final = "presence"
+# The schedule temperature a thermostat uses while its room is away.
+AWAY_MODE: Final = "away"
 # The global schedule (see schedule.py), edited in the panel's Settings screen.
 # A thermostat's options use the same key for its own schedule, which it follows
 # instead of the global one while CONF_CUSTOM_SCHEDULE is on.
@@ -185,6 +193,11 @@ ATTR_SCHEDULE_MODE: Final = "schedule_mode"  # name of the temperature in effect
 ATTR_SCHEDULE_COLOR: Final = "schedule_color"
 ATTR_NEXT_SWITCH: Final = "next_switch"  # ISO time of the next change, or None
 ATTR_SOURCE_ENTITY: Final = "source_entity"
+# The room's Away state on the climate entity (restored after a restart): on,
+# who set it last and when.
+ATTR_AWAY: Final = "away"
+ATTR_AWAY_SOURCE: Final = "away_source"
+ATTR_AWAY_SINCE: Final = "away_since"
 
 # Sidebar panel
 PANEL_URL_PATH: Final = "magnolia-thermostat"
