@@ -22,6 +22,7 @@ from .const import (
     CONF_AC,
     CONF_HEATER,
     CONF_MASTER,
+    CONF_PRESENCE,
     CONF_THERMOSTAT_REQUEST,
     CONF_WINDOW,
     DOMAIN,
@@ -51,6 +52,12 @@ MIRRORS: tuple[MirrorDescription, ...] = (
         device_class=BinarySensorDeviceClass.WINDOW,
     ),
     MirrorDescription(
+        key="presence",
+        translation_key="presence",
+        option=CONF_PRESENCE,
+        device_class=BinarySensorDeviceClass.OCCUPANCY,
+    ),
+    MirrorDescription(
         key="heater",
         translation_key="heater",
         option=CONF_HEATER,
@@ -66,7 +73,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up the binary sensors for a thermostat.
 
-    The relay and request inputs are optional: their mirrors exist only when set.
+    The relay, request and presence inputs are optional: their mirrors exist only when set.
     The cool demand sensor exists only with an A/C.
     """
     entities: list[BinarySensorEntity] = []

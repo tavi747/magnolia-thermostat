@@ -10,6 +10,7 @@
           "master_entity": "Master heating switch",
           "thermostat_request_entity": "Physical thermostat request (optional)",
           "window_entity": "Window sensor",
+          "presence_entity": "Presence sensor (optional)",
           "temperature_entity": "Room temperature sensor",
           "heater_entity": "Underfloor heating relay (optional)",
           "ac_entity": "A/C (optional)",
@@ -43,6 +44,7 @@
           "area": "The device is placed in this area when it is created.",
           "thermostat_request_entity": "On when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.",
           "window_entity": "On when the window is open.",
+          "presence_entity": "On when someone is in the room.",
           "deviation": "Distance from the target temperature to each threshold.",
           "window_grace": "Heating may continue this long after the window opens.",
           "power_entity": "Shown on the thermostat's device page.",
@@ -83,6 +85,7 @@
           "master_entity": "Master heating switch",
           "thermostat_request_entity": "Physical thermostat request (optional)",
           "window_entity": "Window sensor",
+          "presence_entity": "Presence sensor (optional)",
           "temperature_entity": "Room temperature sensor",
           "heater_entity": "Underfloor heating relay (optional)",
           "ac_entity": "A/C (optional)",
@@ -114,6 +117,7 @@
         "data_description": {
           "thermostat_request_entity": "On when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.",
           "window_entity": "On when the window is open.",
+          "presence_entity": "On when someone is in the room.",
           "deviation": "Distance from the target temperature to each threshold.",
           "window_grace": "Heating may continue this long after the window opens.",
           "power_entity": "Shown on the thermostat's device page. Clear a field to remove its sensor.",
@@ -148,6 +152,9 @@
       },
       "window": {
         "name": "Window"
+      },
+      "presence": {
+        "name": "Presence"
       },
       "heater": {
         "name": "Underfloor heating relay"

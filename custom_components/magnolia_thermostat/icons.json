@@ -13,6 +13,12 @@
           "off": "mdi:fire-off"
         }
       },
+      "presence": {
+        "default": "mdi:account",
+        "state": {
+          "off": "mdi:account-off-outline"
+        }
+      },
       "heat_demand": {
         "default": "mdi:thermometer-chevron-up",
         "state": {

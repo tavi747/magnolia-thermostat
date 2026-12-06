@@ -54,7 +54,7 @@
 
   // Companion entities, keyed by the integration's translation keys.
   const ROLES = [
-    "master", "thermostat_request", "window", "heater", "heat_demand", "cool_demand",
+    "master", "thermostat_request", "window", "presence", "heater", "heat_demand", "cool_demand",
     "power", "current", "voltage", "energy_month", "energy_today",
     "ac_power", "ac_current", "ac_voltage", "ac_energy_month", "ac_energy_today",
     "total_power", "total_current", "total_energy_month", "total_energy_today",
@@ -73,6 +73,7 @@
     show_status: true,
     show_window: true,
     show_request: true,
+    show_presence: true,
     show_controls: true,
     show_apply: true,
     animations: true,
@@ -112,6 +113,7 @@
   --ct-cool:var(--state-climate-cool-color,#2b9af9);
   --ct-cold:var(--state-climate-cool-color,#4fa3ff);
   --ct-ok:var(--success-color,#43a047);
+  --ct-presence:#ff1744;
   --ct-icon-heat:#e53935;
   --ct-icon-cool:#1e88e5;
   --ct-icon-dry:#26a69a;
@@ -134,6 +136,13 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .req .dot{background:var(--disabled-text-color,#9e9e9e);transition:background .3s,box-shadow .3s}
 .req.on{color:var(--primary-text-color)}
 .req.on .dot{background:var(--ct-heat);box-shadow:0 0 0 3px color-mix(in srgb,var(--ct-heat) 30%,transparent)}
+.pres{cursor:pointer}
+.pres .dot{background:var(--disabled-text-color,#9e9e9e);transition:background .3s,box-shadow .3s}
+.pres.on{color:var(--primary-text-color)}
+.pres.on .dot{background:var(--ct-presence);box-shadow:0 0 0 3px color-mix(in srgb,var(--ct-presence) 35%,transparent);animation:ct-pres-flash 1s ease-in-out infinite}
+@keyframes ct-pres-flash{50%{opacity:.25;box-shadow:0 0 0 6px color-mix(in srgb,var(--ct-presence) 10%,transparent)}}
+.still .pres.on .dot{animation:none}
+@media (prefers-reduced-motion:reduce){.pres.on .dot{animation:none}}
 @keyframes ct-pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--ct-heat) 10%,transparent)}}
 .win{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:500;padding:3px 9px 3px 6px;border-radius:12px;
   background:rgba(127,127,127,.12);color:var(--secondary-text-color);cursor:pointer;white-space:nowrap}
@@ -816,6 +825,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       <div class="name"></div>
       <div class="chips">
         <div class="win" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
+        <div class="status pres" role="button" tabindex="0"><span class="dot"></span><span>Presence</span></div>
         <div class="status req" role="button" tabindex="0"><span class="dot"></span><span class="rtxt">Request</span></div>
         <div class="status main"><span class="dot"></span><span class="stxt"></span></div>
       </div>
@@ -844,7 +854,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const $ = (s) => this.shadowRoot.querySelector(s);
       this._el = {
         card: $("ha-card"), name: $(".name"), win: $(".win"), winIcon: $(".win ha-icon"), winText: $(".win span"),
-        status: $(".status.main"), req: $(".req"), rtxt: $(".rtxt"), stxt: $(".stxt"), illus: $(".illus"), canvas: $("canvas"), tiles: $(".tiles"),
+        status: $(".status.main"), req: $(".req"), pres: $(".pres"), rtxt: $(".rtxt"), stxt: $(".stxt"), illus: $(".illus"), canvas: $("canvas"), tiles: $(".tiles"),
         ctl: $(".ctl"), mode: $(".mode"), minus: $(".minus"), plus: $(".plus"), set: $(".set"), tv: $(".tv"), tl: $(".set .tl"), ovr: $(".ovr"), apply: $(".apply"),
       };
       const more = (id) => id && this._fire("hass-more-info", { entityId: id });
@@ -872,6 +882,9 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const openReq = () => more(this._roles().thermostat_request);
       this._el.req.addEventListener("click", openReq);
       this._el.req.addEventListener("keydown", key(openReq));
+      const openPres = () => more(this._roles().presence);
+      this._el.pres.addEventListener("click", openPres);
+      this._el.pres.addEventListener("keydown", key(openPres));
       this._el.minus.addEventListener("click", () => this._nudge(-1));
       this._el.plus.addEventListener("click", () => this._nudge(1));
       this._el.mode.addEventListener("click", () => this._toggleMode());
@@ -908,6 +921,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       // status follows the relay output
       const status = this._status(st);
       el.card.className = `${status.cls}${available ? "" : " unavailable"}`;
+      el.card.classList.toggle("still", c.animations === false);
       el.stxt.textContent = status.text;
       el.status.classList.toggle("hidden", !c.show_status);
 
@@ -927,6 +941,14 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       el.req.classList.toggle("on", reqOn);
       el.req.setAttribute("aria-pressed", reqOn ? "true" : "false");
       el.req.title = !isKnown(req) ? "Thermostat request unavailable" : reqOn ? "Thermostat is calling for heat" : "Thermostat request off";
+
+      // presence indicator: grey while nobody is detected, red while someone is
+      const pres = this._st("presence");
+      const presOn = isOn(pres);
+      el.pres.classList.toggle("hidden", !c.show_presence || !pres);
+      el.pres.classList.toggle("on", presOn);
+      el.pres.setAttribute("aria-pressed", presOn ? "true" : "false");
+      el.pres.title = !isKnown(pres) ? "Presence unavailable" : presOn ? "Presence detected" : "No presence detected";
 
       this._renderTiles();
       if (c.view === "icons") this._renderIcons();
@@ -1441,6 +1463,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         { name: "show_status", selector: { boolean: {} } },
         { name: "show_window", selector: { boolean: {} } },
         { name: "show_request", selector: { boolean: {} } },
+        { name: "show_presence", selector: { boolean: {} } },
         { name: "show_controls", selector: { boolean: {} } },
         { name: "show_apply", selector: { boolean: {} } },
         { name: "animations", selector: { boolean: {} } },
@@ -1500,6 +1523,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     show_status: "Show heating status",
     show_window: "Show window indicator",
     show_request: "Show thermostat request indicator",
+    show_presence: "Show presence indicator",
     show_controls: "Show − / + controls",
     show_apply: "Show the Apply schedule button",
     animations: "Animations",
