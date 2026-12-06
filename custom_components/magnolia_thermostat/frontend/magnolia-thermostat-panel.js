@@ -116,6 +116,15 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .dtitle p{margin:2px 0 0;font-size:13.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dact{display:flex;gap:8px;padding:8px 0 0 8px;flex-wrap:wrap}
 .dact .btn{min-height:44px;padding:0 14px;font-size:14.5px}
+.tabs{display:flex;gap:2px;margin:8px -12px -10px -8px;padding:0 8px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{position:relative;flex:none;min-height:44px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--text2);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer;border-radius:8px 8px 0 0}
+.tab:hover{background:var(--ct-soft);color:var(--text)}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.tab .terr{display:none;position:absolute;top:9px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--ct-danger)}
+.tab[data-err="1"] .terr{display:block}
+.row.off{opacity:.55}
 .dwrap{max-width:760px;margin:0 auto;padding:16px calc(14px + var(--sr)) 24px calc(14px + var(--sl))}
 .banner{position:sticky;top:8px;z-index:5;display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 8px 12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--ct-danger);border-left-width:5px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
 .banner .i{color:var(--ct-danger);margin-top:2px}
@@ -203,6 +212,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 #wrap[data-wide="1"] .dhead{padding:18px 28px 16px;display:flex;align-items:flex-start;gap:16px;justify-content:space-between;background:transparent}
 #wrap[data-wide="1"] .dtop{flex:1;min-width:0;padding-left:0}
 #wrap[data-wide="1"] .dact{padding:0;flex:none}
+#wrap[data-wide="1"] .dhead:has(.tabs){flex-wrap:wrap;padding-bottom:0;border-bottom:1px solid var(--line)}
+#wrap[data-wide="1"] .tabs{flex:0 0 calc(100% + 56px);margin:0 -28px;padding:0 20px}
 #wrap[data-wide="1"] .dtitle h2{font-size:28px}
 #wrap[data-wide="1"] .dwrap{padding:22px 28px 40px;margin:0}
 #wrap[data-wide="1"] .sheet{left:50%;right:auto;top:50%;bottom:auto;width:min(600px,calc(100vw - 48px));max-height:86vh;border-radius:22px;transform:translate(-50%,-50%);animation:pop .22s var(--ease)}
@@ -451,8 +462,20 @@ const MEASURE_GROUPS = [
   { group:"ac", title:"A/C", sub:"optional · shown on the device page" },
 ];
 const measuresOf = g => INPUTS.filter(i => i.group === g);
+// The thermostat page's tabs. Measurement tabs use the INPUTS groups as their ids.
+const TABS = [
+  { id:"general", label:"General" },
+  { id:"inputs", label:"Inputs" },
+  { id:"floor", label:"U/H Measurements", title:"Underfloor heating measurements" },
+  { id:"ac", label:"A/C Measurements" },
+  { id:"total", label:"Aggregated Measurements" },
+  { id:"hysteresis", label:"Hysteresis" },
+  { id:"schedule", label:"Schedule" },
+];
+// The A/C input is used only while A/C heating or A/C cooling is checked in Devices.
+const acOn = d => d.options.ac_heat_enabled !== false || d.options.ac_cool_enabled !== false;
 // Totals are used only while their checkbox is on.
-const inactive = (i, d) => i.group === "total" && !d.options.totals_enabled;
+const inactive = (i, d) => (i.group === "total" && !d.options.totals_enabled) || (i.key === "ac_entity" && !acOn(d));
 const PARAMS = {
   deviation: { min:0.1, max:5, step:0.1, def:0.3 },
   window_grace: { min:0, max:3600, step:1, def:60 },
@@ -511,7 +534,7 @@ const P = {
 };
 
 /* ---------- state ---------- */
-const S = { data:null, loading:true, loadErr:null, sel:null, view:"thermo", sdraft:null, screen:"list", q:"", error:null, busy:false, draft:null, sheet:null, pending:{} };
+const S = { data:null, loading:true, loadErr:null, sel:null, view:"thermo", tab:"general", sdraft:null, screen:"list", q:"", error:null, busy:false, draft:null, sheet:null, pending:{} };
 const hass = () => host._hass;
 const st = id => (id && hass()?.states?.[id]) || null;
 const thermo = id => S.data?.thermostats.find(t => t.entry_id === id) || null;
@@ -577,7 +600,7 @@ function draftErrors(d){
   if (!d.name.trim()) e.name = "A name is required.";
   for (const i of INPUTS) { const err = !inactive(i, d) && inputError(i, d.text[i.key]); if (err) e[i.key] = err; }
   for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
-  if (!(d.text.heater_entity || "").trim() && !(d.text.ac_entity || "").trim()) e.devices = "Choose an underfloor heating relay, an A/C, or both.";
+  if (!(d.text.heater_entity || "").trim() && !(acOn(d) && (d.text.ac_entity || "").trim())) e.devices = "Choose an underfloor heating relay, an A/C, or both.";
   return e;
 }
 function draftChanges(d, t){
@@ -1129,7 +1152,7 @@ function renderRail(){
 
 function renderDetail(){
   const head = $("#dhead"), body = $("#dbody");
-  body.classList.toggle("wide", S.view === "settings" || (S.view === "thermo" && !!S.draft?.custom));
+  body.classList.toggle("wide", isWideBody());
   if (S.view !== "settings") sch.closePop();
   const backBtn = `<button class="iconbtn back" data-act="back" aria-label="Back to thermostats">${svg(P.back)}</button>`;
   if (S.loading) { head.innerHTML = `<div class="dtop">${backBtn}<div class="dtitle"><h2>Loading…</h2></div></div>`; body.innerHTML = '<div class="skel"></div>'.repeat(4); return; }
@@ -1146,55 +1169,56 @@ function renderDetail(){
       <p>${esc(areaName(t.area_id) || "No area")} · <span data-headact>${esc(actionText(t))}</span></p></div></div>
     <div class="dact">
       ${t.device_id ? `<button class="btn" data-act="open-device">${svg(P.open)}Device</button>` : ""}
-      <button class="btn danger" data-act="delete">${svg(P.trash)}Delete</button></div>`;
+      <button class="btn danger" data-act="delete">${svg(P.trash)}Delete</button></div>
+    <div class="tabs" role="tablist" aria-label="Thermostat settings">${TABS.map(tb => `<button class="tab" role="tab" id="tab-${tb.id}" data-act="tab" data-tab="${tb.id}" aria-controls="tp-${tb.id}" aria-selected="${S.tab === tb.id}" tabindex="${S.tab === tb.id ? 0 : -1}"${tb.title ? ` title="${esc(tb.title)}"` : ""}>${esc(tb.label)}<span class="terr" aria-hidden="true"></span></button>`).join("")}</div>`;
 
   let h = "";
   if (S.error) h += `<div class="banner" role="alert">${svg(P.alert)}<div><strong>That didn&rsquo;t work</strong>${esc(S.error)}</div><button class="iconbtn" data-act="dismiss" aria-label="Dismiss error">${svg(P.x)}</button></div>`;
-  if (!t.loaded) h += `<div class="banner" role="status">${svg(P.alert)}<div><strong>This thermostat is not running</strong>Check its input entities below, or the Home Assistant log.</div></div>`;
+  if (!t.loaded) h += `<div class="banner" role="status">${svg(P.alert)}<div><strong>This thermostat is not running</strong>Check its input entities on the General and Inputs tabs, or the Home Assistant log.</div></div>`;
 
-  // Status
-  h += `<div class="sechead"><h3>Status</h3></div><div class="card"><div class="status" id="statusCard">${statusHtml(t)}</div></div>`;
-
-  // Schedule: the global one, or this thermostat's own (which then takes precedence).
-  h += `<div class="sechead"><h3>Schedule</h3></div><div class="card"><label class="cbrow" for="f-custom">
-      <input type="checkbox" id="f-custom" data-bind="custom" ${d.custom ? "checked" : ""}>
-      <span class="rtxt"><span class="rname">Custom schedule</span><span class="rsub">${d.custom
-        ? "This thermostat follows its own schedule below instead of the global one."
-        : "Off: this thermostat follows the global schedule from Settings. Turn on to give it its own."}</span></span></label></div>`;
-  if (d.custom && d.schedule) h += sch.html();
-
-  // Inputs
   const inputRow = i => {
     const lv = liveInput(t.options[i.key]);
-    return `<li class="row"><div class="rtop"><span class="ico ${{ heat:"heat", snow:"cool" }[i.icon] || ""}">${svg(P[i.icon])}</span>
+    return `<li class="row" id="row-${i.key}"><div class="rtop"><span class="ico ${{ heat:"heat", snow:"cool" }[i.icon] || ""}">${svg(P[i.icon])}</span>
         <span class="rtxt"><span class="rname">${esc(i.label)}${i.optional && !i.measure ? " <small>(optional)</small>" : ""}</span><span class="rsub">${esc(i.hint)}</span></span>
         <span class="chip" data-live="${esc(i.key)}" data-st="${esc(lv.st)}">${esc(lv.text)}</span></div>
       ${entityInput("in-" + i.key, i.key, d.text[i.key] ?? "", i.optional)}<p class="hint" id="h-${i.key}"></p></li>`;
   };
-  h += `<div class="sechead"><h3>Inputs</h3><span class="rsub">an underfloor heating relay, an A/C, or both</span></div><ul class="rows" role="list">${INPUT_ROWS.map(inputRow).join("")}</ul>`;
+  // Every tab is drawn, and only the current one is shown: switching tabs keeps
+  // the draft, the focus and the hints without a redraw.
+  const panels = {};
 
+  // General: status, name & area, master switch, devices.
+  let g = `<div class="sechead"><h3>Status</h3></div><div class="card"><div class="status" id="statusCard">${statusHtml(t)}</div></div>`;
+  g += `<div class="sechead"><h3>Name &amp; area</h3></div><div class="card"><div class="grid2">
+      <div class="field"><label class="l" for="f-name">Name</label><input class="in" id="f-name" data-bind="name" value="${esc(d.name)}" autocomplete="off"><p class="hint" id="h-name"></p></div>
+      <div class="field"><label class="l" for="f-area">Area</label>${areaSelect("f-area", "area", d.area_id)}</div>
+    </div></div>`;
+  g += `<div class="sechead"><h3>Master switch</h3></div><ul class="rows" role="list">${inputRow(MASTER)}</ul>`;
   // Devices: which of the room's devices the thermostat may use.
-  h += `<div class="sechead"><h3>Devices</h3><span class="rsub">which ones this thermostat may use</span></div><div class="card">${DEVICES.map(dv => `<label class="cbrow" for="dv-${dv.key}">
+  g += `<div class="sechead"><h3>Devices</h3><span class="rsub">which ones this thermostat may use</span></div><div class="card">${DEVICES.map(dv => `<label class="cbrow" for="dv-${dv.key}">
       <input type="checkbox" id="dv-${dv.key}" data-bind="device" data-key="${dv.key}" ${d.options[dv.key] !== false ? "checked" : ""}>
       <span class="rtxt"><span class="rname">${esc(dv.label)}</span><span class="rsub" id="dvh-${dv.key}">${esc(dv.hint)}</span></span></label>`).join("")}
     <p class="hint" id="h-devices" style="margin:10px 0 0"></p>
     <div class="field" style="margin:14px 0 0"><label class="l" for="f-ac_control">A/C control</label>
       <select class="in" id="f-ac_control" data-bind="acctl">${AC_CONTROLS.map(([v, l]) => `<option value="${v}" ${d.options.ac_control === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       <p class="hint" id="h-ac_control"></p></div></div>`;
+  panels.general = g;
 
-  for (const g of MEASURE_GROUPS) {
-    h += `<div class="sechead"><h3>Measurements: ${esc(g.title)}</h3><span class="rsub">${esc(g.sub)}</span></div><ul class="rows" role="list">${measuresOf(g.group).map(inputRow).join("")}</ul>`;
+  // Inputs: everything but the master switch, which is on General.
+  panels.inputs = `<div class="sechead"><h3>Inputs</h3><span class="rsub">an underfloor heating relay, an A/C, or both</span></div><ul class="rows" role="list">${INPUT_ROWS.filter(i => i !== MASTER).map(inputRow).join("")}</ul>`;
+
+  for (const mg of MEASURE_GROUPS) {
+    panels[mg.group] = `<div class="sechead"><h3>${esc(mg.title)} measurements</h3><span class="rsub">${esc(mg.sub)}</span></div><ul class="rows" role="list">${measuresOf(mg.group).map(inputRow).join("")}</ul>`;
   }
-  // Totals: the user's own helpers that add up the room's devices.
-  h += `<div class="sechead"><h3>Measurements: Totals</h3><span class="rsub">for rooms with more than one heating device</span></div><div class="card"><label class="cbrow" for="f-totals">
+  // Aggregated: the user's own helpers that add up the room's devices.
+  panels.total = `<div class="sechead"><h3>Aggregated measurements</h3><span class="rsub">for rooms with more than one heating device</span></div><div class="card"><label class="cbrow" for="f-totals">
       <input type="checkbox" id="f-totals" data-bind="totals" ${d.options.totals_enabled ? "checked" : ""}>
       <span class="rtxt"><span class="rname">Totals of all heating devices</span><span class="rsub">${d.options.totals_enabled
         ? "Choose your own helpers that add up the underfloor heating&rsquo;s and the A/C&rsquo;s measurements. They are shown as Total sensors on the device page, and the dashboard card&rsquo;s Power, Energy and Cost tiles use them."
         : "Turn on when the room has underfloor heating and an A/C, and you have helpers that add up their power and energy."}</span></span></label></div>`;
-  if (d.options.totals_enabled) h += `<ul class="rows" role="list" style="margin-top:8px">${measuresOf("total").map(inputRow).join("")}</ul>`;
+  if (d.options.totals_enabled) panels.total += `<ul class="rows" role="list" style="margin-top:8px">${measuresOf("total").map(inputRow).join("")}</ul>`;
 
-  // Hysteresis
-  h += `<div class="sechead"><h3>Hysteresis</h3></div><div class="card"><div class="grid2">
+  panels.hysteresis = `<div class="sechead"><h3>Hysteresis</h3></div><div class="card"><div class="grid2">
       <div class="field"><label class="l" for="p-deviation">Deviation (°C)</label>
         <input class="in" id="p-deviation" type="number" inputmode="decimal" data-bind="param" data-key="deviation" min="0.1" max="5" step="0.1" value="${esc(d.options.deviation)}"><p class="hint" id="h-deviation"></p></div>
       <div class="field"><label class="l" for="p-window_grace">Window grace time (s)</label>
@@ -1207,17 +1231,45 @@ function renderDetail(){
         <input class="in" id="p-ac_min_run" type="number" inputmode="numeric" data-bind="param" data-key="ac_min_run" min="1" max="5" step="1" value="${esc(d.options.ac_min_run)}"><p class="hint" id="h-ac_min_run">${esc(MIN_RUN_HINT)}</p></div>
     </div><p class="hint" id="bandHint" style="margin:0"></p></div>`;
 
-  // Name & area
-  h += `<div class="sechead"><h3>Name &amp; area</h3></div><div class="card"><div class="grid2">
-      <div class="field"><label class="l" for="f-name">Name</label><input class="in" id="f-name" data-bind="name" value="${esc(d.name)}" autocomplete="off"><p class="hint" id="h-name"></p></div>
-      <div class="field"><label class="l" for="f-area">Area</label>${areaSelect("f-area", "area", d.area_id)}</div>
-    </div></div>`;
+  // Schedule: the global one, or this thermostat's own (which then takes precedence).
+  panels.schedule = `<div class="sechead"><h3>Schedule</h3></div><div class="card"><label class="cbrow" for="f-custom">
+      <input type="checkbox" id="f-custom" data-bind="custom" ${d.custom ? "checked" : ""}>
+      <span class="rtxt"><span class="rname">Custom schedule</span><span class="rsub">${d.custom
+        ? "This thermostat follows its own schedule below instead of the global one."
+        : "Off: this thermostat follows the global schedule from Settings. Turn on to give it its own."}</span></span></label></div>`;
+  if (d.custom && d.schedule) panels.schedule += sch.html();
 
+  h += TABS.map(tb => `<div class="tabpanel" role="tabpanel" id="tp-${tb.id}" aria-labelledby="tab-${tb.id}" ${S.tab === tb.id ? "" : "hidden"}>${panels[tb.id]}</div>`).join("");
   h += `<div id="saveRoot"></div>`;
   body.innerHTML = h;
   foldable(body, "thermo");
   sch.mounted();
   updateDraftUi();
+}
+
+// Show tab `id` of the thermostat page, without redrawing it.
+function showTab(id, focus){
+  if (!TABS.some(tb => tb.id === id)) return;
+  S.tab = id;
+  sch.closePop();
+  for (const tb of TABS) {
+    const btn = $("#tab-" + tb.id), p = $("#tp-" + tb.id), on = tb.id === id;
+    if (btn) { btn.setAttribute("aria-selected", String(on)); btn.tabIndex = on ? 0 : -1; }
+    if (p) p.hidden = !on;
+  }
+  $("#dbody").classList.toggle("wide", isWideBody());
+  const btn = $("#tab-" + id);
+  if (btn) { btn.scrollIntoView({ block:"nearest", inline:"nearest" }); if (focus) btn.focus(); }
+  $("#dscroll").scrollTop = 0;
+}
+// The week schedule needs the full width; everything else reads better narrow.
+const isWideBody = () => S.view === "settings" || (S.view === "thermo" && !!S.draft?.custom && S.tab === "schedule");
+// Which tab shows the field with error key `k`.
+function tabOfError(k){
+  if (k === "name" || k === "devices" || k === "master_entity") return "general";
+  if (k in PARAMS) return "hysteresis";
+  const i = INPUTS.find(x => x.key === k);
+  return i?.measure ? i.group : "inputs";
 }
 
 /* ---------- collapsible sections ---------- */
@@ -1231,6 +1283,8 @@ function foldable(body, scope){
   body.querySelectorAll(".sechead").forEach((head, i) => {
     const h3 = head.querySelector("h3");
     if (!h3 || head.querySelector(".fold")) return;
+    // A tab holding one section only has nothing to fold it against.
+    if (head.parentNode.querySelectorAll(":scope > .sechead").length < 2) return;
     const key = `${scope}:${h3.textContent.trim()}`;
     const parts = [];
     for (let n = head.nextElementSibling; n && !n.classList.contains("sechead") && n.id !== "saveRoot"; n = n.nextElementSibling) {
@@ -1395,15 +1449,25 @@ function updateDraftUi(){
   const rh = $("#h-ac_restart_delay"); if (rh) rh.innerHTML = errs.ac_restart_delay ? `<span class="bad">${esc(errs.ac_restart_delay)}</span>` : esc(RESTART_HINT);
   const ch = $("#h-cool_offset"); if (ch) ch.innerHTML = errs.cool_offset ? `<span class="bad">${esc(errs.cool_offset)}</span>` : "In Auto, the A/C cools to the target plus this offset.";
   const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature, !!(d.text.ac_entity || "").trim());
-  const acc = $("#f-ac_control"), hasAc = !!(d.text.ac_entity || "").trim();
+  // The A/C input is active only while A/C heating or cooling is checked in Devices.
+  const acUsed = acOn(d), acIn = $("#in-ac_entity");
+  if (acIn) { acIn.disabled = !acUsed; $("#row-ac_entity")?.classList.toggle("off", !acUsed); }
+  const ah = $("#h-ac_entity"); if (ah && !acUsed) ah.textContent = "Check A/C heating or A/C cooling under Devices, on the General tab, to use it.";
+  const acc = $("#f-ac_control"), hasAc = acUsed && !!(d.text.ac_entity || "").trim();
   if (acc) acc.disabled = !hasAc;
-  const ach = $("#h-ac_control"); if (ach) ach.textContent = hasAc ? (AC_CONTROLS.find(c => c[0] === d.options.ac_control) || AC_CONTROLS[0])[2] : "Set the A/C input to use it.";
+  const ach = $("#h-ac_control"); if (ach) ach.textContent = hasAc ? (AC_CONTROLS.find(c => c[0] === d.options.ac_control) || AC_CONTROLS[0])[2] : "Set the A/C on the Inputs tab to use it.";
   const dh = $("#h-devices"); if (dh) dh.innerHTML = errs.devices ? `<span class="bad">${esc(errs.devices)}</span>` : "";
   for (const dv of DEVICES) {
     const cb = $("#dv-" + dv.key), has = !!(d.text[dv.needs] || "").trim(); if (!cb) continue;
-    cb.disabled = !has;
-    const sub = $("#dvh-" + dv.key); if (sub) sub.textContent = has ? dv.hint : `Set the ${dv.needs === "ac_entity" ? "A/C" : "underfloor heating relay"} input to use it.`;
+    // The A/C checkboxes switch the A/C input on, so they are never locked by it.
+    const isAc = dv.needs === "ac_entity";
+    cb.disabled = !has && !isAc;
+    const sub = $("#dvh-" + dv.key);
+    if (sub) sub.textContent = has || (isAc && !cb.checked) ? dv.hint : `Set the ${isAc ? "A/C" : "underfloor heating relay"} on the Inputs tab to use it.`;
   }
+  // A dot on each tab that holds a field to fix.
+  const errTabs = new Set(Object.keys(errs).map(tabOfError));
+  for (const tb of TABS) { const b = $("#tab-" + tb.id); if (b) b.dataset.err = errTabs.has(tb.id) ? "1" : "0"; }
   const changes = draftChanges(d, t), n = Object.keys(changes).length + (changes.options ? Object.keys(changes.options).length - 1 : 0);
   const bad = Object.keys(errs).length > 0;
   const sr = $("#saveRoot"); if (!sr) return;
@@ -1502,7 +1566,7 @@ function openFromUrl(){
   const t = S.data.thermostats.find(x => x.entities?.climate === eid);
   if (!t) return;
   const src = climateOf(t)?.attributes?.schedule_source;
-  if (src ? src === "custom" : !!t.options.custom_schedule) { selectThermo(t.entry_id); unfoldSection("Schedule"); }
+  if (src ? src === "custom" : !!t.options.custom_schedule) { S.tab = "schedule"; selectThermo(t.entry_id); }
   else openSettings();
   unfoldSection("Week schedule");
   requestAnimationFrame(() => $("#sch")?.scrollIntoView({ block:"start" }));
@@ -1596,6 +1660,7 @@ const ACT = {
   "menu": () => host.dispatchEvent(new Event("hass-toggle-menu", { bubbles:true, composed:true })),
   "settings": openSettings,
   "fold-sec": el => setSectionFold(el, el.getAttribute("aria-expanded") !== "false"),
+  "tab": el => showTab(el.dataset.tab),
   "open-integration": () => navigate("/config/integrations/integration/magnolia_thermostat"),
   "discard-settings": () => { S.sdraft = newSettingsDraft(); render(); },
   "save-settings": async () => {
@@ -1774,6 +1839,14 @@ const sugg = (() => {
   return { close };
 })();
 
+// Tab bar: arrow keys, Home and End move between tabs.
+root.addEventListener("keydown", e => {
+  const t = e.target; if (t?.dataset?.act !== "tab") return;
+  const i = TABS.findIndex(tb => tb.id === t.dataset.tab), n = TABS.length;
+  const j = { ArrowRight:i + 1, ArrowLeft:i - 1 + n, Home:0, End:n - 1 }[e.key];
+  if (j === undefined) return;
+  e.preventDefault(); showTab(TABS[j % n].id, true);
+});
 root.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if (sch.closePop()) { e.preventDefault(); return; }
