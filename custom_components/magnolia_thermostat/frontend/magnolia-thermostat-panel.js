@@ -232,6 +232,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .ovsw[aria-checked="true"] .knob{background:var(--ct-warn)}
 .ovsw[aria-checked="true"] .knob::after{transform:translateX(16px)}
 .ovsw[disabled]{opacity:.5;cursor:not-allowed}
+.ovsw.away[aria-checked="true"]{border-color:var(--ct-away,#2BA89A);color:var(--ct-away,#2BA89A)}
+.ovsw.away[aria-checked="true"] .knob{background:var(--ct-away,#2BA89A)}
 .schnow{display:inline-flex;align-items:center;gap:8px;font-size:14.5px;color:var(--text2);min-width:0}
 .schnow i{width:12px;height:12px;border-radius:50%;flex:none}
 .schnow b{color:var(--text)}
@@ -1629,8 +1631,12 @@ function statusHtml(t){
   // Override off: the schedule sets target and mode, and the controls are locked.
   const ovEnt = a.override_entity || t.entities.override, ov = a.override === true, lock = !ov ? "disabled" : "";
   const src = a.schedule_source === "custom" ? "Own schedule" : "Global schedule";
+  // Away: nobody is in the room. Hidden while the room is off, unless it is away already.
+  const awayEnt = t.entities.away, away = a.away === true, showAway = !!awayEnt && (away || mode !== "off");
   const sched = ov
     ? `<span class="rsub">Controlled by hand. Turn Override off to return to the schedule.</span>`
+    : away
+    ? `<span class="schnow"><i style="background:${esc(a.schedule_color || "var(--text2)")}"></i>Away: <b>${esc(a.schedule_mode || "Away")}</b> until you turn Away off</span>`
     : `<span class="schnow"><i style="background:${esc(a.schedule_color || "var(--text2)")}"></i>${src}: <b>${esc(a.schedule_mode || "—")}</b>${a.next_switch ? " until " + esc(fmtNext(a.next_switch)) : ""}</span>`;
   return `<div><div class="big">${fmtT(a.current_temperature)}<small>°C</small></div><div class="cap">Room temperature</div></div>
     <div class="ctrls">
@@ -1643,8 +1649,9 @@ function statusHtml(t){
     </div>
     <div class="ovline">
       <button class="ovsw" data-act="override" role="switch" aria-checked="${ov}" ${ovEnt ? "" : "disabled"}><span class="knob" aria-hidden="true"></span>Override</button>
+      ${showAway ? `<button class="ovsw away" data-act="away" role="switch" aria-checked="${away}" title="${away ? "Turn off when someone is back, to resume the schedule" : "Turn on when nobody is in the room, to use the Away temperature until you turn it off"}"><span class="knob" aria-hidden="true"></span>Away</button>` : ""}
       ${sched}
-      ${t.entities.apply_schedule ? `<button class="btn sm" style="margin-left:auto" data-act="apply-schedule" title="Turn Override off and apply the current period now, including the A/C's mode, setpoint and fan">${svg(P.sync)}Apply schedule</button>` : ""}
+      ${t.entities.apply_schedule ? `<button class="btn sm" style="margin-left:auto" data-act="apply-schedule" title="Turn Override and Away off and apply the current period now, including the A/C's mode, setpoint and fan">${svg(P.sync)}Apply schedule</button>` : ""}
     </div>
     ${masterOff ? `<p class="hint" style="grid-column:1/-1;margin:0">The master heating switch is off, so heating is kept off${t.options.ac_entity ? " (the A/C may still cool)" : ""}. Settings can still be changed.</p>` : ""}
     <div class="chips">
@@ -1941,6 +1948,11 @@ const ACT = {
   "override": () => {
     const t = cur(), c = climateOf(t), eid = c?.attributes?.override_entity || t?.entities?.override; if (!eid) return;
     hass().callService("switch", c.attributes.override === true ? "turn_off" : "turn_on", { entity_id: eid })
+      .catch(e => { S.error = errMsg(e); render(); });
+  },
+  "away": () => {
+    const t = cur(), c = climateOf(t), eid = t?.entities?.away; if (!eid) return;
+    hass().callService("switch", c?.attributes?.away === true ? "turn_off" : "turn_on", { entity_id: eid })
       .catch(e => { S.error = errMsg(e); render(); });
   },
   "apply-schedule": () => {
