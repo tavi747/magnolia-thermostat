@@ -126,6 +126,7 @@ Each thermostat has these fields:
 | Master heating switch | An `input_boolean` that enables heating for the whole house. |
 | Physical thermostat request (optional) | A `binary_sensor` that is on when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone. |
 | Window sensor | A `binary_sensor` that is on when the window is open. |
+| Presence sensor (optional) | A `binary_sensor` that is on when someone is in the room. Shown on the device and the card; it does not affect control yet. |
 | Room temperature sensor | A temperature `sensor`. |
 | Underfloor heating relay (optional) | The `switch` or `light` that drives the underfloor heating. |
 | A/C (optional) | The `climate` entity of the room's A/C. A thermostat needs a relay, an A/C, or both. |
@@ -154,7 +155,7 @@ Each room's device has these entities:
 |---|---|
 | `climate.<room>` | Mode (Auto, Heat, Cool or Off, as its devices allow), target temperature (5–35 °C, 0.1 steps), current temperature, and the current action (heating, cooling, idle or off). With an A/C it also has the attributes `ac_mode` (what it wants the A/C to do), `ac_owned`, `cool_target`, `fan_level` and `outdoor_temperature`. |
 | Heat demand, Cool demand (binary sensors) | The hysteresis memories: on while the room needs heat, or cooling. Cool demand exists only with an A/C. |
-| Master switch, Thermostat request, Window, Underfloor heating relay (binary sensors) | Show the state of each input entity on the device page. The `source_entity` attribute names the entity each one shows. |
+| Master switch, Thermostat request, Window, Presence, Underfloor heating relay (binary sensors) | Show the state of each input entity on the device page. The `source_entity` attribute names the entity each one shows. |
 | Underfloor heating, A/C heating, A/C cooling (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |
 | A/C control (configuration select) | A/C regulates itself, or On/off by room sensor. Exists only with an A/C. |
 | Apply schedule (button) | Turns Override off and applies the current schedule period now, including the A/C's settings. |
@@ -199,13 +200,13 @@ The card finds the window, relay, master switch and measurement sensors on the t
 | `fields` | `temperature`, `target`, `fan`, `power`, `energy_month`, `cost_month`, `window` | Tiles to show, in this order. A tile whose entity doesn't exist is hidden. |
 | `step` | `0.5` | Target change per tap of − or +. |
 | `decimals` | `2` | Most decimals shown on numeric tiles, from 0 to 2. Values above 2 are treated as 2. A sensor's own display precision is used when it is lower. |
-| `show_status`, `show_window`, `show_request`, `show_controls`, `show_apply`, `animations` | `true` | Show or hide each part. `show_apply` is the Apply schedule button. |
+| `show_status`, `show_window`, `show_request`, `show_presence`, `show_controls`, `show_apply`, `animations` | `true` | Show or hide each part. `show_apply` is the Apply schedule button. |
 | `price` | | Price per kWh, for the cost tiles. |
 | `price_entity` | | Entity holding the price per kWh. Used instead of `price`. |
 | `currency` | Home Assistant's currency | Shown with the cost. |
 | `humidity_entity` | | A humidity sensor, for the `humidity` tile. |
 | `labels` | | Replace tile labels, for example `labels: {energy_month: Month}`. |
-| `entities` | | Override a detected entity, for example `entities: {window: binary_sensor.bathroom_window}`. Keys: `master`, `thermostat_request`, `window`, `heater`, `heat_demand`, `cool_demand`, `power`, `current`, `voltage`, `energy_month`, `energy_today` (the underfloor heating's), `ac_power`, `ac_current`, `ac_voltage`, `ac_energy_month`, `ac_energy_today`, `total_power`, `total_current`, `total_energy_month`, `total_energy_today`, `deviation`. |
+| `entities` | | Override a detected entity, for example `entities: {window: binary_sensor.bathroom_window}`. Keys: `master`, `thermostat_request`, `window`, `presence`, `heater`, `heat_demand`, `cool_demand`, `power`, `current`, `voltage`, `energy_month`, `energy_today` (the underfloor heating's), `ac_power`, `ac_current`, `ac_voltage`, `ac_energy_month`, `ac_energy_today`, `total_power`, `total_current`, `total_energy_month`, `total_energy_today`, `deviation`. |
 
 Available fields: `temperature`, `target`, `humidity`, `fan` (the A/C's fan speed, as the A/C names it; *Off* while the A/C is off), `ac` (the A/C's mode and fan), `outdoor`, `cool_demand`, `power`, `current`, `energy_today`, `energy_month`, `cost_today`, `cost_month` (the room's: the total when set, else the underfloor heating's, else the A/C's), `floor_power`, `floor_energy_today`, `floor_energy_month`, `ac_power`, `ac_current`, `ac_energy_today`, `ac_energy_month`, `voltage` (the underfloor heating's), `window`, `relay`, `master`, `thermostat_request`, `heat_demand`, `mode`, `thresholds` (the temperatures where the relay turns on and off).
 

@@ -33,6 +33,8 @@ CONF_AREA: Final = "area"
 CONF_MASTER: Final = "master_entity"
 CONF_THERMOSTAT_REQUEST: Final = "thermostat_request_entity"
 CONF_WINDOW: Final = "window_entity"
+# Occupancy of the room (optional). Shown only, for now: no control logic uses it.
+CONF_PRESENCE: Final = "presence_entity"
 CONF_SENSOR: Final = "temperature_entity"
 CONF_HEATER: Final = "heater_entity"  # underfloor heating relay (optional)
 CONF_AC: Final = "ac_entity"  # A/C climate entity, heats and cools (optional)
@@ -104,7 +106,7 @@ OPTIONAL_SENSOR_KEYS: Final = (
 )
 
 # Inputs that may be left out. A thermostat needs a heating relay or an A/C.
-OPTIONAL_INPUT_KEYS: Final = (CONF_THERMOSTAT_REQUEST, CONF_HEATER, CONF_AC)
+OPTIONAL_INPUT_KEYS: Final = (CONF_THERMOSTAT_REQUEST, CONF_PRESENCE, CONF_HEATER, CONF_AC)
 
 # Options that name input entities. Changing one of them reloads the entry;
 # changing only a parameter (deviation, window grace) is applied live.
@@ -112,6 +114,7 @@ ENTITY_KEYS: Final = (
     CONF_MASTER,
     CONF_THERMOSTAT_REQUEST,
     CONF_WINDOW,
+    CONF_PRESENCE,
     CONF_SENSOR,
     CONF_HEATER,
     CONF_AC,

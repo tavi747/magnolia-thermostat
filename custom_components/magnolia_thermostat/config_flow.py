@@ -48,6 +48,7 @@ from .const import (
     CONF_HEATER,
     CONF_MASTER,
     CONF_POWER,
+    CONF_PRESENCE,
     CONF_SENSOR,
     CONF_THERMOSTAT_REQUEST,
     CONF_VOLTAGE,
@@ -113,6 +114,9 @@ def settings_schema() -> vol.Schema:
             selector.EntitySelectorConfig(domain="binary_sensor")
         ),
         vol.Required(CONF_WINDOW): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="binary_sensor")
+        ),
+        vol.Optional(CONF_PRESENCE): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="binary_sensor")
         ),
         vol.Required(CONF_SENSOR): _sensor_selector(SensorDeviceClass.TEMPERATURE),
