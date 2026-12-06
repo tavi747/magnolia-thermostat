@@ -413,6 +413,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             if (target := _as_float(last_state.attributes.get(ATTR_TEMPERATURE))) is not None:
                 self._attr_target_temperature = target
             self._heat_demand = bool(last_state.attributes.get(ATTR_HEAT_DEMAND, False))
+            # The last outdoor reading, until the sensor reports again after a restart.
+            self._outdoor_temperature = _as_float(last_state.attributes.get(ATTR_OUTDOOR_TEMPERATURE))
             self._cool_demand = bool(last_state.attributes.get(ATTR_COOL_DEMAND, False))
             # Only for the same A/C: after the A/C input changes, the new one isn't ours.
             self._ac_owned = bool(
@@ -736,7 +738,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     def _outdoor_allows(self, ac_mode: str, ac_state: State | None) -> bool:
         """In Auto, may the A/C start heating or cooling, given the outdoor temperature?
 
-        With no outdoor reading the room temperature alone decides. An A/C that
+        With no outdoor sensor the room temperature alone decides. With a sensor
+        that has no reading yet (after a restart, or while it is unavailable)
+        and none remembered, the A/C may heat but never cool: it could be
+        winter. An A/C that
         already runs in this mode for the thermostat keeps running until the
         room is comfortable, so a reading near the limit can't flap it.
 
@@ -744,7 +749,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         below the heating limit it is heating weather, so the A/C never cools.
         """
         if self._outdoor_temperature is None:
-            return True
+            return ac_mode != HVACMode.COOL or not self._hub_option(CONF_OUTDOOR)
         if ac_mode == HVACMode.COOL and self._outdoor_temperature < self._heat_below:
             return False
         if self._attr_hvac_mode != HVACMode.AUTO:
@@ -766,9 +771,14 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         return float(self._hub_option(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW))
 
     def _update_outdoor_temperature(self) -> None:
+        """Read the outdoor sensor. While it has no reading, the last one is kept."""
         outdoor = self._hub_option(CONF_OUTDOOR) if self._ac else None
-        state = self.hass.states.get(outdoor) if outdoor else None
-        self._outdoor_temperature = _as_float(state.state if state else None)
+        if not outdoor:
+            self._outdoor_temperature = None
+            return
+        state = self.hass.states.get(outdoor)
+        if (reading := _as_float(state.state if state else None)) is not None:
+            self._outdoor_temperature = reading
 
     # --------------------------------------------------------------- control
 
@@ -861,8 +871,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
         A new demand decides (the room dropped below the heating threshold or
         rose above the cooling one). Otherwise the A/C keeps its mode while it
-        may, so it doesn't flip in the comfortable band. Starting fresh with
-        both allowed, the room temperature picks the nearer one.
+        may, so it doesn't flip in the comfortable band. Starting fresh without
+        a demand it heats if it may; it cools only on a cool demand.
         """
         if heat_ok and self._heat_demand:
             return HVACMode.HEAT
@@ -872,13 +882,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return HVACMode.HEAT
         if self._ac_mode == HVACMode.COOL and cool_ok:
             return HVACMode.COOL
-        if heat_ok and cool_ok and temperature is not None:
-            middle = (self._target() + self._cool_target()) / 2
-            return HVACMode.HEAT if temperature <= middle else HVACMode.COOL
+        # No demand: the A/C never starts cooling without a cool demand. Above
+        # the target it would have nothing to do, so it heats (idles) if it may.
         if heat_ok:
             return HVACMode.HEAT
-        if cool_ok:
-            return HVACMode.COOL
         return None
 
     @callback
