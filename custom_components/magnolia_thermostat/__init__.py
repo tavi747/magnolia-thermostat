@@ -9,7 +9,15 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_AREA, CONF_ENTRY_TYPE, CONF_SCHEDULE, DOMAIN, ENTRY_TYPE_HUB, signal_settings
+from .const import (
+    CONF_AREA,
+    CONF_AWAY_TEMPERATURE,
+    CONF_ENTRY_TYPE,
+    CONF_SCHEDULE,
+    DOMAIN,
+    ENTRY_TYPE_HUB,
+    signal_settings,
+)
 from .data import (
     MagnoliaThermostatConfigEntry,
     ThermostatRuntime,
@@ -18,7 +26,7 @@ from .data import (
     is_hub,
     thermostat_entries,
 )
-from .schedule import default_schedule, merge_custom_profiles, normalize_profiles
+from .schedule import default_schedule, merge_custom_modes, merge_custom_profiles, normalize_profiles
 from .panel import async_setup_panel
 
 PLATFORMS: list[Platform] = [
@@ -55,7 +63,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: MagnoliaThermostatConfigEntry
 ) -> bool:
     """Set up a thermostat from a config entry."""
-    _merge_profiles(hass)
+    _merge_shared(hass)
     if is_hub(entry):
         return True  # the panel is registered in async_setup
 
@@ -84,12 +92,12 @@ async def async_setup_entry(
 
 
 @callback
-def _merge_profiles(hass: HomeAssistant) -> None:
-    """Keep day profiles in the global schedule only, with ids.
+def _merge_shared(hass: HomeAssistant) -> None:
+    """Keep temperatures and day profiles in the global schedule only.
 
-    Custom schedules saved before profiles were shared have their own: those
-    their overrides use move to the global schedule. Runs whenever an entry is
-    set up and changes nothing once done.
+    Custom schedules saved before they were shared have their own: those move to
+    the global schedule, and the custom periods, overrides and away temperature
+    follow them. Runs whenever an entry is set up and changes nothing once done.
     """
     hub = hub_entry(hass)
     if hub is None:
@@ -99,10 +107,17 @@ def _merge_profiles(hass: HomeAssistant) -> None:
     changed = saved is not None and merged != saved
     for entry in thermostat_entries(hass):
         custom = entry.options.get(CONF_SCHEDULE)
-        if isinstance(custom, dict) and "profiles" in custom:
+        if not isinstance(custom, dict) or not ("modes" in custom or "profiles" in custom):
+            continue
+        options = dict(entry.options)
+        # Temperatures first: the custom profiles' periods use the custom ids.
+        custom, merged, mapping = merge_custom_modes(custom, merged, entry.title)
+        if options.get(CONF_AWAY_TEMPERATURE) in mapping:
+            options[CONF_AWAY_TEMPERATURE] = mapping[options[CONF_AWAY_TEMPERATURE]]
+        if "profiles" in custom:
             custom, merged = merge_custom_profiles(custom, merged, entry.title)
-            hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SCHEDULE: custom})
-            changed = True
+        hass.config_entries.async_update_entry(entry, options={**options, CONF_SCHEDULE: custom})
+        changed = True
     if changed:
         hass.config_entries.async_update_entry(hub, options={**hub.options, CONF_SCHEDULE: merged})
 

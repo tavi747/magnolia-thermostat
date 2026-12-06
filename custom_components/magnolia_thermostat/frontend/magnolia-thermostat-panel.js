@@ -263,6 +263,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .tsum span{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 9px;font-size:14px;white-space:nowrap}
 .sch .tsum small{color:var(--text2);font:13px var(--mono)}
 .sch .tsum:hover span{border-color:var(--text2)}
+.sch .tsum.ro:hover span{border-color:var(--line)}
+.sch .lnk{background:none;border:0;padding:0;font:inherit;color:var(--accent);cursor:pointer;text-decoration:underline}
 :is(.sch,.schp) .sdot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none;background:var(--c)}
 .sch .modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
 .sch .smode{border:1px solid var(--line);border-radius:12px;padding:10px 12px;border-top:4px solid var(--c);min-width:0}
@@ -635,7 +637,7 @@ function newDraft(t){
   options.away_delay = t.options.away_delay ?? 0;
   options.away_temperature = t.options.away_temperature || "";
   return { id:t.entry_id, name:t.title, area_id:t.area_id || "", options, text,
-    custom: !!t.options.custom_schedule, schedule: t.options.schedule ? withProfiles(t.options.schedule) : null };
+    custom: !!t.options.custom_schedule, schedule: t.options.schedule ? withShared(t.options.schedule) : null };
 }
 // Required inputs need a valid entity; optional ones may also be left empty.
 function inputError(i, value){
@@ -673,15 +675,15 @@ function draftChanges(d, t){
   for (const k of ["away_on_leave", "home_on_return"]) if (d.options[k] !== (t.options[k] !== false)) opts[k] = d.options[k];
   { const v = num(d.options.away_delay); if (v !== null && v !== (t.options.away_delay ?? 0)) opts.away_delay = v; }
   { const v = awayTemp(d); if (v !== (t.options.away_temperature || "")) opts.away_temperature = v || null; }
-  // A custom schedule keeps no profiles: they are the central ones in Settings.
+  // A custom schedule keeps no temperatures or profiles: they are the central ones in Settings.
   if (d.schedule && canon(ownPart(d.schedule)) !== canon(t.options.schedule ? ownPart(t.options.schedule) : null)) opts.schedule = ownPart(d.schedule);
   if (Object.keys(opts).length) body.options = opts;
   return body;
 }
 
 /* ---------- room owners and Away ---------- */
-// The temperatures of the schedule a draft follows: its own, or the global one.
-const draftModes = d => (d.custom && d.schedule ? d.schedule.modes : settings().schedule?.modes) || {};
+// The temperatures a draft can use: always the central ones in Settings.
+const draftModes = d => settings().schedule?.modes || {};
 // The temperature chosen for Away, "" for the schedule's Away one (also when the chosen one was removed).
 const awayTemp = d => { const v = d.options.away_temperature; return v && v !== "away" && draftModes(d)[v] ? v : ""; };
 function awayTempOptions(d){
@@ -708,9 +710,10 @@ const personName = eid => st(eid)?.attributes?.friendly_name || eid;
 const MASTER = INPUTS.find(i => i.key === "master_entity");
 const settings = () => S.data?.settings || {};
 const clone = o => JSON.parse(JSON.stringify(o));
-// A custom schedule without its profiles, and with the central ones attached for editing.
-const ownPart = sc => { const { profiles, ...rest } = sc; return rest; };
-const withProfiles = sc => ({ ...clone(ownPart(sc)), profiles: clone(settings().schedule?.profiles || []) });
+// A custom schedule holds only its week and overrides. For editing, the central
+// temperatures and profiles (Settings) are attached; they are never saved with it.
+const ownPart = sc => { const { profiles, modes, ...rest } = sc; return rest; };
+const withShared = sc => ({ ...clone(ownPart(sc)), modes: clone(settings().schedule?.modes || {}), profiles: clone(settings().schedule?.profiles || []) });
 // A new id for a profile.
 const newProfileId = () => "p" + Date.now().toString(36) + Math.floor(Math.random() * 36 * 36).toString(36);
 // JSON with sorted keys, so a draft and the saved schedule compare equal whatever their key order.
@@ -842,6 +845,13 @@ const sch = (() => {
   }
   function renderModes(){
     const modes = sc().modes, n = Object.keys(modes).length;
+    $("#sch-tsum").innerHTML = Object.values(modes).map(m => `<span><i class="sdot" style="--c:${m.color}"></i>${esc(m.name)}<small>${m.temp == null ? "off" : m.temp.toFixed(1) + "°"}</small></span>`).join("");
+    // On a thermostat they are shown, not edited: they are shared by all thermostats.
+    if (S.view !== "settings") {
+      $("#sch-modes").innerHTML = `<div class="tsum ro">${$("#sch-tsum").innerHTML}</div>
+        <p class="hint">Temperatures are shared by all thermostats. <button class="lnk" data-sa="tosettings">Change them in Settings</button></p>`;
+      return;
+    }
     $("#sch-modes").innerHTML = Object.entries(modes).map(([k, m]) => {
       const fixed = SCH_FIXED.includes(k);
       return `<div class="smode" style="--c:${m.color}">
@@ -851,13 +861,12 @@ const sch = (() => {
       <label class="fan" title="A/C panel light at the start of this temperature's periods">${svg(P.bulb)}<select data-sx="light" data-k="${k}" aria-label="${esc(m.name)} A/C panel light">${LIGHT_STATES.map(([v, l]) => `<option value="${v}" ${(m.light || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <div class="sw">${SCH_SWATCH.map(c => `<button style="background:${c}" data-sa="color" data-k="${k}" data-v="${c}" aria-pressed="${c.toLowerCase() === m.color.toLowerCase()}" aria-label="Color ${c}"></button>`).join("")}</div></div>`;
     }).join("") + (n < 20 ? `<button class="addmode" data-sa="addmode">+ Add temperature</button>` : "");
-    $("#sch-tsum").innerHTML = Object.values(modes).map(m => `<span><i class="sdot" style="--c:${m.color}"></i>${esc(m.name)}<small>${m.temp == null ? "off" : m.temp.toFixed(1) + "°"}</small></span>`).join("");
   }
   function setFold(v){
     U.folded = v;
     $("#sch-tfold").setAttribute("aria-expanded", String(!v));
     $("#sch-tbody").hidden = v; $("#sch-tsum").hidden = !v; $("#sch-tcard").classList.toggle("closed", v);
-    $("#sch-tsub").textContent = v ? `${Object.keys(sc().modes).length} temperatures` : "each one has its own color in the schedule";
+    $("#sch-tsub").textContent = v ? `${Object.keys(sc().modes).length} temperatures` : S.view === "settings" ? "shared by all thermostats; each one has its own color in the schedule" : "set in Settings";
     try { localStorage.setItem("magnolia_thermostat.temps_folded", v ? "1" : "0"); } catch (_) { /* private mode */ }
   }
   // Folded, the Overrides card shows only the overrides that are active now or still to come.
@@ -1101,7 +1110,7 @@ const sch = (() => {
     const anchor = $(`.sch .sg[data-day="${d}"][data-i="${i}"]`);
     open(anchor, `<h5>${esc(rowName(d))} · ${hm(g.s)} – ${hm(e)}</h5>
       ${Object.entries(sc().modes).map(([k, m]) => `<button class="mi" data-sa="setmode" data-m="${k}"><span class="ck">${k === g.m ? "✓" : ""}</span><span class="sdot" style="--c:${m.color}"></span>${esc(m.name)}<span class="t">${tTxt(m)}</span></button>`).join("")}
-      ${Object.keys(sc().modes).length < 20 ? `<button class="mi add" data-sa="newmode"><span class="ck">+</span>New temperature…</button><div id="sch-nf"></div>` : ""}
+      ${Object.keys(sc().modes).length < 20 ? `<button class="mi add" data-sa="newmode"><span class="ck">+</span>New temperature…</button><div id="sch-nf"></div>${S.view === "settings" ? "" : `<p class="pnote">Temperatures are shared by all thermostats: a new one is saved to Settings right away.</p>`}` : ""}
       <div class="sep"></div>
       <button class="mi" data-sa="split" data-t="${t}" ${t - g.s < 15 || e - t < 15 ? "disabled" : ""}><span class="ck"></span>Split at ${hm(t)}</button>
       <button class="mi" data-sa="remove" ${segs.length < 2 ? "disabled" : ""}><span class="ck"></span>Remove this period</button>`, "Period", x0);
@@ -1156,17 +1165,19 @@ const sch = (() => {
   /* --- actions --- */
   const A = {
     fold: () => setFold(!U.folded),
+    tosettings: () => { closePop(); S.stab = "schedule"; openSettings(); },
     ovfold: () => setOvFold(!U.ovFolded),
     temp: b => { const m = sc().modes[b.dataset.k]; m.temp = Math.min(35, Math.max(5, Math.round((m.temp + Number(b.dataset.d)) * 10) / 10)); edit(); },
     color: b => { sc().modes[b.dataset.k].color = b.dataset.v; edit(); },
     addmode: () => { const id = "m" + Date.now().toString(36); sc().modes[id] = { name:"New temperature", temp:20, color:unusedColor() }; edit(); const n = $(`#sch-nm-${id}`); if (n) { n.focus(); n.select(); } },
     delmode: b => {
       const k = b.dataset.k, s = sc(), name = s.modes[k].name;
-      const used = s.days.some(dd => dd.some(g => g.m === k)) || s.profiles.some(p => p.segs.some(g => g.m === k));
+      const rooms = (S.data?.thermostats || []).filter(t => t.options.custom_schedule && (t.options.schedule?.days || []).some(dd => dd.some(g => g.m === k))).map(t => t.title);
+      const used = rooms.length || s.days.some(dd => dd.some(g => g.m === k)) || s.profiles.some(p => p.segs.some(g => g.m === k));
       snapshot(); delete s.modes[k];
       const fix = segs => merge(segs.map(g => g.m === k ? { ...g, m:"off" } : g));
       s.days = s.days.map(fix); s.profiles.forEach(p => { p.segs = fix(p.segs); });
-      edit(); toastUndo(used ? `Deleted ${name}; its periods are now Off` : `Deleted ${name}`);
+      edit(); toastUndo(used ? `Deleted ${name}; its periods${rooms.length ? `, also in ${rooms.join(", ")},` : ""} are now Off once saved` : `Deleted ${name}`);
     },
     seg: (b, e) => {
       const d = rk(b.dataset.day), i = +b.dataset.i, at = e.detail ? minAt(b.parentNode, e.clientX) : null, x = e.detail ? e.clientX : null;
@@ -1315,9 +1326,13 @@ const sch = (() => {
       const name = U.pop.querySelector("#sch-nfname").value.trim(); if (!name) return;
       const temp = Math.min(35, Math.max(5, Math.round((Number(U.pop.querySelector("#sch-nftemp").value) || 20) * 2) / 2));
       const id = "m" + Date.now().toString(36), i = +U.pop.dataset.i;
-      sc().modes[id] = { name, temp, color:U.pop.querySelector("#sch-nfcol").value };
-      mutate(d, () => { segsOf(d)[i].m = id; setSegs(d, merge(segsOf(d))); });
-      closePop(); edit(); toastUndo(`Added ${name} (${temp.toFixed(1)} °C)`);
+      if (Object.values(sc().modes).some(m => m.name.toLowerCase() === name.toLowerCase())) { toastUndo(`There is already a temperature called ${name}`); return; }
+      const mode = { name, temp, color:U.pop.querySelector("#sch-nfcol").value, fan:null, light:null };
+      const use = () => { mutate(d, () => { segsOf(d)[i].m = id; setSegs(d, merge(segsOf(d))); }); edit(); };
+      closePop();
+      // On a thermostat, the temperature goes to the central ones in Settings at once.
+      if (S.view !== "settings") { saveSharedMode(id, mode).then(ok => { if (ok && sc()?.modes[id]) use(); }); return; }
+      sc().modes[id] = mode; use(); toastUndo(`Added ${name} (${temp.toFixed(1)} °C)`);
     }
   });
   root.addEventListener("keydown", e => {
@@ -1886,6 +1901,13 @@ async function load(){
   const t = thermo(S.sel);
   if (!t) S.draft = null;
   else if (!S.draft || S.draft.id !== t.entry_id || !keep) S.draft = newDraft(t);
+  // A kept custom schedule follows the central temperatures: a removed one's periods become Off.
+  const modes = settings().schedule?.modes;
+  if (S.draft?.schedule && modes) {
+    const sc = S.draft.schedule;
+    sc.modes = clone(modes);
+    sc.days = sc.days.map(dd => dd.map(g => modes[g.m] ? g : { ...g, m:"off" }).filter((g, i, a) => i === 0 || g.m !== a[i - 1].m));
+  }
 }
 async function initialLoad(){
   S.loading = true; S.loadErr = null; render();
@@ -1999,6 +2021,17 @@ async function saveSharedProfile(profile){
   if (S.draft?.schedule) put(S.draft.schedule.profiles);
   render();
 }
+// Add a central temperature (made on a custom schedule) to Settings right away.
+// Unsaved edits on either screen are kept, and get the temperature too.
+async function saveSharedMode(id, mode){
+  const saved = settings().schedule; if (!saved) return false;
+  const ok = await act(() => api("PATCH", "magnolia_thermostat/settings", { schedule:{ ...saved, modes:{ ...saved.modes, [id]:clone(mode) } } }), `Saved temperature ${mode.name} to Settings`);
+  if (!ok) return false;
+  if (S.sdraft?.schedule) S.sdraft.schedule.modes[id] = clone(mode);
+  if (S.draft?.schedule) S.draft.schedule.modes[id] = clone(mode);
+  render();
+  return true;
+}
 function openSettings(){
   // Unsaved settings are kept when coming back from a thermostat.
   if (S.view !== "settings") { S.view = "settings"; S.error = null; if (S.data && !settingsDirty()) S.sdraft = newSettingsDraft(); }
@@ -2108,7 +2141,7 @@ function bind(el){
     case "area": if (d) { d.area_id = v; updateDraftUi(); } break;
     case "custom": if (d && d.custom !== el.checked) {
       // Start a new custom schedule as a copy of the global one.
-      d.custom = el.checked; if (d.custom && !d.schedule && settings().schedule) d.schedule = withProfiles(settings().schedule);
+      d.custom = el.checked; if (d.custom && !d.schedule && settings().schedule) d.schedule = withShared(settings().schedule);
       render();
     } break;
     case "s.master": if (S.sdraft) { S.sdraft.master = v; updateSettingsUi(); } break;
