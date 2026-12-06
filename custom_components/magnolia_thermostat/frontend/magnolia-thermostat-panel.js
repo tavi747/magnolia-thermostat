@@ -55,6 +55,16 @@ label.l,.fl{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;te
 .in[aria-invalid="true"]{border-color:var(--ct-danger)}
 select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a97a6' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:20px}
 .hint{font-size:13px;color:var(--text2);margin:6px 0 0;overflow-wrap:anywhere}
+/* Entity suggestions: our own list, since iOS shows no <datalist> dropdown. */
+.sugg{list-style:none;margin:6px 0 0;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);
+  max-height:min(260px,40vh);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+.sugg li{display:flex;flex-direction:column;gap:1px;padding:9px 10px;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sugg li[aria-selected="true"],.sugg li:hover{background:var(--ct-soft)}
+.sugg li.cur .se::after{content:" ✓";color:var(--accent)}
+.sugg .sn{font-size:14px;color:var(--text);overflow-wrap:anywhere}
+.sugg .se{font-family:var(--mono);font-size:12.5px;color:var(--text2);overflow-wrap:anywhere}
+.sugg mark{background:none;color:var(--accent);font-weight:600}
+.sugg .more,.sugg .none{cursor:default;font-size:13px;color:var(--text2);background:none!important}
 .hint .bad{color:var(--ct-danger);font-weight:600}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 @media (max-width:520px){.grid2{grid-template-columns:1fr}}
@@ -1204,15 +1214,13 @@ function renderSettings(head, body, backBtn){
     <li class="row"><div class="rtop"><span class="ico">${svg(P.power)}</span>
         <span class="rtxt"><span class="rname">Master heat switch</span><span class="rsub">${esc(MASTER.hint)} New thermostats start with it; each one can still use another.</span></span>
         <span class="chip" data-slive></span></div>
-      <input class="in mono" type="text" id="s-master" list="dl-master_entity" data-bind="s.master" value="${esc(d.master)}" placeholder="No default (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-      <datalist id="dl-master_entity">${candidates("master_entity").map(c => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>
+      <input class="in mono" type="text" id="s-master" data-cands="master_entity" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="s.master" value="${esc(d.master)}" placeholder="No default (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <p class="hint" id="sh-master"></p></li></ul>`;
   h += `<div class="sechead"><h3>A/C</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
     <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
         <span class="rtxt"><span class="rname">Outdoor temperature sensor</span><span class="rsub">In Auto mode, an A/C starts heating only while it is colder outside than the heating limit, and starts cooling only while it is warmer than the cooling limit. Below the heating limit it never cools, in any mode. Without it, the room temperature alone decides.</span></span>
         <span class="chip" data-olive></span></div>
-      <input class="in mono" type="text" id="s-outdoor" list="dl-outdoor_entity" data-bind="s.outdoor" value="${esc(d.outdoor)}" placeholder="Not used (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-      <datalist id="dl-outdoor_entity">${candidates("outdoor_entity").map(c => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>
+      <input class="in mono" type="text" id="s-outdoor" data-cands="outdoor_entity" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="s.outdoor" value="${esc(d.outdoor)}" placeholder="Not used (leave empty)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       <p class="hint" id="sh-outdoor"></p>
       <div class="grid2" style="margin-top:12px">
         <div class="field"><label class="l" for="s-heat-below">A/C heats when outside is below (°C)</label>
@@ -1297,8 +1305,7 @@ function statusHtml(t){
 }
 
 function entityInput(id, key, value, optional){
-  return `<input class="in mono" type="text" id="${esc(id)}" list="dl-${esc(key)}" data-bind="input" data-key="${esc(key)}" value="${esc(value)}" placeholder="${optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-    <datalist id="dl-${esc(key)}">${candidates(key).map(c => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>`;
+  return `<input class="in mono" type="text" id="${esc(id)}" data-cands="${esc(key)}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="input" data-key="${esc(key)}" value="${esc(value)}" placeholder="${optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`;
 }
 function areaSelect(id, bind, value){
   return `<select class="in" id="${esc(id)}" data-bind="${bind}"><option value="">No area</option>${S.data.areas.map(a => `<option value="${esc(a.area_id)}" ${a.area_id === value ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`;
@@ -1359,8 +1366,7 @@ function renderSheet(){
     body = `<div class="grid2"><div class="field"><label class="l" for="n-name">Room name</label><input class="in" id="n-name" data-bind="n.name" value="${esc(n.name)}" placeholder="e.g. Kitchen" autocomplete="off"></div>
         <div class="field"><label class="l" for="n-area">Area</label>${areaSelect("n-area", "n.area", n.area_id)}</div></div>` +
       NEW_INPUTS.map(i => `<div class="field"><label class="l" for="n-in-${i.key}">${esc(i.group === "floor" ? "Underfloor heating " + i.label.toLowerCase() : i.label)}${i.optional ? " (optional)" : ""}</label>
-        <input class="in mono" type="text" id="n-in-${i.key}" list="ndl-${i.key}" data-bind="n.input" data-key="${i.key}" value="${esc(n.text[i.key] || "")}" placeholder="${i.optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" spellcheck="false">
-        <datalist id="ndl-${i.key}">${candidates(i.key).map(c => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>
+        <input class="in mono" type="text" id="n-in-${i.key}" data-cands="${i.key}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="n.input" data-key="${i.key}" value="${esc(n.text[i.key] || "")}" placeholder="${i.optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" spellcheck="false">
         <p class="hint" id="nh-${i.key}">${esc(i.hint)}</p></div>`).join("") +
       `<div class="grid2"><div class="field"><label class="l" for="n-dev">Deviation (°C)</label><input class="in" id="n-dev" type="number" step="0.1" min="0.1" max="5" data-bind="n.param" data-key="deviation" value="${esc(n.options.deviation)}"></div>
         <div class="field"><label class="l" for="n-grace">Window grace time (s)</label><input class="in" id="n-grace" type="number" step="1" min="0" max="3600" data-bind="n.param" data-key="window_grace" value="${esc(n.options.window_grace)}"></div></div>
@@ -1605,6 +1611,92 @@ function bind(el){
 root.addEventListener("input", e => { if (e.target.dataset?.bind) bind(e.target); });
 $("#dscroll").addEventListener("scroll", sch.onScroll, { passive:true });
 root.addEventListener("change", e => { if (e.target.dataset?.bind) bind(e.target); });
+/* ---------- entity suggestions ---------- */
+const sugg = (() => {
+  const MAX = 60;
+  let inp = null, list = null, items = [], active = -1, closeTimer = 0, picking = false;
+  const tokens = q => q.toLowerCase().split(/\s+/).filter(Boolean);
+  const mark = (text, toks) => {
+    let h = esc(text);
+    for (const t of toks) h = h.replace(new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), m => `<mark>${m}</mark>`);
+    return h;
+  };
+  function close(){
+    clearTimeout(closeTimer);
+    if (list) list.remove();
+    if (inp) { inp.setAttribute("aria-expanded", "false"); inp.removeAttribute("aria-activedescendant"); }
+    inp = list = null; items = []; active = -1;
+  }
+  function show(el){
+    clearTimeout(closeTimer);
+    if (inp !== el) { close(); inp = el; }
+    const all = candidates(el.dataset.cands), v = el.value.trim();
+    // A value that is already a valid choice shows the whole list, to pick another.
+    const exact = all.some(c => c.entity_id === v), toks = exact ? [] : tokens(v);
+    const hits = all.filter(c => { const hay = (c.entity_id + " " + c.name).toLowerCase(); return toks.every(t => hay.includes(t)); });
+    items = hits.slice(0, MAX);
+    if (!list) {
+      list = document.createElement("ul");
+      list.className = "sugg"; list.setAttribute("role", "listbox"); list.id = "sugg-list";
+      // Keep the focus in the input while choosing.
+      list.addEventListener("mousedown", e => e.preventDefault());
+      list.addEventListener("click", e => { const li = e.target.closest("li[data-i]"); if (li) pick(+li.dataset.i); });
+      el.insertAdjacentElement("afterend", list);
+      el.setAttribute("aria-controls", list.id);
+    }
+    el.setAttribute("aria-expanded", "true");
+    active = -1;
+    list.innerHTML = items.map((c, i) => `<li role="option" id="sugg-${i}" data-i="${i}" aria-selected="false"${c.entity_id === v ? ' class="cur"' : ""}>
+        <span class="sn">${mark(c.name, toks)}</span><span class="se">${mark(c.entity_id, toks)}</span></li>`).join("") +
+      (!items.length ? `<li class="none">${all.length ? "No matching entity" : "No entities of this kind"}</li>`
+        : hits.length > MAX ? `<li class="more">${hits.length - MAX} more: keep typing to narrow the list</li>` : "");
+    keepVisible();
+  }
+  // Scroll the list above the on-screen keyboard.
+  function keepVisible(){
+    requestAnimationFrame(() => {
+      if (!list) return;
+      const vv = window.visualViewport, limit = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const over = list.getBoundingClientRect().bottom - limit + 8;
+      const sc = list.closest("#dscroll, .sbody, .scroll");
+      if (over > 0 && sc) sc.scrollTop += Math.min(over, Math.max(0, inp.getBoundingClientRect().top - 80));
+    });
+  }
+  function pick(i){
+    const c = items[i]; if (!c || !inp) return;
+    const el = inp;
+    el.value = c.entity_id;
+    close();
+    picking = true; // the events below must not open the list again
+    el.dispatchEvent(new Event("input", { bubbles:true, composed:true }));
+    el.dispatchEvent(new Event("change", { bubbles:true, composed:true }));
+    picking = false;
+  }
+  function move(d){
+    if (!items.length) return;
+    active = (active + d + items.length) % items.length;
+    list.querySelectorAll("li[data-i]").forEach((li, i) => li.setAttribute("aria-selected", i === active ? "true" : "false"));
+    const li = list.querySelector(`#sugg-${active}`);
+    if (li) { li.scrollIntoView({ block:"nearest" }); inp.setAttribute("aria-activedescendant", li.id); }
+  }
+  root.addEventListener("focusin", e => { if (e.target.dataset?.cands) show(e.target); });
+  root.addEventListener("focusout", e => {
+    if (e.target !== inp) return;
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => { if (inp && root.activeElement !== inp) close(); }, 200);
+  });
+  root.addEventListener("click", e => { if (e.target.dataset?.cands && !list) show(e.target); });
+  root.addEventListener("input", e => { if (!picking && e.target.dataset?.cands && e.target === root.activeElement) show(e.target); });
+  // Capture: runs before the panel's own Escape handling.
+  root.addEventListener("keydown", e => {
+    if (!inp || e.target !== inp) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (!list) show(inp); move(e.key === "ArrowDown" ? 1 : -1); e.preventDefault(); }
+    else if (e.key === "Enter" && active >= 0) { pick(active); e.preventDefault(); }
+    else if (e.key === "Escape" && list) { close(); e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  return { close };
+})();
+
 root.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
   if (sch.closePop()) { e.preventDefault(); return; }
