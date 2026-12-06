@@ -768,7 +768,7 @@ const sch = (() => {
     <div class="card" id="sch-tcard"><button class="tsum" id="sch-tsum" data-sa="fold" aria-label="Show temperatures"></button><div id="sch-tbody"><div class="modes" id="sch-modes"></div></div></div>
     <div class="sechead"><h3>Week schedule</h3><span class="rsub">${scope}</span></div>
     <div class="card"><div class="week" id="sch-week"></div>
-      <p class="hint">Drag a handle to move a switch time in 15-minute steps (arrow keys work too). Click a period to change its temperature; double-click it to split it where you clicked.</p></div>
+      <p class="hint">Drag a handle to move a switch time in 15-minute steps (arrow keys work too). Click a period to change its temperature; double-click it to split it where you clicked. Double-click a handle (or press Delete on it) to remove that switch and join the two periods.</p></div>
     <div class="sechead"><button class="fold" id="sch-ofold" data-sa="ovfold" aria-controls="sch-obody"><span class="chev" aria-hidden="true">▾</span><h3>Overrides</h3></button><span class="rsub" id="sch-osub"></span></div>
     <div class="card" id="sch-ocard"><button class="tsum" id="sch-osum" data-sa="ovfold" aria-label="Show overrides"></button><div id="sch-obody">
       <div class="ovgrid"><div>
@@ -919,7 +919,7 @@ const sch = (() => {
     return `<div class="sch" id="sch-prof">
     <div class="sechead"><h3>Day profiles</h3><span class="rsub">plans for a whole day: apply them to weekdays, or use them in overrides</span></div>
     <div class="card"><div class="week" id="sch-plist"></div>
-      <p class="hint">Edit a profile like a day of the week: drag a handle, click a period to change its temperature, double-click to split it. Weekdays that show a profile change with it. ${esc(sc()?.profiles.find(p => p.locked)?.name || "All day off")} is always Off and can't be removed.</p></div>
+      <p class="hint">Edit a profile like a day of the week: drag a handle, click a period to change its temperature, double-click it to split it, double-click a handle to join two periods. Weekdays that show a profile change with it. ${esc(sc()?.profiles.find(p => p.locked)?.name || "All day off")} is always Off and can't be removed.</p></div>
     <div class="sechead"><h3>Add a profile</h3></div>
     <div class="card"><form class="padd" id="sch-addprof">
       <input class="in" id="sch-newpname" placeholder="Profile name, e.g. Holidays" required maxlength="40" autocomplete="off" aria-label="Profile name">
@@ -1041,6 +1041,21 @@ const sch = (() => {
       <button class="mi" data-sa="remove" ${segs.length < 2 ? "disabled" : ""}><span class="ck"></span>Remove this period</button>`, "Period", x0);
     U.pop.dataset.d = d; U.pop.dataset.i = i;
   }
+  // Removing switch `i` joins the periods on either side: keep the left or the right one's temperature.
+  function joinMenu(d, i){
+    const segs = segsOf(d), a = segs[i - 1], b = segs[i], from = a.s, to = ends(segs, i);
+    // Same temperature on both sides (a fresh split): nothing to choose.
+    if (a.m === b.m) { join(d, i, "left"); edit(); flash([d]); return; }
+    const row = (side, g, arrow) => { const m = modeOf(g.m); return `<button class="mi" data-sa="join" data-keep="${side}"><span class="ck">${arrow}</span><span class="sdot" style="--c:${m.color}"></span>${esc(m.name)}<span class="t">${tTxt(m)}</span></button>`; };
+    const anchor = $(`.sch .hdl[data-day="${d}"][data-i="${i}"]`);
+    open(anchor, `<h5>${esc(rowName(d))} · remove the switch at ${hm(b.s)}</h5>
+      <p class="pnote">${hm(from)} – ${hm(to)} becomes one period. Keep:</p>
+      ${row("left", a, "←")}${row("right", b, "→")}`, "Remove switch");
+    U.pop.dataset.d = d; U.pop.dataset.i = i;
+  }
+  function join(d, i, keep){
+    mutate(d, () => { const segs = segsOf(d); segs[i - 1].m = keep === "right" ? segs[i].m : segs[i - 1].m; segs.splice(i, 1); setSegs(d, merge(segs)); });
+  }
   function newModeForm(){
     const w = U.pop && U.pop.querySelector("#sch-nf"); if (!w) return;
     w.innerHTML = `<form class="nf" id="sch-nfform"><input class="in" id="sch-nfname" placeholder="Name, e.g. Comfort" required maxlength="40" autocomplete="off"><input class="in" id="sch-nftemp" type="number" min="5" max="35" step="0.5" value="20" aria-label="Temperature °C"><input type="color" id="sch-nfcol" value="${unusedColor()}" aria-label="Color"><button class="btn primary sm" type="submit">Add and use here</button></form>`;
@@ -1097,6 +1112,7 @@ const sch = (() => {
     close: () => closePop(),
     setmode: b => { const d = rk(U.pop.dataset.d), i = +U.pop.dataset.i; mutate(d, () => { segsOf(d)[i].m = b.dataset.m; setSegs(d, merge(segsOf(d))); }); closePop(); edit(); },
     newmode: () => newModeForm(),
+    join: b => { const d = rk(U.pop.dataset.d), i = +U.pop.dataset.i; join(d, i, b.dataset.keep); closePop(); edit(); flash([d]); },
     split: b => { const d = rk(U.pop.dataset.d), i = +U.pop.dataset.i; mutate(d, () => splitAt(d, i, +b.dataset.t)); closePop(); edit(); },
     remove: () => { const d = rk(U.pop.dataset.d), i = +U.pop.dataset.i; mutate(d, () => { const segs = segsOf(d); if (i === 0) segs[1].s = 0; segs.splice(i, 1); setSegs(d, merge(segs)); }); closePop(); edit(); },
     apply: b => { const d = +U.pop.dataset.d, p = sc().profiles[+b.dataset.p]; snapshot(); sc().days[d] = clone(p.segs); closePop(); edit(); flash([d]); toastUndo(`${SCH_DAYS[d]} now uses ${p.name}`); },
@@ -1183,6 +1199,8 @@ const sch = (() => {
     const fn = A[b.dataset.sa]; if (fn) { e.preventDefault(); fn(b, e); }
   });
   root.addEventListener("dblclick", e => {
+    const h = e.target.closest(".sch .hdl");
+    if (h && sc()) { e.preventDefault(); closePop(); joinMenu(rk(h.dataset.day), +h.dataset.i); return; }
     const s = e.target.closest(".sch .sg"); if (!s || !s.dataset.day || !sc()) return;
     clearTimeout(U.clickT); closePop();
     const d = rk(s.dataset.day);
@@ -1238,6 +1256,7 @@ const sch = (() => {
   });
   root.addEventListener("keydown", e => {
     const h = e.target.closest && e.target.closest(".sch .hdl");
+    if (h && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); closePop(); joinMenu(rk(h.dataset.day), +h.dataset.i); return; }
     if (h && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault(); const d = rk(h.dataset.day), i = +h.dataset.i;
       mutate(d, () => setSwitch(d, i, segsOf(d)[i].s + (e.key === "ArrowLeft" ? -15 : 15)));
