@@ -1,7 +1,7 @@
 """A thermostat's switches.
 
 Override lets it be controlled by hand instead of by its schedule. Away tells
-it that nobody is in the room, so it uses the Away temperature. The device
+it that nobody is in the room, so it uses its away temperature. The device
 switches turn the use of the underfloor relay, A/C heating and A/C cooling on or
 off; they are stored in the entry's options and apply at once.
 """

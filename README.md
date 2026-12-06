@@ -123,32 +123,24 @@ While a thermostat follows its schedule, its target temperature and mode cannot 
 
 ### Away
 
-Each thermostat has an **Away** switch (`switch.<name>_away`, the house button on the dashboard card, or the Away switch next to Override on its page in the **Thermostats** panel; both are hidden while the thermostat is off, unless the room is away already). Turn it on when the room's occupant leaves: the thermostat uses the schedule's **Away** temperature (its target, A/C fan and panel light) instead of the period in effect, and stays there however the schedule changes, until you turn Away off again. A thermostat with a custom schedule uses the Away temperature of its own schedule. Like an Away period, it turns on a thermostat that the schedule had turned off.
+Each thermostat has an **Away** switch (`switch.<name>_away`, the house button on the dashboard card, or the Away switch next to Override on its page in the **Thermostats** panel; both are hidden while the thermostat is off, unless the room is away already). Turn it on when the room's occupant leaves: the thermostat uses its **away temperature** (its target, A/C fan and panel light) instead of the period in effect, and stays there however the schedule changes, until you turn Away off again. The away temperature is the schedule's **Away** temperature unless you choose another one under **Room owners → While away** on the thermostat's General tab (for example Sleep, or Off to turn heating off). A thermostat with a custom schedule uses the temperatures of its own schedule; if the chosen one is removed, it uses Away again. Like an Away period, it turns on a thermostat that the schedule had turned off.
 
 For example, Bedroom North is Active from 08:00 to 22:30. Its occupant leaves at 11:30 and presses Away: the room goes to 15 °C at once. Back at 16:00, they press Away again and the room returns to Active.
 
 - Turning Away **on** also turns Override off, so a room left on manual control doesn't keep heating for nobody. You can still turn Override on meanwhile.
 - Turning Away **off** returns the thermostat to its schedule at once: it applies the period in effect now as if it had just started, so the A/C gets that period's setpoint, fan and light. **Apply schedule** turns Away off too.
-- Away is remembered across restarts. The climate entity's `away_source` attribute tells who set it last (`manual` for the switch, the card and automations) and `away_since` when.
+- Away is remembered across restarts. The climate entity's `away_source` attribute tells who set it last (`manual` for the switch, the card and automations, `presence` for the room owners) and `away_since` when.
 
-To follow the occupant automatically, use an automation with their person entity:
+#### Room owners
 
-```yaml
-triggers:
-  - trigger: state
-    entity_id: person.alex
-    to: not_home
-    for: "00:10:00"
-    id: away
-  - trigger: state
-    entity_id: person.alex
-    to: home
-    id: home
-actions:
-  - action: "switch.turn_{{ 'on' if trigger.id == 'away' else 'off' }}"
-    target:
-      entity_id: switch.bedroom_north_away
-```
+On a thermostat's **General** tab, under **Room owners**, check the people (Home Assistant `person` entities) who use the room. Each shows whether they are home now. Then, **when all room owners are away**:
+
+- **Turn Away on** (on by default): once the last of them has left home, after the **delay** (in minutes, 0 to 240; 0 turns it on at once). A person in another zone counts as away; one whose state is unknown or unavailable counts as neither, and nothing happens until it is known. If one of them comes back during the delay, Away stays off.
+- **Turn Away off when one of them is back** (on by default): the schedule resumes, however Away was turned on.
+
+The owners act only when they come and go. Turning Away off by hand while they are all out lasts until one of them is back and they all leave again; turning it on by hand while someone is home works as before. After a restart, Away stays as it was. Choosing room owners while they are all out turns Away on (after the delay).
+
+The climate entity has the attributes `room_owners`, `owners_home` (those at home) and `away_at` (while they are all out and Away waits out its delay, when it turns on). The thermostat's page shows them on its status, for example *Home: Alex* or *All room owners away · Away at 14:05*.
 
 To return a thermostat to its schedule right away, press **Apply schedule** (on its page, next to Override, or the `button.<name>_apply_schedule` entity, also usable in automations). It turns Override off and applies the period that is active now as if it had just started: the thermostat takes the period's target and mode, and the A/C gets the period's mode, setpoint and fan, taking over an A/C set by hand (with On/off control it is switched off instead when the room needs nothing).
 
@@ -195,7 +187,7 @@ Each room's device has these entities:
 | Underfloor heating, A/C heating, A/C cooling (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |
 | A/C control (configuration select) | A/C regulates itself, or On/off by room sensor. Exists only with an A/C. |
 | Apply schedule (button) | Turns Override off and applies the current schedule period now, including the A/C's settings. |
-| Away (switch) | On while nobody is in the room: the thermostat uses the Away temperature until it is turned off. See [Away](#away). |
+| Away (switch) | On while nobody is in the room: the thermostat uses its away temperature until it is turned off. The room owners can turn it on and off. See [Away](#away). |
 | Deviation, Window grace time, Cooling offset, A/C restart delay, A/C minimum run time (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. The A/C ones exist only with an A/C. |
 | Underfloor, A/C and Total power, current, voltage, energy this month and energy today (sensors) | Show the optional measurement inputs, with the source's unit. They exist only for the inputs that are set. The energy sensors have no state class, so they don't appear a second time in the Energy dashboard: use the original sensors there. |
 
@@ -221,7 +213,8 @@ The card shows:
 
   An icon whose device the thermostat doesn't have is hidden. Change an icon with `icons`, for example `icons: {floor: mdi:heating-coil}`. Change the colors with the CSS variables `--ct-icon-heat`, `--ct-icon-cool`, `--ct-icon-dry` and `--ct-icon-fan`.
 - **− / +** to change the target temperature, and a power button to turn the thermostat on (Auto when it has it, else Heat) or off. Quick taps are sent as a single change.
-- **Away** (the house button): turns the room's [Away](#away) switch on or off. It is filled while the room is away, and the target shows *Away · until you're back*. It is hidden while the thermostat is off (unless the room is away already).
+- **Away** (the house button): turns the room's [Away](#away) switch on or off. It is filled while the room is away, and the target shows the away temperature's name, such as *Away · until you're back*. It follows the [room owners](#room-owners) too: while they are all out and Away is off, it is outlined, with a clock that pulses while Away waits out its delay (its tooltip says when it turns on). It is hidden while the thermostat is off (unless the room is away already).
+- **Room owners** (the chip at the top, next to Presence): who of the room's owners is home (*Alex*, or *3 home*), or *All away*, in the Away color. Its tooltip lists each owner's state; select it to open the first owner at home. Hidden when the room has no owners.
 - **Apply schedule** (the calendar button next to Override): turns Override off and applies the current schedule period now, including the A/C's mode, setpoint and fan. It appears when the thermostat has the Apply schedule button entity.
 
 The card finds the window, relay, master switch and measurement sensors on the thermostat's device, so `entity` is the only required option. Select a tile or the window indicator to open its entity.
@@ -238,7 +231,7 @@ The card finds the window, relay, master switch and measurement sensors on the t
 | `fields` | `temperature`, `target`, `fan`, `power`, `energy_month`, `cost_month`, `window` | Tiles to show, in this order. A tile whose entity doesn't exist is hidden. |
 | `step` | `0.5` | Target change per tap of − or +. |
 | `decimals` | `2` | Most decimals shown on numeric tiles, from 0 to 2. Values above 2 are treated as 2. A sensor's own display precision is used when it is lower. |
-| `show_status`, `show_window`, `show_request`, `show_presence`, `show_controls`, `show_apply`, `show_away`, `animations` | `true` | Show or hide each part. `show_apply` is the Apply schedule button, `show_away` the Away button. |
+| `show_status`, `show_window`, `show_request`, `show_presence`, `show_owners`, `show_controls`, `show_apply`, `show_away`, `animations` | `true` | Show or hide each part. `show_owners` is the room owners chip, `show_apply` the Apply schedule button, `show_away` the Away button. |
 | `price` | | Price per kWh, for the cost tiles. |
 | `price_entity` | | Entity holding the price per kWh. Used instead of `price`. |
 | `currency` | Home Assistant's currency | Shown with the cost. |

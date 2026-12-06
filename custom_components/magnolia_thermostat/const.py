@@ -30,8 +30,28 @@ CONF_AC_COOL_ABOVE: Final = "ac_cool_above"
 # can be told apart from it.
 AWAY_SOURCE_MANUAL: Final = "manual"
 AWAY_SOURCE_PRESENCE: Final = "presence"
-# The schedule temperature a thermostat uses while its room is away.
+# The schedule temperature a thermostat uses while its room is away, unless
+# CONF_AWAY_TEMPERATURE names another one.
 AWAY_MODE: Final = "away"
+# Room owners (see away.py): the person entities of the people who use the room.
+# When all of them are away, the room can turn Away on by itself (after a
+# delay), and off again when one of them is back. The away temperature is the
+# schedule temperature the room uses while Away is on, however it was set.
+CONF_ROOM_OWNERS: Final = "room_owners"
+CONF_AWAY_ON_LEAVE: Final = "away_on_leave"
+CONF_HOME_ON_RETURN: Final = "home_on_return"
+CONF_AWAY_DELAY: Final = "away_delay"  # minutes
+CONF_AWAY_TEMPERATURE: Final = "away_temperature"
+AWAY_KEYS: Final = (
+    CONF_ROOM_OWNERS,
+    CONF_AWAY_ON_LEAVE,
+    CONF_HOME_ON_RETURN,
+    CONF_AWAY_DELAY,
+    CONF_AWAY_TEMPERATURE,
+)
+DEFAULT_AWAY_DELAY: Final = 0
+MAX_AWAY_DELAY: Final = 240
+MAX_ROOM_OWNERS: Final = 20
 # The global schedule (see schedule.py), edited in the panel's Settings screen.
 # A thermostat's options use the same key for its own schedule, which it follows
 # instead of the global one while CONF_CUSTOM_SCHEDULE is on.
@@ -198,6 +218,11 @@ ATTR_SOURCE_ENTITY: Final = "source_entity"
 ATTR_AWAY: Final = "away"
 ATTR_AWAY_SOURCE: Final = "away_source"
 ATTR_AWAY_SINCE: Final = "away_since"
+# The room owners (person entities), those of them at home, and while all of
+# them are away and Away waits out its delay, the ISO time it turns on.
+ATTR_ROOM_OWNERS: Final = "room_owners"
+ATTR_OWNERS_HOME: Final = "owners_home"
+ATTR_AWAY_AT: Final = "away_at"
 
 # Sidebar panel
 PANEL_URL_PATH: Final = "magnolia-thermostat"

@@ -169,6 +169,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .seg button[data-mode="auto"][aria-pressed="true"]{background:linear-gradient(90deg,var(--ct-heat),var(--ct-cool));color:#fff}
 .cbrow+.cbrow{margin-top:14px}
 .cbrow input:disabled+.rtxt{opacity:.5}
+.cbrow .chip{margin-left:auto;flex:none}
+.subh{margin:20px 0 12px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;font-weight:700}
+.subfield{margin:12px 0 0 36px;max-width:240px}
+.subfield .in:disabled{opacity:.5}
 .ctrls{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 .chips{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
 @media (max-width:520px){.status{grid-template-columns:1fr}}
@@ -535,6 +539,8 @@ const FAN_LEVELS = [["", "Unchanged"], ["auto", "Auto"], ["quiet", "Quiet"], ["l
 // A/C panel light of each schedule temperature, set at the start of its periods.
 const LIGHT_STATES = [["", "Light unchanged"], ["on", "Light on"], ["off", "Light off"]];
 const MODE_LABEL = { auto:"Auto", heat:"Heat", cool:"Cool", off:"Off" };
+// Room owners: how long all of them must be away before Away turns on, in minutes.
+const AWAY_DELAY = { min:0, max:240 };
 const OUTDOOR = { min:-30, max:45 };
 const TARGET = { min:5, max:35, step:0.1 };
 
@@ -623,6 +629,11 @@ function newDraft(t){
   for (const dv of DEVICES) options[dv.key] = options[dv.key] !== false;
   options.totals_enabled = !!options.totals_enabled;
   if (options.ac_control !== "on_off") options.ac_control = "setpoint";
+  options.room_owners = [...(t.options.room_owners || [])];
+  options.away_on_leave = t.options.away_on_leave !== false;
+  options.home_on_return = t.options.home_on_return !== false;
+  options.away_delay = t.options.away_delay ?? 0;
+  options.away_temperature = t.options.away_temperature || "";
   return { id:t.entry_id, name:t.title, area_id:t.area_id || "", options, text,
     custom: !!t.options.custom_schedule, schedule: t.options.schedule ? withProfiles(t.options.schedule) : null };
 }
@@ -637,6 +648,8 @@ function draftErrors(d){
   if (!d.name.trim()) e.name = "A name is required.";
   for (const i of INPUTS) { const err = !inactive(i, d) && inputError(i, d.text[i.key]); if (err) e[i.key] = err; }
   for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
+  const delay = num(d.options.away_delay);
+  if (delay === null || !Number.isInteger(delay) || delay < AWAY_DELAY.min || delay > AWAY_DELAY.max) e.away_delay = `Whole minutes, between ${AWAY_DELAY.min} and ${AWAY_DELAY.max}.`;
   if (!(d.text.heater_entity || "").trim() && !(acOn(d) && (d.text.ac_entity || "").trim())) e.devices = "Choose an underfloor heating relay, an A/C, or both.";
   return e;
 }
@@ -655,11 +668,41 @@ function draftChanges(d, t){
   for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
   if (d.options.ac_control !== (t.options.ac_control === "on_off" ? "on_off" : "setpoint")) opts.ac_control = d.options.ac_control;
   if (d.custom !== !!t.options.custom_schedule) opts.custom_schedule = d.custom;
+  // Room owners and Away.
+  if (canon([...d.options.room_owners].sort()) !== canon([...(t.options.room_owners || [])].sort())) opts.room_owners = d.options.room_owners;
+  for (const k of ["away_on_leave", "home_on_return"]) if (d.options[k] !== (t.options[k] !== false)) opts[k] = d.options[k];
+  { const v = num(d.options.away_delay); if (v !== null && v !== (t.options.away_delay ?? 0)) opts.away_delay = v; }
+  { const v = awayTemp(d); if (v !== (t.options.away_temperature || "")) opts.away_temperature = v || null; }
   // A custom schedule keeps no profiles: they are the central ones in Settings.
   if (d.schedule && canon(ownPart(d.schedule)) !== canon(t.options.schedule ? ownPart(t.options.schedule) : null)) opts.schedule = ownPart(d.schedule);
   if (Object.keys(opts).length) body.options = opts;
   return body;
 }
+
+/* ---------- room owners and Away ---------- */
+// The temperatures of the schedule a draft follows: its own, or the global one.
+const draftModes = d => (d.custom && d.schedule ? d.schedule.modes : settings().schedule?.modes) || {};
+// The temperature chosen for Away, "" for the schedule's Away one (also when the chosen one was removed).
+const awayTemp = d => { const v = d.options.away_temperature; return v && v !== "away" && draftModes(d)[v] ? v : ""; };
+function awayTempOptions(d){
+  const sel = awayTemp(d) || "away";
+  return Object.entries(draftModes(d)).map(([id, m]) => `<option value="${esc(id)}" ${id === sel ? "selected" : ""}>${esc(m.name)}${m.temp == null ? " · heating off" : ` · ${fmtT(m.temp)} °C`}${id === "away" ? " (default)" : ""}</option>`).join("");
+}
+// The people that may own a room: every person entity, and saved owners that no longer exist.
+function ownerList(d){
+  const people = candidates("room_owners").map(c => ({ entity_id:c.entity_id, name:c.name }));
+  for (const eid of d.options.room_owners) if (!people.some(p => p.entity_id === eid)) people.push({ entity_id:eid, name:eid });
+  return people;
+}
+// A person's state: Home, Away, a zone's name, or why it is not known.
+function personState(eid){
+  const s = st(eid);
+  if (!s) return { text:"missing", st:"missing" };
+  if (s.state === "home") return { text:"Home", st:"on" };
+  if (s.state === "not_home") return { text:"Away", st:"" };
+  return { text:s.state, st:["unavailable","unknown"].includes(s.state) ? s.state : "" };
+}
+const personName = eid => st(eid)?.attributes?.friendly_name || eid;
 
 /* ---------- settings (integration-wide defaults) ---------- */
 const MASTER = INPUTS.find(i => i.key === "master_entity");
@@ -1409,6 +1452,27 @@ function renderDetail(){
       <div class="field"><label class="l" for="f-name">Name</label><input class="in" id="f-name" data-bind="name" value="${esc(d.name)}" autocomplete="off"><p class="hint" id="h-name"></p></div>
       <div class="field"><label class="l" for="f-area">Area</label>${areaSelect("f-area", "area", d.area_id)}</div>
     </div></div>`;
+  // Room owners and Away: who uses the room, what happens when they are all out, and the away temperature.
+  const people = ownerList(d);
+  g += `<div class="sechead"><h3>Room owners</h3><span class="rsub">the people who use this room</span></div><div class="card">
+    ${people.length ? people.map((p, i) => { const lv = personState(p.entity_id); return `<label class="cbrow" for="ow-${i}">
+      <input type="checkbox" id="ow-${i}" data-bind="owner" data-eid="${esc(p.entity_id)}" ${d.options.room_owners.includes(p.entity_id) ? "checked" : ""}>
+      <span class="rtxt"><span class="rname">${esc(p.name)}</span><span class="rsub">${esc(p.entity_id)}</span></span>
+      <span class="chip" data-person="${esc(p.entity_id)}" data-st="${esc(lv.st)}">${esc(lv.text)}</span></label>`; }).join("")
+      : `<p class="hint" style="margin:0">There are no people in Home Assistant yet. Add them under Settings &rarr; People, each with a device that tells whether they are home.</p>`}
+    <h4 class="subh">When all room owners are away</h4>
+    <label class="cbrow" for="f-away_on_leave"><input type="checkbox" id="f-away_on_leave" data-bind="awayflag" data-key="away_on_leave" ${d.options.away_on_leave ? "checked" : ""}>
+      <span class="rtxt"><span class="rname">Turn Away on</span><span class="rsub">Once the last of them has left home, after the delay below. Turning Away off by hand meanwhile lasts until one of them is back.</span></span></label>
+    <div class="field subfield"><label class="l" for="f-away_delay">Delay (min)</label>
+      <input class="in" id="f-away_delay" type="number" inputmode="numeric" data-bind="awaydelay" min="${AWAY_DELAY.min}" max="${AWAY_DELAY.max}" step="1" value="${esc(d.options.away_delay)}"><p class="hint" id="h-away_delay"></p></div>
+    <label class="cbrow" for="f-home_on_return" style="margin-top:14px"><input type="checkbox" id="f-home_on_return" data-bind="awayflag" data-key="home_on_return" ${d.options.home_on_return ? "checked" : ""}>
+      <span class="rtxt"><span class="rname">Turn Away off when one of them is back</span><span class="rsub">The schedule resumes, however Away was turned on.</span></span></label>
+    <p class="hint" id="h-owners" style="margin:12px 0 0"></p>
+    <h4 class="subh">While away</h4>
+    <div class="field" style="margin:0"><label class="l" for="f-away_temperature">Temperature</label>
+      <select class="in" id="f-away_temperature" data-bind="awaytemp">${awayTempOptions(d)}</select>
+      <p class="hint">Used while Away is on, whether you turned it on or the room owners left. Its A/C fan and light are used too. Edit the temperatures on the Schedule.</p></div>
+  </div>`;
   g += `<div class="sechead"><h3>Master switch</h3></div><ul class="rows" role="list">${inputRow(MASTER)}</ul>`;
   // Devices: which of the room's devices the thermostat may use.
   g += `<div class="sechead"><h3>Devices</h3><span class="rsub">which ones this thermostat may use</span></div><div class="card">${DEVICES.map(dv => `<label class="cbrow" for="dv-${dv.key}">
@@ -1490,7 +1554,7 @@ function showTab(id, focus){
 const isWideBody = () => (S.view === "settings" && S.stab !== "general") || (S.view === "thermo" && !!S.draft?.custom && S.tab === "schedule");
 // Which tab shows the field with error key `k`.
 function tabOfError(k){
-  if (k === "name" || k === "devices" || k === "master_entity") return "general";
+  if (k === "name" || k === "devices" || k === "master_entity" || k === "away_delay") return "general";
   if (k in PARAMS) return "hysteresis";
   const i = INPUTS.find(x => x.key === k);
   return i?.measure ? i.group : "inputs";
@@ -1636,7 +1700,7 @@ function statusHtml(t){
   const sched = ov
     ? `<span class="rsub">Controlled by hand. Turn Override off to return to the schedule.</span>`
     : away
-    ? `<span class="schnow"><i style="background:${esc(a.schedule_color || "var(--text2)")}"></i>Away: <b>${esc(a.schedule_mode || "Away")}</b> until you turn Away off</span>`
+    ? `<span class="schnow"><i style="background:${esc(a.schedule_color || "var(--text2)")}"></i>Away: <b>${esc(a.schedule_mode || "Away")}</b> until ${a.room_owners?.length && t.options.home_on_return !== false ? "a room owner is back" : "you turn Away off"}</span>`
     : `<span class="schnow"><i style="background:${esc(a.schedule_color || "var(--text2)")}"></i>${src}: <b>${esc(a.schedule_mode || "—")}</b>${a.next_switch ? " until " + esc(fmtNext(a.next_switch)) : ""}</span>`;
   return `<div><div class="big">${fmtT(a.current_temperature)}<small>°C</small></div><div class="cap">Room temperature</div></div>
     <div class="ctrls">
@@ -1660,7 +1724,16 @@ function statusHtml(t){
       ${cdemand ? `<span class="chip" data-st="${cdemand.state === "on" ? "on" : ""}">Cool demand: ${esc(cdemand.state)}</span>` : ""}
       ${ac ? `<span class="chip" data-st="${{ heat:"heating", cool:"cooling" }[ac.state] || ""}">A/C: ${esc(acText)}</span>` : ""}
       ${a.outdoor_temperature != null ? `<span class="chip">Outside: ${fmtT(a.outdoor_temperature)} °C</span>` : ""}
+      ${ownersChip(a)}
     </div>`;
+}
+
+// The room owners on the status card: who is home, or that all are out and when Away turns on.
+function ownersChip(a){
+  const owners = a.room_owners || [], home = a.owners_home || [];
+  if (!owners.length) return "";
+  const text = home.length ? `Home: ${home.map(personName).join(", ")}` : `All room owners away${a.away_at ? " · Away at " + fmtNext(a.away_at) : ""}`;
+  return `<span class="chip" data-st="${home.length ? "on" : ""}" title="${esc(owners.map(o => `${personName(o)}: ${personState(o).text}`).join("\n"))}">${esc(text)}</span>`;
 }
 
 function entityInput(id, key, value, optional){
@@ -1706,6 +1779,14 @@ function updateDraftUi(){
   const acc = $("#f-ac_control"), hasAc = acUsed && !!(d.text.ac_entity || "").trim();
   if (acc) acc.disabled = !hasAc;
   const ach = $("#h-ac_control"); if (ach) ach.textContent = hasAc ? (AC_CONTROLS.find(c => c[0] === d.options.ac_control) || AC_CONTROLS[0])[2] : "Set the A/C on the Inputs tab to use it.";
+  // Room owners: their options need at least one owner; the delay needs "Turn Away on".
+  const owned = d.options.room_owners.length > 0;
+  for (const id of ["f-away_on_leave", "f-home_on_return"]) { const cb = $("#" + id); if (cb) cb.disabled = !owned; }
+  const ad = $("#f-away_delay"); if (ad) { ad.disabled = !owned || !d.options.away_on_leave; ad.setAttribute("aria-invalid", errs.away_delay ? "true" : "false"); }
+  const adh = $("#h-away_delay"); if (adh) adh.innerHTML = errs.away_delay ? `<span class="bad">${esc(errs.away_delay)}</span>` : num(d.options.away_delay) === 0 ? "0: as soon as the last one leaves." : "";
+  const oh = $("#h-owners"); if (oh) oh.textContent = owned ? "" : "Choose at least one room owner to use these.";
+  // The temperatures follow the schedule in use, which may be edited on the Schedule tab.
+  const at = $("#f-away_temperature"); if (at && root.activeElement !== at) { const html = awayTempOptions(d); if (at.dataset.html !== html) { at.innerHTML = html; at.dataset.html = html; } }
   const dh = $("#h-devices"); if (dh) dh.innerHTML = errs.devices ? `<span class="bad">${esc(errs.devices)}</span>` : "";
   for (const dv of DEVICES) {
     const cb = $("#dv-" + dv.key), has = !!(d.text[dv.needs] || "").trim(); if (!cb) continue;
@@ -1860,6 +1941,7 @@ function updateLive(){
     const el = root.querySelector(`[data-live="${i.key}"]`); if (!el) continue;
     const lv = liveInput(t.options[i.key]); el.textContent = lv.text; el.dataset.st = lv.st;
   }
+  root.querySelectorAll("[data-person]").forEach(el => { const lv = personState(el.dataset.person); el.textContent = lv.text; el.dataset.st = lv.st; });
   const c = climateOf(t), pend = S.pending[t.entry_id];
   if (pend !== undefined && c && num(c.attributes.temperature) === pend) delete S.pending[t.entry_id];
   // Redraw the status card (Override can lock or unlock it) and keep focus on the same control.
@@ -2013,6 +2095,15 @@ function bind(el){
     case "device": if (d) { d.options[key] = el.checked; updateDraftUi(); } break;
     case "totals": if (d && d.options.totals_enabled !== el.checked) { d.options.totals_enabled = el.checked; renderDetail(); } break;
     case "acctl": if (d) { d.options.ac_control = v; updateDraftUi(); } break;
+    case "owner": if (d) {
+      const eid = el.dataset.eid, has = d.options.room_owners.includes(eid);
+      if (el.checked && !has) d.options.room_owners.push(eid);
+      if (!el.checked && has) d.options.room_owners = d.options.room_owners.filter(o => o !== eid);
+      updateDraftUi();
+    } break;
+    case "awayflag": if (d) { d.options[key] = el.checked; updateDraftUi(); } break;
+    case "awaydelay": if (d) { d.options.away_delay = v; updateDraftUi(); } break;
+    case "awaytemp": if (d) { d.options.away_temperature = v === "away" ? "" : v; updateDraftUi(); } break;
     case "name": if (d) { d.name = v; updateDraftUi(); } break;
     case "area": if (d) { d.area_id = v; updateDraftUi(); } break;
     case "custom": if (d && d.custom !== el.checked) {

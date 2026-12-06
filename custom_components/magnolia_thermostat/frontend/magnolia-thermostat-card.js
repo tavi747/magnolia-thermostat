@@ -74,6 +74,7 @@
     show_window: true,
     show_request: true,
     show_presence: true,
+    show_owners: true,
     show_controls: true,
     show_apply: true,
     show_away: true,
@@ -179,6 +180,18 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .ctl .ovr.on{background:var(--warning-color,#ffa726);color:#fff}
 .ctl .apply.busy ha-icon{animation:ct-spin .8s linear}
 .ctl .away.on{background:var(--ct-away);color:#fff}
+/* All room owners are out but Away is off: outlined, and pulsing while it waits out its delay. */
+.ctl .away.out{box-shadow:inset 0 0 0 2px var(--ct-away);color:var(--ct-away)}
+.ctl .away.wait{animation:ct-away-pulse 1.6s ease-in-out infinite}
+@keyframes ct-away-pulse{50%{box-shadow:inset 0 0 0 2px var(--ct-away),0 0 0 4px color-mix(in srgb,var(--ct-away) 25%,transparent)}}
+.still .ctl .away.wait{animation:none}
+@media (prefers-reduced-motion:reduce){.ctl .away.wait{animation:none}}
+.own{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:500;padding:3px 9px 3px 6px;border-radius:12px;max-width:180px;
+  background:rgba(127,127,127,.12);color:var(--secondary-text-color);cursor:pointer;white-space:nowrap}
+.own span{overflow:hidden;text-overflow:ellipsis}
+.own ha-icon{--mdc-icon-size:16px;flex:none}
+.own.home{color:var(--primary-text-color)}
+.own.out{background:color-mix(in srgb,var(--ct-away) 20%,transparent);color:var(--ct-away)}
 /* Narrow cards: smaller buttons, so the target keeps room. */
 @container (max-width:340px){.ctl{gap:5px}.ctl button{width:36px;height:40px;border-radius:10px}.ctl .set{height:40px}.ctl button ha-icon{--mdc-icon-size:20px}}
 @keyframes ct-spin{to{transform:rotate(360deg)}}
@@ -806,6 +819,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       if (this._config.price_entity) ids.push(this._config.price_entity);
       const me = h.states[this._config.entity];
       if (me && me.attributes.ac_entity) ids.push(me.attributes.ac_entity);
+      if (me && Array.isArray(me.attributes.room_owners)) ids.push(...me.attributes.room_owners);
       if (this._config.view === "icons") {
         for (const r of ["heater", "window"]) {
           const s = this._st(r);
@@ -833,6 +847,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       <div class="name"></div>
       <div class="chips">
         <div class="win" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
+        <div class="own hidden" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
         <div class="status pres" role="button" tabindex="0"><span class="dot"></span><span>Presence</span></div>
         <div class="status req" role="button" tabindex="0"><span class="dot"></span><span class="rtxt">Request</span></div>
         <div class="status main"><span class="dot"></span><span class="stxt"></span></div>
@@ -865,6 +880,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         card: $("ha-card"), name: $(".name"), win: $(".win"), winIcon: $(".win ha-icon"), winText: $(".win span"),
         status: $(".status.main"), req: $(".req"), pres: $(".pres"), rtxt: $(".rtxt"), stxt: $(".stxt"), illus: $(".illus"), canvas: $("canvas"), tiles: $(".tiles"),
         ctl: $(".ctl"), mode: $(".mode"), minus: $(".minus"), plus: $(".plus"), set: $(".set"), tv: $(".tv"), tl: $(".set .tl"), ovr: $(".ovr"), apply: $(".apply"), away: $(".away"),
+        own: $(".own"), ownIcon: $(".own ha-icon"), ownText: $(".own span"),
       };
       const more = (id) => id && this._fire("hass-more-info", { entityId: id });
       const key = (fn) => (e) => {
@@ -894,6 +910,13 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const openPres = () => more(this._roles().presence);
       this._el.pres.addEventListener("click", openPres);
       this._el.pres.addEventListener("keydown", key(openPres));
+      // The room owners chip opens the first owner at home, else the first one.
+      const openOwner = () => {
+        const a = (this._hass.states[this._config.entity] || {}).attributes || {};
+        more((a.owners_home || [])[0] || (a.room_owners || [])[0]);
+      };
+      this._el.own.addEventListener("click", openOwner);
+      this._el.own.addEventListener("keydown", key(openOwner));
       this._el.minus.addEventListener("click", () => this._nudge(-1));
       this._el.plus.addEventListener("click", () => this._nudge(1));
       this._el.mode.addEventListener("click", () => this._toggleMode());
@@ -962,6 +985,18 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       el.pres.setAttribute("aria-pressed", presOn ? "true" : "false");
       el.pres.title = !isKnown(pres) ? "Presence unavailable" : presOn ? "Presence detected" : "No presence detected";
 
+      // room owners: who is home, or that they are all out
+      const owners = this._owners(a);
+      el.own.classList.toggle("hidden", !c.show_owners || !owners.list.length);
+      el.own.classList.toggle("home", owners.home.length > 0);
+      el.own.classList.toggle("out", owners.allAway);
+      el.ownIcon.setAttribute("icon", owners.home.length ? (owners.home.length > 1 ? "mdi:account-multiple" : "mdi:account") : owners.allAway ? "mdi:account-arrow-right" : "mdi:account-question");
+      el.ownText.textContent = owners.home.length
+        ? (owners.home.length > 2 ? `${owners.home.length} home` : owners.home.map((o) => o.name).join(", "))
+        : owners.allAway ? "All away" : "Owners ?";
+      el.own.title = owners.list.map((o) => `${o.name}: ${o.text}`).join("\n");
+      el.own.setAttribute("aria-label", `Room owners. ${owners.list.map((o) => `${o.name}: ${o.text}`).join(". ")}`);
+
       this._renderTiles();
       if (c.view === "icons") this._renderIcons();
 
@@ -988,13 +1023,26 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const roomOff = isKnown(st) && st.state === "off";
       el.away.classList.toggle("hidden", !awayId || c.show_away === false || (roomOff && !awayOn));
       el.away.classList.toggle("on", awayOn);
+      // It follows the room owners too: outlined while they are all out and
+      // Away is off, pulsing while it waits out its delay before turning on.
+      const awayAt = !awayOn && owners.allAway && sa.away_at ? new Date(sa.away_at) : null;
+      const waiting = !!awayAt && !isNaN(awayAt);
+      el.away.classList.toggle("out", !awayOn && owners.allAway);
+      el.away.classList.toggle("wait", waiting);
       el.away.setAttribute("aria-checked", awayOn ? "true" : "false");
-      el.away.firstElementChild.setAttribute("icon", awayOn ? "mdi:home-export-outline" : "mdi:home-account");
-      el.away.title = awayOn ? "Away: on. Select when you are back, to resume the schedule" : "Away: select when you leave the room, to use the Away temperature";
+      el.away.firstElementChild.setAttribute("icon",
+        awayOn ? "mdi:home-export-outline"
+          : waiting ? "mdi:home-clock-outline" : owners.allAway ? "mdi:home-alert-outline" : "mdi:home-account");
+      const atText = waiting ? awayAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+      el.away.title = awayOn
+        ? (sa.away_source === "presence" ? "Away: on, since all room owners left. Select to turn it off and resume the schedule" : "Away: on. Select when you are back, to resume the schedule")
+        : waiting ? `All room owners are away: Away turns on at ${atText}. Select to turn it on now`
+        : owners.allAway ? "All room owners are away. Select to turn Away on and use the away temperature"
+        : "Away: select when you leave the room, to use the away temperature";
       el.away.disabled = !awaySt || !isKnown(awaySt);
       el.mode.disabled = el.minus.disabled = el.plus.disabled = !available || locked;
       el.ctl.classList.toggle("locked", locked);
-      el.tl.textContent = !hasOverride ? "Target" : !locked ? "Override" : awayOn ? "Away · until you're back" : this._scheduleText(sa);
+      el.tl.textContent = !hasOverride ? "Target" : !locked ? "Override" : awayOn ? `${sa.schedule_mode || "Away"} · until you're back` : this._scheduleText(sa);
       // The Thermostats panel is for admins only.
       const link = !!(this._hass.user && this._hass.user.is_admin) && available;
       el.set.classList.toggle("link", link);
@@ -1431,6 +1479,19 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     }
 
+    // The room owners (person entities on the thermostat), their names and states.
+    _owners(a) {
+      const list = (Array.isArray(a.room_owners) ? a.room_owners : []).map((id) => {
+        const s = this._hass.states[id];
+        const name = (s && s.attributes.friendly_name) || id;
+        const home = !!s && s.state === "home";
+        const text = !s ? "missing" : s.state === "home" ? "home" : s.state === "not_home" ? "away" : s.state;
+        return { id, name, home, known: isKnown(s), text };
+      });
+      const home = list.filter((o) => o.home);
+      return { list, home, allAway: list.length > 0 && list.every((o) => o.known && !o.home) };
+    }
+
     // The room's Away switch (or the switch or input_boolean set in entities.away).
     _toggleAway() {
       const id = this._roles().away, st = id && this._hass.states[id];
@@ -1516,6 +1577,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         { name: "show_window", selector: { boolean: {} } },
         { name: "show_request", selector: { boolean: {} } },
         { name: "show_presence", selector: { boolean: {} } },
+        { name: "show_owners", selector: { boolean: {} } },
         { name: "show_controls", selector: { boolean: {} } },
         { name: "show_apply", selector: { boolean: {} } },
         { name: "show_away", selector: { boolean: {} } },
@@ -1577,6 +1639,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     show_window: "Show window indicator",
     show_request: "Show thermostat request indicator",
     show_presence: "Show presence indicator",
+    show_owners: "Show room owners",
     show_controls: "Show − / + controls",
     show_apply: "Show the Apply schedule button",
     show_away: "Show the Away button",

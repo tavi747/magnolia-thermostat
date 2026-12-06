@@ -25,7 +25,7 @@ import json
 import re
 from typing import Any
 
-from .const import CONF_CUSTOM_SCHEDULE, CONF_SCHEDULE
+from .const import AWAY_MODE, CONF_AWAY_TEMPERATURE, CONF_CUSTOM_SCHEDULE, CONF_SCHEDULE
 
 # Temperatures that always exist. "off" has no target: heating is off.
 FIXED_MODES = ("active", "sleep", "away", "off")
@@ -386,8 +386,23 @@ def schedule_for(options: Any, hub_options: Any) -> dict[str, Any]:
     return hub_options.get(CONF_SCHEDULE) or default_schedule()
 
 
-def current_period(schedule: dict[str, Any], now: datetime) -> tuple[Any, ...]:
-    """Return what the period in effect at `now` sets: its temperature id, target, fan and light."""
-    mode_id, _until = scheduled_mode(schedule, now)
+def away_mode(options: Any, schedule: dict[str, Any]) -> str:
+    """Return the temperature id a room uses while it is away.
+
+    The one chosen in its options, while the schedule it follows has it; the
+    fixed Away temperature otherwise (for example after it was removed).
+    """
+    chosen = options.get(CONF_AWAY_TEMPERATURE)
+    if isinstance(chosen, str) and chosen in schedule.get("modes", {}):
+        return chosen
+    return AWAY_MODE
+
+
+def current_period(schedule: dict[str, Any], now: datetime, away: str | None = None) -> tuple[Any, ...]:
+    """Return what the period in effect at `now` sets: its temperature id, target, fan and light.
+
+    With `away` (a temperature id), the room is away: that temperature is in effect.
+    """
+    mode_id = away if away is not None else scheduled_mode(schedule, now)[0]
     mode = schedule["modes"].get(mode_id) or {}
     return mode_id, mode.get("temp"), mode.get("fan"), mode.get("light")
