@@ -263,8 +263,13 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .tsum span{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 9px;font-size:14px;white-space:nowrap}
 .sch .tsum small{color:var(--text2);font:13px var(--mono)}
 .sch .tsum:hover span{border-color:var(--text2)}
-.sch .tsum.ro:hover span{border-color:var(--line)}
-.sch .lnk{background:none;border:0;padding:0;font:inherit;color:var(--accent);cursor:pointer;text-decoration:underline}
+.sch .rochips{display:flex;flex-wrap:wrap;gap:8px}
+.sch .rochip{display:inline-flex;align-items:center;gap:8px;padding:7px 12px 7px 10px;border-radius:10px;font-size:14px;white-space:nowrap;
+  background:color-mix(in srgb,var(--c) 9%,transparent);border:1px solid color-mix(in srgb,var(--c) 28%,var(--line))}
+.sch .rochip b{font-weight:500}
+.sch .rochip .sdot{box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent)}
+.sch .rochip small{color:var(--text2);font:13px var(--mono);margin-left:2px}
+.sch .rofoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--text2);font-size:13px}
 :is(.sch,.schp) .sdot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none;background:var(--c)}
 .sch .modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
 .sch .smode{border:1px solid var(--line);border-radius:12px;padding:10px 12px;border-top:4px solid var(--c);min-width:0}
@@ -848,10 +853,12 @@ const sch = (() => {
     $("#sch-tsum").innerHTML = Object.values(modes).map(m => `<span><i class="sdot" style="--c:${m.color}"></i>${esc(m.name)}<small>${m.temp == null ? "off" : m.temp.toFixed(1) + "°"}</small></span>`).join("");
     // On a thermostat they are shown, not edited: they are shared by all thermostats.
     if (S.view !== "settings") {
-      $("#sch-modes").innerHTML = `<div class="tsum ro">${$("#sch-tsum").innerHTML}</div>
-        <p class="hint">Temperatures are shared by all thermostats. <button class="lnk" data-sa="tosettings">Change them in Settings</button></p>`;
+      $("#sch-modes").className = "";
+      $("#sch-modes").innerHTML = `<div class="rochips">${Object.values(modes).map(m => `<span class="rochip" style="--c:${m.color}"><i class="sdot"></i><b>${esc(m.name)}</b><small>${m.temp == null ? "No heating" : m.temp.toFixed(1) + " °C"}</small></span>`).join("")}</div>
+        <div class="rofoot"><span>Shared by all thermostats. Add or change temperatures in Settings.</span><button class="btn sm" data-sa="tosettings">Edit in Settings</button></div>`;
       return;
     }
+    $("#sch-modes").className = "modes";
     $("#sch-modes").innerHTML = Object.entries(modes).map(([k, m]) => {
       const fixed = SCH_FIXED.includes(k);
       return `<div class="smode" style="--c:${m.color}">
