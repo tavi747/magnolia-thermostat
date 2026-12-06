@@ -761,6 +761,15 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         limit = float(self._hub_option(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE))
         return self._outdoor_temperature > limit
 
+    def _cooling_forbidden(self) -> bool:
+        """Cooling is never right now: heating weather outside (or no reading
+        from the outdoor sensor yet), or the cooling master switch is off."""
+        if not self._cool_master_on():
+            return True
+        if self._outdoor_temperature is None:
+            return bool(self._hub_option(CONF_OUTDOOR))
+        return self._outdoor_temperature < self._heat_below
+
     def _cool_master_on(self) -> bool:
         """The global cooling master switch allows cooling: not set, or on."""
         master = self._hub_option(CONF_COOL_MASTER)
@@ -1092,13 +1101,19 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return None
         return self._ac_wait[1].isoformat()
 
-    async def _async_set_ac_mode(self, ac_mode: str) -> bool:
-        """Set the A/C's mode, unless that was just asked for. Return False on failure."""
+    async def _async_set_ac_mode(self, ac_mode: str, ac_state: State | None = None) -> bool:
+        """Set the A/C's mode, unless that was just asked for. Return False on failure.
+
+        A mode asked for less than AC_COMMAND_RETRY ago is not sent again (the
+        A/C may not have reported it yet), unless the A/C has changed its mode
+        since: then it moved away from it (by itself or by hand), and it is sent now.
+        """
         now = dt_util.utcnow()
         if (
             self._ac_command is not None
             and self._ac_command[0] == ac_mode
             and now - self._ac_command[1] < AC_COMMAND_RETRY
+            and (ac_state is None or ac_state.last_changed <= self._ac_command[1])
         ):
             return True  # sent recently; the A/C hasn't reported it yet
         if not await self._async_ac_call(
@@ -1122,6 +1137,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if ac_mode is None:
             if self._ac_wait is not None and self._ac_wait[0] == "start":
                 self._stop_ac_wait()  # no start wanted any more
+            if ac_state.state == HVACMode.COOL and self._cooling_forbidden():
+                # Cooling now is never right, whoever started it (some A/Cs
+                # switch themselves to cool, for example after a restart).
+                if not self._ac_owned:
+                    _LOGGER.warning("%s is cooling while cooling isn't allowed; switching it off", self._ac)
+                self._ac_owned = True
             if self._ac_owned:
                 if ac_state.state != HVACMode.OFF:
                     # Compressor protection: the A/C runs at least its minimum
@@ -1133,7 +1154,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     self._stop_ac_wait()
                     # Ownership ends once the A/C reports off; a failed call is
                     # retried at the next evaluation.
-                    await self._async_set_ac_mode(HVACMode.OFF)
+                    await self._async_set_ac_mode(HVACMode.OFF, ac_state)
                     return
                 self._stop_ac_wait()
                 self._ac_owned = False
@@ -1158,7 +1179,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         # for that mode, so both are sent again.
         fresh = ac_state.state != ac_mode
         if fresh:
-            if not await self._async_set_ac_mode(ac_mode):
+            if not await self._async_set_ac_mode(ac_mode, ac_state):
                 return
             self._light_sent = None  # many A/Cs reset their panel light when they start
             if self._ac_sent.get("mode") != ac_mode:
