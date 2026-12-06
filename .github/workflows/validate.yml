@@ -20,6 +20,9 @@ jobs:
 
   hacs:
     name: HACS
+    # hacs/action fetches the ref from the GitHub API, not the checkout. PR
+    # branches are deleted seconds after auto-merge, so it 404s there: run on main only.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main
