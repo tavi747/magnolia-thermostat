@@ -154,10 +154,12 @@ def settings_schema() -> vol.Schema:
             )
         ),
     }
-    for key, device_class in OPTIONAL_SENSOR_CLASSES.items():
+    # Any sensor: helpers that add up sensors often have no device class.
+    measurement = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+    for key in OPTIONAL_SENSOR_CLASSES:
         if key == _TOTALS_FIRST:
             schema[vol.Required(CONF_TOTALS, default=False)] = selector.BooleanSelector()
-        schema[vol.Optional(key)] = _sensor_selector(device_class)
+        schema[vol.Optional(key)] = measurement
     return vol.Schema(schema)
 
 

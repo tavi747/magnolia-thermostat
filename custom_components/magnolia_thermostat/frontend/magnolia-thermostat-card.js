@@ -1459,7 +1459,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       name: "",
       title: "Icon view",
       schema: [
-        { name: "ac_power_entity", selector: { entity: { filter: { domain: "sensor", device_class: "power" } } } },
+        { name: "ac_power_entity", selector: { entity: { filter: { domain: "sensor" } } } },
         {
           type: "grid",
           name: "",

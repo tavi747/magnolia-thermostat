@@ -131,6 +131,8 @@ Each thermostat has these fields:
 | A/C: Power, Current, Voltage, Energy today, Energy this month (optional) | The same measurements for the A/C. |
 | Totals (checkbox), then Power, Current, Energy today, Energy this month (optional) | For a room with more than one heating device, such as underfloor heating and an A/C: turn on **Totals** and choose your own helpers that add up the devices' measurements (for example a sum helper of the two power sensors). They appear as *Total* sensors, and the dashboard card's Power, Current, Energy and Cost tiles use them. While Totals is off, their sensors are removed and the chosen helpers are kept. |
 
+A measurement or temperature input accepts a sensor with the matching device class, or a sensor with no device class whose unit fits (for example W or kW for power, kWh for energy). Helpers that add up sensors often have no device class.
+
 To change any of these later (except the name and area), open the entry and select **Configure**, or use the **Thermostats** page in the sidebar.
 
 The thermostat starts in **Off** mode with a target of 22 °C. After that, it remembers its mode and target temperature across restarts.
