@@ -51,7 +51,10 @@ device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own
   it doesn't. Once confirmed, a change made on the A/C lasts until the next period.
 * After Home Assistant restarts, no command goes to the A/C or its light for
   the hub's start-up wait (counted from when Home Assistant has started), while
-  the A/C integrations settle. The underfloor relay isn't held.
+  the A/C integrations settle. The underfloor relay isn't held. After the wait,
+  the thermostat also waits until the A/C's (and its light's) integration has
+  loaded and the A/C reports a state. Then it sends only what differs from the
+  period: the A/C's mode, setpoint, fan and light are compared with it first.
 """
 
 from __future__ import annotations
@@ -76,6 +79,7 @@ from homeassistant.components.climate import (
     HVACAction,
     HVACMode,
 )
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_TEMPERATURE,
@@ -189,7 +193,7 @@ from .const import (
     signal_state,
 )
 from .away import RoomOwners
-from .data import MagnoliaThermostatConfigEntry, ac_hold_until, hub_entry
+from .data import MagnoliaThermostatConfigEntry, ac_hold_until, hub_entry, started_with_hass
 from .schedule import away_mode, default_schedule, schedule_for, scheduled_mode
 
 _LOGGER = logging.getLogger(__name__)
@@ -293,6 +297,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._ac_commands_now = 0
         # Re-evaluation when the A/C start-up wait after a restart ends.
         self._cancel_startup_hold: CALLBACK_TYPE | None = None
+        # Set when Home Assistant (re)started with this thermostat: until the A/C
+        # has been driven once, wait for its integration and send only what differs.
+        self._after_restart = False
         self._period_started = False
         self._outdoor_temperature: float | None = None
         # Follows the room owners; set up once the entity is added.
@@ -398,6 +405,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         """Restore the last state and start listening to the inputs."""
         await super().async_added_to_hass()
+        self._after_restart = started_with_hass(self.hass)
 
         if (last_state := await self.async_get_last_state()) is not None:
             if last_state.state in tuple(HVACMode):
@@ -816,6 +824,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 self._take_over_ac(ac_state)
 
             held = self._ac_startup_hold() if self._ac else None
+            if self._ac and held is None and self._after_restart and not self._ac_ready():
+                held = dt_util.utcnow()  # its integration is still loading; the next evaluation checks again
             if self._ac and held is None:
                 heat_ok = (
                     self._ac_heat_available
@@ -835,6 +845,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
             if held is None and self._ac_light and (self._ac_heat_available or self._ac_cool_available):
                 await self._async_drive_light()
+            if self._ac and held is None:
+                self._after_restart = False
 
             self.async_write_ha_state()
             async_dispatcher_send(self.hass, signal_state(self._entry.entry_id))
@@ -926,6 +938,24 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self.async_on_remove(self._stop_startup_hold)
         return until
 
+    def _entity_loaded(self, entity_id: str) -> bool:
+        """The entity reports a state and its integration's config entry has loaded."""
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in _INACTIVE:
+            return False
+        entry = er.async_get(self.hass).async_get(entity_id)
+        if entry is None or entry.config_entry_id is None:
+            return True  # not from a config entry (YAML, template): its state is all there is
+        config_entry = self.hass.config_entries.async_get_entry(entry.config_entry_id)
+        return config_entry is None or config_entry.state is ConfigEntryState.LOADED
+
+    def _ac_ready(self) -> bool:
+        """After a restart: the A/C, and its light if any, are loaded."""
+        assert self._ac is not None
+        return self._entity_loaded(self._ac) and (
+            self._ac_light is None or self._entity_loaded(self._ac_light)
+        )
+
     @callback
     def _stop_startup_hold(self) -> None:
         if self._cancel_startup_hold is not None:
@@ -941,12 +971,13 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
     async def _async_send_checked(
         self, key: str, value: Any, sent: Any, reported: Any, fresh: bool,
-        domain: str, service: str, data: dict[str, Any],
+        domain: str, service: str, data: dict[str, Any], watch: bool = False,
     ) -> bool:
         """Send a setting to the A/C when needed and check that it took. Return True when it counts as sent.
 
         A new value is sent unless the A/C already reports it (and didn't just
-        change mode). A value sent before is sent again while the A/C doesn't
+        change mode). With `watch`, a value the A/C already reports is not sent
+        but checked later like a sent one. A value sent before is sent again while the A/C doesn't
         report it, after AC_VERIFY_AFTER and at most AC_VERIFY_RETRIES times.
         """
         now = dt_util.utcnow()
@@ -971,7 +1002,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                          self._ac, key, reported, value, tries, AC_VERIFY_RETRIES)
         else:
             if not fresh and reported == value:
-                self._ac_verify.pop(key, None)
+                if watch:
+                    self._ac_verify[key] = (value, now, 0)
+                else:
+                    self._ac_verify.pop(key, None)
                 return True
             tries = 0
         if not await self._async_ac_call(domain, service, data):
@@ -1132,17 +1166,22 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._target() if ac_mode == HVACMode.HEAT else self._cool_target(), attributes
         )
         # The A/C's state is read again for each check: a pause may have passed.
+        # After a restart, nothing is sent that the A/C already reports, even
+        # with a mode change; if the A/C then restores another value for the
+        # new mode, the check sends the right one.
+        force = fresh and not self._after_restart
+        watch = fresh and self._after_restart
         if await self._async_send_checked(
             ATTR_TEMPERATURE, setpoint, self._ac_sent.get(ATTR_TEMPERATURE),
-            as_number(self._ac_reported().get(ATTR_TEMPERATURE)), fresh,
-            CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE, {**entity, ATTR_TEMPERATURE: setpoint},
+            as_number(self._ac_reported().get(ATTR_TEMPERATURE)), force,
+            CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE, {**entity, ATTR_TEMPERATURE: setpoint}, watch,
         ):
             self._ac_sent[ATTR_TEMPERATURE] = setpoint
 
         fan = pick_fan_mode(self._fan_level, attributes.get(ATTR_FAN_MODES))
         if fan is not None and await self._async_send_checked(
             ATTR_FAN_MODE, fan, self._ac_sent.get(ATTR_FAN_MODE),
-            self._ac_reported().get(ATTR_FAN_MODE), fresh,
-            CLIMATE_DOMAIN, SERVICE_SET_FAN_MODE, {**entity, ATTR_FAN_MODE: fan},
+            self._ac_reported().get(ATTR_FAN_MODE), force,
+            CLIMATE_DOMAIN, SERVICE_SET_FAN_MODE, {**entity, ATTR_FAN_MODE: fan}, watch,
         ):
             self._ac_sent[ATTR_FAN_MODE] = fan

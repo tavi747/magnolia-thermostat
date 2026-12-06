@@ -33,6 +33,11 @@ def track_startup(hass: HomeAssistant) -> None:
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _started)
 
 
+def started_with_hass(hass: HomeAssistant) -> bool:
+    """The integration was set up while Home Assistant was starting (a restart)."""
+    return _STARTED_AT in hass.data
+
+
 def ac_hold_until(hass: HomeAssistant, delay: timedelta) -> datetime | None:
     """Until when A/C commands wait after a restart: None when they may go out.
 
