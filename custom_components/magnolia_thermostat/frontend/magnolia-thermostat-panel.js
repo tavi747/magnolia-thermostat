@@ -418,14 +418,30 @@ const INPUTS = [
   { key:"heater_entity", label:"Underfloor heating relay", hint:"switch or light that drives the underfloor heating.", icon:"relay", optional:true },
   { key:"ac_entity", label:"A/C", hint:"climate entity of the A/C, which can heat and cool.", icon:"snow", optional:true },
   // Optional measurements: shown as sensors on the thermostat's device.
-  { key:"power_entity", label:"Power", hint:"Power sensor of the heating circuit.", icon:"bolt", optional:true, measure:true },
-  { key:"current_entity", label:"Current", hint:"Current sensor of the heating circuit.", icon:"bolt", optional:true, measure:true },
-  { key:"voltage_entity", label:"Voltage", hint:"Voltage sensor of the heating circuit.", icon:"bolt", optional:true, measure:true },
-  { key:"energy_month_entity", label:"Energy this month", hint:"Energy sensor that resets every month.", icon:"meter", optional:true, measure:true },
-  { key:"energy_today_entity", label:"Energy today", hint:"Energy sensor that resets every day.", icon:"meter", optional:true, measure:true },
+  // group: "floor" (the underfloor heating circuit), "ac" or "total".
+  ...measureInputs("floor", "", "of the underfloor heating circuit"),
+  ...measureInputs("ac", "ac_", "of the A/C"),
+  ...measureInputs("total", "total_", "that adds up all the room's heating devices (your own helper)", false),
 ];
+function measureInputs(group, prefix, what, voltage = true){
+  return [
+    { key:prefix + "power_entity", label:"Power", hint:`Power sensor ${what}.`, icon:"bolt", optional:true, measure:true, group },
+    { key:prefix + "current_entity", label:"Current", hint:`Current sensor ${what}.`, icon:"bolt", optional:true, measure:true, group },
+    ...(voltage ? [{ key:prefix + "voltage_entity", label:"Voltage", hint:`Voltage sensor ${what}.`, icon:"bolt", optional:true, measure:true, group }] : []),
+    { key:prefix + "energy_today_entity", label:"Energy today", hint:`Energy sensor ${what}, which resets every day.`, icon:"meter", optional:true, measure:true, group },
+    { key:prefix + "energy_month_entity", label:"Energy this month", hint:`Energy sensor ${what}, which resets every month.`, icon:"meter", optional:true, measure:true, group },
+  ];
+}
 const INPUT_ROWS = INPUTS.filter(i => !i.measure);
-const MEASURES = INPUTS.filter(i => i.measure);
+// The new-thermostat sheet: A/C and total measurements are set on the thermostat's page.
+const NEW_INPUTS = INPUTS.filter(i => !i.measure || i.group === "floor");
+const MEASURE_GROUPS = [
+  { group:"floor", title:"Underfloor heating", sub:"optional · shown on the device page" },
+  { group:"ac", title:"A/C", sub:"optional · shown on the device page" },
+];
+const measuresOf = g => INPUTS.filter(i => i.group === g);
+// Totals are used only while their checkbox is on.
+const inactive = (i, d) => i.group === "total" && !d.options.totals_enabled;
 const PARAMS = {
   deviation: { min:0.1, max:5, step:0.1, def:0.3 },
   window_grace: { min:0, max:3600, step:1, def:60 },
@@ -523,6 +539,7 @@ function newDraft(t){
   const options = { ...t.options };
   for (const [k, p] of Object.entries(PARAMS)) if (options[k] == null) options[k] = p.def;
   for (const dv of DEVICES) options[dv.key] = options[dv.key] !== false;
+  options.totals_enabled = !!options.totals_enabled;
   if (options.ac_control !== "on_off") options.ac_control = "setpoint";
   return { id:t.entry_id, name:t.title, area_id:t.area_id || "", options, text,
     custom: !!t.options.custom_schedule, schedule: t.options.schedule ? clone(t.options.schedule) : null };
@@ -536,7 +553,7 @@ function inputError(i, value){
 function draftErrors(d){
   const e = {};
   if (!d.name.trim()) e.name = "A name is required.";
-  for (const i of INPUTS) { const err = inputError(i, d.text[i.key]); if (err) e[i.key] = err; }
+  for (const i of INPUTS) { const err = !inactive(i, d) && inputError(i, d.text[i.key]); if (err) e[i.key] = err; }
   for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
   if (!(d.text.heater_entity || "").trim() && !(d.text.ac_entity || "").trim()) e.devices = "Choose an underfloor heating relay, an A/C, or both.";
   return e;
@@ -547,7 +564,11 @@ function draftChanges(d, t){
   if ((d.area_id || null) !== (t.area_id || null)) body.area_id = d.area_id || null;
   const opts = {};
   // "" clears an optional input.
-  for (const i of INPUTS) { const v = (d.text[i.key] || "").trim(); if (v !== (t.options[i.key] || "")) opts[i.key] = v; }
+  for (const i of INPUTS) {
+    if (inactive(i, d) && inputError(i, d.text[i.key])) continue; // hidden and invalid: keep the saved value
+    const v = (d.text[i.key] || "").trim(); if (v !== (t.options[i.key] || "")) opts[i.key] = v;
+  }
+  if (d.options.totals_enabled !== !!t.options.totals_enabled) opts.totals_enabled = d.options.totals_enabled;
   for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v !== num(t.options[k] ?? p.def)) opts[k] = v; }
   for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
   if (d.options.ac_control !== (t.options.ac_control === "on_off" ? "on_off" : "setpoint")) opts.ac_control = d.options.ac_control;
@@ -1139,7 +1160,16 @@ function renderDetail(){
       <select class="in" id="f-ac_control" data-bind="acctl">${AC_CONTROLS.map(([v, l]) => `<option value="${v}" ${d.options.ac_control === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       <p class="hint" id="h-ac_control"></p></div></div>`;
 
-  h += `<div class="sechead"><h3>Measurements</h3><span class="rsub">optional · shown on the device page</span></div><ul class="rows" role="list">${MEASURES.map(inputRow).join("")}</ul>`;
+  for (const g of MEASURE_GROUPS) {
+    h += `<div class="sechead"><h3>Measurements: ${esc(g.title)}</h3><span class="rsub">${esc(g.sub)}</span></div><ul class="rows" role="list">${measuresOf(g.group).map(inputRow).join("")}</ul>`;
+  }
+  // Totals: the user's own helpers that add up the room's devices.
+  h += `<div class="sechead"><h3>Measurements: Totals</h3><span class="rsub">for rooms with more than one heating device</span></div><div class="card"><label class="cbrow" for="f-totals">
+      <input type="checkbox" id="f-totals" data-bind="totals" ${d.options.totals_enabled ? "checked" : ""}>
+      <span class="rtxt"><span class="rname">Totals of all heating devices</span><span class="rsub">${d.options.totals_enabled
+        ? "Choose your own helpers that add up the underfloor heating&rsquo;s and the A/C&rsquo;s measurements. They are shown as Total sensors on the device page, and the dashboard card&rsquo;s Power, Energy and Cost tiles use them."
+        : "Turn on when the room has underfloor heating and an A/C, and you have helpers that add up their power and energy."}</span></span></label></div>`;
+  if (d.options.totals_enabled) h += `<ul class="rows" role="list" style="margin-top:8px">${measuresOf("total").map(inputRow).join("")}</ul>`;
 
   // Hysteresis
   h += `<div class="sechead"><h3>Hysteresis</h3></div><div class="card"><div class="grid2">
@@ -1328,7 +1358,7 @@ function renderSheet(){
     const n = s.draft;
     body = `<div class="grid2"><div class="field"><label class="l" for="n-name">Room name</label><input class="in" id="n-name" data-bind="n.name" value="${esc(n.name)}" placeholder="e.g. Kitchen" autocomplete="off"></div>
         <div class="field"><label class="l" for="n-area">Area</label>${areaSelect("n-area", "n.area", n.area_id)}</div></div>` +
-      INPUTS.map(i => `<div class="field"><label class="l" for="n-in-${i.key}">${esc(i.label)}${i.optional ? " (optional)" : ""}</label>
+      NEW_INPUTS.map(i => `<div class="field"><label class="l" for="n-in-${i.key}">${esc(i.group === "floor" ? "Underfloor heating " + i.label.toLowerCase() : i.label)}${i.optional ? " (optional)" : ""}</label>
         <input class="in mono" type="text" id="n-in-${i.key}" list="ndl-${i.key}" data-bind="n.input" data-key="${i.key}" value="${esc(n.text[i.key] || "")}" placeholder="${i.optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" spellcheck="false">
         <datalist id="ndl-${i.key}">${candidates(i.key).map(c => `<option value="${esc(c.entity_id)}">${esc(c.name)}</option>`).join("")}</datalist>
         <p class="hint" id="nh-${i.key}">${esc(i.hint)}</p></div>`).join("") +
@@ -1554,6 +1584,7 @@ function bind(el){
     case "input": if (d) { d.text[key] = v; updateDraftUi(); } break;
     case "param": if (d) { d.options[key] = v; updateDraftUi(); } break;
     case "device": if (d) { d.options[key] = el.checked; updateDraftUi(); } break;
+    case "totals": if (d && d.options.totals_enabled !== el.checked) { d.options.totals_enabled = el.checked; renderDetail(); } break;
     case "acctl": if (d) { d.options.ac_control = v; updateDraftUi(); } break;
     case "name": if (d) { d.name = v; updateDraftUi(); } break;
     case "area": if (d) { d.area_id = v; updateDraftUi(); } break;

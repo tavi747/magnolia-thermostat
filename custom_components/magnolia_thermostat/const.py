@@ -56,11 +56,32 @@ AC_CONTROLS: Final = (AC_CONTROL_SETPOINT, AC_CONTROL_ON_OFF)
 CONF_COOL_OFFSET: Final = "cool_offset"
 
 # Optional measurement inputs, shown as sensors on the thermostat's device.
+# The unprefixed ones are the underfloor heating circuit's.
 CONF_POWER: Final = "power_entity"
 CONF_CURRENT: Final = "current_entity"
 CONF_VOLTAGE: Final = "voltage_entity"
 CONF_ENERGY_MONTH: Final = "energy_month_entity"
 CONF_ENERGY_TODAY: Final = "energy_today_entity"
+# The A/C's measurements.
+CONF_AC_POWER: Final = "ac_power_entity"
+CONF_AC_CURRENT: Final = "ac_current_entity"
+CONF_AC_VOLTAGE: Final = "ac_voltage_entity"
+CONF_AC_ENERGY_MONTH: Final = "ac_energy_month_entity"
+CONF_AC_ENERGY_TODAY: Final = "ac_energy_today_entity"
+# Totals of all the room's heating and cooling devices, from the user's own
+# helpers (e.g. a sum of the relay's and the A/C's power). Used while
+# CONF_TOTALS is on.
+CONF_TOTALS: Final = "totals_enabled"
+CONF_TOTAL_POWER: Final = "total_power_entity"
+CONF_TOTAL_CURRENT: Final = "total_current_entity"
+CONF_TOTAL_ENERGY_MONTH: Final = "total_energy_month_entity"
+CONF_TOTAL_ENERGY_TODAY: Final = "total_energy_today_entity"
+TOTAL_SENSOR_KEYS: Final = (
+    CONF_TOTAL_POWER,
+    CONF_TOTAL_CURRENT,
+    CONF_TOTAL_ENERGY_MONTH,
+    CONF_TOTAL_ENERGY_TODAY,
+)
 
 OPTIONAL_SENSOR_KEYS: Final = (
     CONF_POWER,
@@ -68,6 +89,12 @@ OPTIONAL_SENSOR_KEYS: Final = (
     CONF_VOLTAGE,
     CONF_ENERGY_MONTH,
     CONF_ENERGY_TODAY,
+    CONF_AC_POWER,
+    CONF_AC_CURRENT,
+    CONF_AC_VOLTAGE,
+    CONF_AC_ENERGY_MONTH,
+    CONF_AC_ENERGY_TODAY,
+    *TOTAL_SENSOR_KEYS,
 )
 
 # Inputs that may be left out. A thermostat needs a heating relay or an A/C.
@@ -83,6 +110,8 @@ ENTITY_KEYS: Final = (
     CONF_HEATER,
     CONF_AC,
     *OPTIONAL_SENSOR_KEYS,
+    # Turning the totals on or off adds or removes their sensors.
+    CONF_TOTALS,
 )
 
 DEFAULT_DEVIATION: Final = 0.3

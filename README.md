@@ -127,8 +127,9 @@ Each thermostat has these fields:
 | A/C control | A/C regulates itself (default), or On/off by room sensor. |
 | Allowed deviation | Distance from the target to each threshold. Default 0.3 °C. |
 | Window grace time | How long heating may continue after the window opens. Default 60 s. |
-| Power, Current, Voltage sensors (optional) | Measurements of the heating circuit. Each one appears as a sensor on the thermostat's device. |
-| Energy this month, Energy today (optional) | Energy sensors that reset monthly and daily. Each one appears as a sensor on the thermostat's device. |
+| Underfloor heating: Power, Current, Voltage, Energy today, Energy this month (optional) | Measurements of the underfloor heating circuit. The energy sensors reset daily and monthly. Each one appears as a sensor on the thermostat's device. |
+| A/C: Power, Current, Voltage, Energy today, Energy this month (optional) | The same measurements for the A/C. |
+| Totals (checkbox), then Power, Current, Energy today, Energy this month (optional) | For a room with more than one heating device, such as underfloor heating and an A/C: turn on **Totals** and choose your own helpers that add up the devices' measurements (for example a sum helper of the two power sensors). They appear as *Total* sensors, and the dashboard card's Power, Current, Energy and Cost tiles use them. While Totals is off, their sensors are removed and the chosen helpers are kept. |
 
 To change any of these later (except the name and area), open the entry and select **Configure**, or use the **Thermostats** page in the sidebar.
 
@@ -147,7 +148,7 @@ Each room's device has these entities:
 | A/C control (configuration select) | A/C regulates itself, or On/off by room sensor. Exists only with an A/C. |
 | Apply schedule (button) | Turns Override off and applies the current schedule period now, including the A/C's settings. |
 | Deviation, Window grace time, Cooling offset (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. Cooling offset exists only with an A/C. |
-| Power, Current, Voltage, Energy this month, Energy today (sensors) | Show the optional measurement inputs, with the source's unit. They exist only for the inputs that are set. The energy sensors have no state class, so they don't appear a second time in the Energy dashboard: use the original sensors there. |
+| Underfloor, A/C and Total power, current, voltage, energy this month and energy today (sensors) | Show the optional measurement inputs, with the source's unit. They exist only for the inputs that are set. The energy sensors have no state class, so they don't appear a second time in the Energy dashboard: use the original sensors there. |
 
 ## Dashboard card
 
@@ -165,8 +166,8 @@ The card shows:
 - **Animation**: an underfloor heating scene. While the master switch is on, a soft light pulse travels along the pipe and the thermostat's LED breathes. While the relay is on, hot water flows through the pipe, the floor glows and heat rises from it. When the window opens, it swings open and cold air flows in. The animation pauses when the card is off screen, and stays still when your device asks for reduced motion.
 - **Tiles**: the values you choose.
 - **Icon view** (`view: icons`): instead of the animation, three icons, each colored by what it is doing and flashing softly while it runs. Select an icon to open its entity.
-  - **Underfloor**: the heating relay's own icon. Red and flashing while the relay is on; faded red while the thermostat could heat but the relay is off (*Ready*); grey when off. With `floor_power_threshold`, it flashes only while the thermostat's Power sensor reads above that.
-  - **A/C**: the A/C's own icon. Red when it heats, blue when it cools, teal when it dries, grey-blue for fan only; grey when off. It flashes while its power is above `ac_power_threshold`, and is faded (*idle*) below it. The power sensor is the one on the A/C's device, or `ac_power_entity`. Without one, the A/C's own action (heating, cooling...) decides.
+  - **Underfloor**: the heating relay's own icon. Red and flashing while the relay is on; faded red while the thermostat could heat but the relay is off (*Ready*); grey when off. With `floor_power_threshold`, it flashes only while the thermostat's underfloor power sensor reads above that.
+  - **A/C**: the A/C's own icon. Red when it heats, blue when it cools, teal when it dries, grey-blue for fan only; grey when off. It flashes while its power is above `ac_power_threshold`, and is faded (*idle*) below it. The power sensor is `ac_power_entity`, else the thermostat's A/C power sensor, else the one on the A/C's device. Without one, the A/C's own action (heating, cooling...) decides.
   - **Window**: the window sensor's own icon. Blue and flashing while open, grey when closed. The window chip in the header is hidden in this view.
 
   An icon whose device the thermostat doesn't have is hidden. Change an icon with `icons`, for example `icons: {floor: mdi:heating-coil}`. Change the colors with the CSS variables `--ct-icon-heat`, `--ct-icon-cool`, `--ct-icon-dry` and `--ct-icon-fan`.
@@ -182,7 +183,7 @@ The card finds the window, relay, master switch and measurement sensors on the t
 | `view` | `graphical` | `graphical`: the animated scene. `icons`: the icon view. |
 | `ac_power_entity` | power sensor on the A/C's device | The A/C's power sensor, for the icon view. |
 | `ac_power_threshold` | `50` | The A/C counts as running above this power, in W. |
-| `floor_power_threshold` | | When set, the underfloor heating counts as running only while the relay is on and the Power sensor reads above this, in W. |
+| `floor_power_threshold` | | When set, the underfloor heating counts as running only while the relay is on and the underfloor power sensor reads above this, in W. |
 | `icons` | | Replace the icon view's icons. Keys: `floor`, `ac`, `window`. |
 | `fields` | `temperature`, `target`, `fan`, `power`, `energy_month`, `cost_month`, `window` | Tiles to show, in this order. A tile whose entity doesn't exist is hidden. |
 | `step` | `0.5` | Target change per tap of − or +. |
@@ -193,9 +194,9 @@ The card finds the window, relay, master switch and measurement sensors on the t
 | `currency` | Home Assistant's currency | Shown with the cost. |
 | `humidity_entity` | | A humidity sensor, for the `humidity` tile. |
 | `labels` | | Replace tile labels, for example `labels: {energy_month: Month}`. |
-| `entities` | | Override a detected entity, for example `entities: {window: binary_sensor.bathroom_window}`. Keys: `master`, `thermostat_request`, `window`, `heater`, `heat_demand`, `cool_demand`, `power`, `current`, `voltage`, `energy_month`, `energy_today`, `deviation`. |
+| `entities` | | Override a detected entity, for example `entities: {window: binary_sensor.bathroom_window}`. Keys: `master`, `thermostat_request`, `window`, `heater`, `heat_demand`, `cool_demand`, `power`, `current`, `voltage`, `energy_month`, `energy_today` (the underfloor heating's), `ac_power`, `ac_current`, `ac_voltage`, `ac_energy_month`, `ac_energy_today`, `total_power`, `total_current`, `total_energy_month`, `total_energy_today`, `deviation`. |
 
-Available fields: `temperature`, `target`, `humidity`, `fan` (the A/C's fan speed, as the A/C names it; *Off* while the A/C is off), `ac` (the A/C's mode and fan), `outdoor`, `cool_demand`, `power`, `current`, `voltage`, `energy_today`, `energy_month`, `cost_today`, `cost_month`, `window`, `relay`, `master`, `thermostat_request`, `heat_demand`, `mode`, `thresholds` (the temperatures where the relay turns on and off).
+Available fields: `temperature`, `target`, `humidity`, `fan` (the A/C's fan speed, as the A/C names it; *Off* while the A/C is off), `ac` (the A/C's mode and fan), `outdoor`, `cool_demand`, `power`, `current`, `energy_today`, `energy_month`, `cost_today`, `cost_month` (the room's: the total when set, else the underfloor heating's, else the A/C's), `floor_power`, `floor_energy_today`, `floor_energy_month`, `ac_power`, `ac_current`, `ac_energy_today`, `ac_energy_month`, `voltage` (the underfloor heating's), `window`, `relay`, `master`, `thermostat_request`, `heat_demand`, `mode`, `thresholds` (the temperatures where the relay turns on and off).
 
 All options can be set in the card's visual editor.
 

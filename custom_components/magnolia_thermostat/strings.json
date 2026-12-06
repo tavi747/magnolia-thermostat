@@ -20,11 +20,21 @@
           "deviation": "Allowed deviation",
           "window_grace": "Window grace time",
           "cool_offset": "Cooling offset",
-          "power_entity": "Power sensor (optional)",
-          "current_entity": "Current sensor (optional)",
-          "voltage_entity": "Voltage sensor (optional)",
-          "energy_month_entity": "Energy this month (optional)",
-          "energy_today_entity": "Energy today (optional)"
+          "power_entity": "Underfloor heating: power sensor (optional)",
+          "current_entity": "Underfloor heating: current sensor (optional)",
+          "voltage_entity": "Underfloor heating: voltage sensor (optional)",
+          "energy_month_entity": "Underfloor heating: energy this month (optional)",
+          "energy_today_entity": "Underfloor heating: energy today (optional)",
+          "ac_power_entity": "A/C: power sensor (optional)",
+          "ac_current_entity": "A/C: current sensor (optional)",
+          "ac_voltage_entity": "A/C: voltage sensor (optional)",
+          "ac_energy_month_entity": "A/C: energy this month (optional)",
+          "ac_energy_today_entity": "A/C: energy today (optional)",
+          "totals_enabled": "Show totals of all heating devices",
+          "total_power_entity": "Total power (optional)",
+          "total_current_entity": "Total current (optional)",
+          "total_energy_month_entity": "Total energy this month (optional)",
+          "total_energy_today_entity": "Total energy today (optional)"
         },
         "data_description": {
           "name": "Also used as the device and thermostat name.",
@@ -40,7 +50,9 @@
           "ac_heat_enabled": "Turn off to never heat with the A/C.",
           "ac_cool_enabled": "Turn off to never cool with the A/C.",
           "cool_offset": "In Auto mode the A/C cools to the target plus this offset, so heating and cooling don't chase each other.",
-          "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay."
+          "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay.",
+          "totals_enabled": "For a room with more than one heating device (e.g. underfloor heating and an A/C): choose your own helpers that add up their measurements below.",
+          "ac_power_entity": "The A/C's measurements, shown on the thermostat's device page."
         }
       },
       "hub": {
@@ -77,11 +89,21 @@
           "deviation": "Allowed deviation",
           "window_grace": "Window grace time",
           "cool_offset": "Cooling offset",
-          "power_entity": "Power sensor (optional)",
-          "current_entity": "Current sensor (optional)",
-          "voltage_entity": "Voltage sensor (optional)",
-          "energy_month_entity": "Energy this month (optional)",
-          "energy_today_entity": "Energy today (optional)"
+          "power_entity": "Underfloor heating: power sensor (optional)",
+          "current_entity": "Underfloor heating: current sensor (optional)",
+          "voltage_entity": "Underfloor heating: voltage sensor (optional)",
+          "energy_month_entity": "Underfloor heating: energy this month (optional)",
+          "energy_today_entity": "Underfloor heating: energy today (optional)",
+          "ac_power_entity": "A/C: power sensor (optional)",
+          "ac_current_entity": "A/C: current sensor (optional)",
+          "ac_voltage_entity": "A/C: voltage sensor (optional)",
+          "ac_energy_month_entity": "A/C: energy this month (optional)",
+          "ac_energy_today_entity": "A/C: energy today (optional)",
+          "totals_enabled": "Show totals of all heating devices",
+          "total_power_entity": "Total power (optional)",
+          "total_current_entity": "Total current (optional)",
+          "total_energy_month_entity": "Total energy this month (optional)",
+          "total_energy_today_entity": "Total energy today (optional)"
         },
         "data_description": {
           "thermostat_request_entity": "On when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.",
@@ -95,7 +117,9 @@
           "ac_heat_enabled": "Turn off to never heat with the A/C.",
           "ac_cool_enabled": "Turn off to never cool with the A/C.",
           "cool_offset": "In Auto mode the A/C cools to the target plus this offset, so heating and cooling don't chase each other.",
-          "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay."
+          "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay.",
+          "totals_enabled": "For a room with more than one heating device (e.g. underfloor heating and an A/C): choose your own helpers that add up their measurements below.",
+          "ac_power_entity": "The A/C's measurements, shown on the thermostat's device page."
         }
       }
     },
@@ -154,19 +178,46 @@
     },
     "sensor": {
       "power": {
-        "name": "Power"
+        "name": "Underfloor power"
       },
       "current": {
-        "name": "Current"
+        "name": "Underfloor current"
       },
       "voltage": {
-        "name": "Voltage"
+        "name": "Underfloor voltage"
       },
       "energy_month": {
-        "name": "Energy this month"
+        "name": "Underfloor energy this month"
       },
       "energy_today": {
-        "name": "Energy today"
+        "name": "Underfloor energy today"
+      },
+      "ac_power": {
+        "name": "A/C power"
+      },
+      "ac_current": {
+        "name": "A/C current"
+      },
+      "ac_voltage": {
+        "name": "A/C voltage"
+      },
+      "ac_energy_month": {
+        "name": "A/C energy this month"
+      },
+      "ac_energy_today": {
+        "name": "A/C energy today"
+      },
+      "total_power": {
+        "name": "Total power"
+      },
+      "total_current": {
+        "name": "Total current"
+      },
+      "total_energy_month": {
+        "name": "Total energy this month"
+      },
+      "total_energy_today": {
+        "name": "Total energy today"
       }
     },
     "button": {

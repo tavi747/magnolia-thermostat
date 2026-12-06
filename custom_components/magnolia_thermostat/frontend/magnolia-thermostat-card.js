@@ -30,6 +30,13 @@
     energy_month: { label: "This month", icon: "mdi:calendar-month" },
     cost_today: { label: "Cost today", icon: "mdi:cash" },
     cost_month: { label: "Cost this month", icon: "mdi:cash-multiple" },
+    floor_power: { label: "Underfloor power", icon: "mdi:flash" },
+    floor_energy_today: { label: "Underfloor today", icon: "mdi:calendar-today" },
+    floor_energy_month: { label: "Underfloor month", icon: "mdi:calendar-month" },
+    ac_power: { label: "A/C power", icon: "mdi:flash" },
+    ac_current: { label: "A/C current", icon: "mdi:current-ac" },
+    ac_energy_today: { label: "A/C today", icon: "mdi:calendar-today" },
+    ac_energy_month: { label: "A/C month", icon: "mdi:calendar-month" },
     window: { label: "Window", icon: "mdi:window-closed-variant" },
     relay: { label: "Heating relay", icon: "mdi:radiator" },
     master: { label: "Master switch", icon: "mdi:home-thermometer" },
@@ -49,6 +56,8 @@
   const ROLES = [
     "master", "thermostat_request", "window", "heater", "heat_demand", "cool_demand",
     "power", "current", "voltage", "energy_month", "energy_today",
+    "ac_power", "ac_current", "ac_voltage", "ac_energy_month", "ac_energy_today",
+    "total_power", "total_current", "total_energy_month", "total_energy_today",
     "deviation", "window_grace", "cool_offset", "apply_schedule",
   ];
   const MODE_TEXT = { auto: "Auto", heat: "Heat", cool: "Cool", off: "Off" };
@@ -978,11 +987,13 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 
     // --------------------------------------------------------- icon view
 
-    // The A/C's power sensor: the `ac_power_entity` option, else a power
-    // sensor on the A/C's own device.
+    // The A/C's power sensor: the `ac_power_entity` option, else the
+    // thermostat's A/C power sensor, else a power sensor on the A/C's device.
     _acPowerId() {
       const c = this._config;
       if (c.ac_power_entity) return c.ac_power_entity;
+      const own = this._st("ac_power");
+      if (own) return own.entity_id;
       const st = this._hass.states[c.entity];
       const ac = st && st.attributes.ac_entity;
       if (!ac) return null;
@@ -1207,6 +1218,10 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       return `${v.toFixed(2)}${cur ? " " + cur : ""}`;
     }
 
+    _room(m) {
+      return this._st(`total_${m}`) || this._st(m) || this._st(`ac_${m}`);
+    }
+
     _onOff(role, on, off, extra = {}) {
       const s = this._st(role);
       return { show: !!s, id: s && s.entity_id, value: !isKnown(s) ? "—" : isOn(s) ? on : off, cls: isOn(s) ? "on" : "", ...extra };
@@ -1227,17 +1242,31 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         case "mode":
           return { show: true, id, value: !isKnown(st) ? "—" : MODE_TEXT[st.state] || st.state, cls: isKnown(st) && st.state !== "off" ? "on" : "" };
         case "humidity":
+        case "voltage":
+        case "ac_power":
+        case "ac_current":
+        case "ac_energy_today":
+        case "ac_energy_month": {
+          const s = this._st(f);
+          return { show: !!s, id: s && s.entity_id, value: this._fmt(s) };
+        }
+        case "floor_power":
+        case "floor_energy_today":
+        case "floor_energy_month": {
+          const s = this._st(f.slice(6));
+          return { show: !!s, id: s && s.entity_id, value: this._fmt(s) };
+        }
+        // The room's value: the total when set, else the underfloor heating's, else the A/C's.
         case "power":
         case "current":
-        case "voltage":
         case "energy_today":
         case "energy_month": {
-          const s = this._st(f);
+          const s = this._room(f);
           return { show: !!s, id: s && s.entity_id, value: this._fmt(s) };
         }
         case "cost_today":
         case "cost_month": {
-          const s = this._st(f === "cost_today" ? "energy_today" : "energy_month");
+          const s = this._room(f === "cost_today" ? "energy_today" : "energy_month");
           const p = this._price();
           const kwh = this._kwh(s);
           return { show: !!s && p != null, id: s && s.entity_id, value: kwh == null || p == null ? "—" : this._money(kwh * p) };
