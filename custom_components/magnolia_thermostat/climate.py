@@ -142,6 +142,7 @@ from .const import (
     CONF_AC_COMMAND_DELAY,
     DEFAULT_AC_COMMAND_DELAY,
     AC_VERIFY_AFTER,
+    AC_VERIFY_SLACK,
     AC_VERIFY_RETRIES,
     CONF_AC_HEAT_ENABLED,
     CONF_AC_MIN_RUN,
@@ -923,7 +924,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             if reported == value:
                 del self._ac_verify[key]
                 return True
-            if now - pending[1] < AC_VERIFY_AFTER:
+            if now - pending[1] < AC_VERIFY_AFTER - AC_VERIFY_SLACK:
                 return True
             if pending[2] >= AC_VERIFY_RETRIES:
                 _LOGGER.warning(

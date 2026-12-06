@@ -171,10 +171,13 @@ MIN_AC_COMMAND_DELAY: Final = 0
 MAX_AC_COMMAND_DELAY: Final = 20
 # After a setpoint, fan or light command, the thermostat checks that the A/C
 # reports it and sends it again, at most this many times, waiting at least
-# AC_VERIFY_AFTER between tries. Once confirmed, a change made on the A/C itself
-# is left alone until the next period.
+# AC_VERIFY_AFTER between checks. Once confirmed, a change made on the A/C
+# itself is left alone until the next period. The thermostat is evaluated on
+# whole minutes and a command may go out some seconds after one (pauses), so a
+# check is due AC_VERIFY_SLACK early: every 2 minutes, not every 3.
 AC_VERIFY_RETRIES: Final = 5
-AC_VERIFY_AFTER: Final = timedelta(seconds=30)
+AC_VERIFY_AFTER: Final = timedelta(minutes=2)
+AC_VERIFY_SLACK: Final = timedelta(seconds=45)
 DEFAULT_AC_RESTART_DELAY: Final = 5  # minutes
 MIN_AC_RESTART_DELAY: Final = 2
 MAX_AC_RESTART_DELAY: Final = 60
