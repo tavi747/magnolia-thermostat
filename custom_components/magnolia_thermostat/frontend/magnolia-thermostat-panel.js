@@ -671,7 +671,18 @@ const sch = (() => {
   const nDays = (a, b) => `${b - a + 1} day${b > a ? "s" : ""}`;
   const ovName = o => o.label || sc().profiles[o.p]?.name || "Override";
 
-  function edit(){ renderAll(); saveUi(); }
+  // Every edit rebuilds the cards, which destroys the control that was just
+  // tapped; without care the browser then scrolls the page elsewhere. Keep the
+  // scroll positions and put focus back on the matching control.
+  function edit(){
+    const a = root.activeElement, keys = ["sa", "sx", "k", "d", "day", "i", "v"];
+    const sel = a && a.dataset && (a.dataset.sa || a.dataset.sx) && !a.id
+      ? a.tagName.toLowerCase() + keys.filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join("") : null;
+    const boxes = [...root.querySelectorAll("#dscroll, .sbody, .scroll")].map(el => [el, el.scrollTop]);
+    renderAll(); saveUi();
+    if (sel && !a.isConnected) U.el.querySelector(sel)?.focus({ preventScroll:true });
+    boxes.forEach(([el, y]) => { if (el.scrollTop !== y) el.scrollTop = y; });
+  }
   function snapshot(){ U.undo = clone(sc()); }
 
   /* --- markup --- */
