@@ -652,8 +652,6 @@ function draftChanges(d, t){
   // A custom schedule keeps no profiles: they are the central ones in Settings.
   if (d.schedule && canon(ownPart(d.schedule)) !== canon(t.options.schedule ? ownPart(t.options.schedule) : null)) opts.schedule = ownPart(d.schedule);
   if (Object.keys(opts).length) body.options = opts;
-  // Profiles saved from a custom schedule go to the central ones (not part of the thermostat's request).
-  if (d.schedule && canon(d.schedule.profiles) !== canon(settings().schedule?.profiles)) body.profiles = d.schedule.profiles;
   return body;
 }
 
@@ -1055,7 +1053,7 @@ const sch = (() => {
       ${sc().profiles.map((p, pi) => `<button class="mi" data-sa="apply" data-p="${pi}"><span class="ck">${same(p.segs, sc().days[d]) ? "✓" : ""}</span>${esc(p.name)}${mini(p.segs)}</button>`).join("") || `<p class="pnote">No profiles yet.</p>`}
       <div class="sep"></div>
       <h5>Save ${SCH_DAYS[d]} as a profile</h5>
-      ${S.view === "settings" ? "" : `<p class="pnote">Profiles are shared by all thermostats: it is saved to Settings with this thermostat.</p>`}
+      ${S.view === "settings" ? "" : `<p class="pnote">Profiles are shared by all thermostats: it is saved to Settings right away.</p>`}
       <form class="pform" id="sch-saveform"><input class="in" id="sch-pname" placeholder="Profile name" autocomplete="off" required maxlength="40"><button class="btn primary sm" type="submit">Save</button></form>
       ${full ? `<p class="pnote">30 profiles is the limit; reuse a name to replace one.</p>` : ""}`, "Profile");
     U.pop.dataset.d = d;
@@ -1220,8 +1218,11 @@ const sch = (() => {
       const P = sc().profiles, ex = P.find(p => p.name.toLowerCase() === name.toLowerCase());
       if (ex?.locked) { toastUndo(`${ex.name} can't be changed; pick another name`); return; }
       if (!ex && unlocked() >= 30) return;
+      const profile = ex ? { ...clone(ex), segs:clone(sc().days[d]) } : { id:newProfileId(), name, segs:clone(sc().days[d]) };
+      // On a thermostat, the profile goes to the central profiles in Settings at once.
+      if (S.view !== "settings") { closePop(); saveSharedProfile(profile); return; }
       snapshot();
-      if (ex) ex.segs = clone(sc().days[d]); else P.push({ id:newProfileId(), name, segs:clone(sc().days[d]) });
+      if (ex) ex.segs = profile.segs; else P.push(profile);
       closePop(); edit(); toastUndo(ex ? `Updated profile ${name}` : `Saved ${SCH_DAYS[d]} as ${name}`);
     }
     if (e.target.id === "sch-nfform") {
@@ -1847,12 +1848,29 @@ function navigate(path){
   window.dispatchEvent(new CustomEvent("location-changed", { detail:{ replace:false } }));
 }
 function selectThermo(id){
-  if (S.sel !== id || S.view !== "thermo") { S.sel = id; S.view = "thermo"; S.draft = newDraft(thermo(id)); S.error = null; }
+  if (S.sel !== id || S.view !== "thermo") {
+    // Coming back to the same thermostat (from Settings) keeps its unsaved edits.
+    if (S.draft?.id !== id) S.draft = newDraft(thermo(id));
+    S.sel = id; S.view = "thermo"; S.error = null;
+  }
   if (!isWide()) S.screen = "detail";
   render(); $("#dscroll").scrollTop = 0;
 }
+// Add or update a central profile (saved from a custom schedule) in Settings right away.
+// Unsaved edits on either screen are kept, and get the profile too.
+async function saveSharedProfile(profile){
+  const saved = settings().schedule; if (!saved) return;
+  const put = list => { const i = list.findIndex(p => p.id === profile.id); if (i >= 0) list[i] = clone(profile); else list.push(clone(profile)); };
+  const profiles = clone(saved.profiles); put(profiles);
+  const ok = await act(() => api("PATCH", "magnolia_thermostat/settings", { schedule:{ ...saved, profiles } }), `Saved profile ${profile.name} to Settings`);
+  if (!ok) return;
+  if (S.sdraft?.schedule) put(S.sdraft.schedule.profiles);
+  if (S.draft?.schedule) put(S.draft.schedule.profiles);
+  render();
+}
 function openSettings(){
-  if (S.view !== "settings") { S.view = "settings"; S.error = null; if (S.data) S.sdraft = newSettingsDraft(); }
+  // Unsaved settings are kept when coming back from a thermostat.
+  if (S.view !== "settings") { S.view = "settings"; S.error = null; if (S.data && !settingsDirty()) S.sdraft = newSettingsDraft(); }
   if (!isWide()) S.screen = "detail";
   render(); $("#dscroll").scrollTop = 0;
 }
@@ -1897,11 +1915,8 @@ const ACT = {
   "discard": () => { const t = cur(); if (t) { S.draft = newDraft(t); render(); } },
   "save": async () => {
     const t = cur(), d = S.draft; if (!t || !d) return;
-    const { profiles, ...body } = draftChanges(d, t); if (!profiles && !Object.keys(body).length) return;
-    const ok = await act(async () => {
-      if (profiles) await api("PATCH", "magnolia_thermostat/settings", { schedule:{ ...settings().schedule, profiles } });
-      if (Object.keys(body).length) await api("PATCH", "magnolia_thermostat/thermostats/" + t.entry_id, body);
-    }, "Saved " + (d.name.trim() || t.title));
+    const body = draftChanges(d, t); if (!Object.keys(body).length) return;
+    const ok = await act(() => api("PATCH", "magnolia_thermostat/thermostats/" + t.entry_id, body), "Saved " + (d.name.trim() || t.title));
     if (ok) { const nt = cur(); if (nt) S.draft = newDraft(nt); render(); }
   },
   "new": () => openSheet({ type:"new", draft:{ name:"", area_id:"", text:{ master_entity: settings().default_master_entity || "" }, options:{ deviation:PARAMS.deviation.def, window_grace:PARAMS.window_grace.def, cool_offset:PARAMS.cool_offset.def, ac_restart_delay:PARAMS.ac_restart_delay.def, ac_min_run:PARAMS.ac_min_run.def } } }),
