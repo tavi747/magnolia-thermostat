@@ -49,6 +49,12 @@ device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own
   to back. After a setpoint, fan or light command the thermostat checks that
   the A/C reports it, and sends it again (up to AC_VERIFY_RETRIES times) when
   it doesn't. Once confirmed, a change made on the A/C lasts until the next period.
+* After Home Assistant restarts, no command goes to the A/C or its light for
+  the hub's start-up wait (counted from when Home Assistant has started), while
+  the A/C integrations settle. The underfloor relay isn't held. After the wait,
+  the thermostat also waits until the A/C's (and its light's) integration has
+  loaded and the A/C reports a state. Then it sends only what differs from the
+  period: the A/C's mode, setpoint, fan and light are compared with it first.
 """
 
 from __future__ import annotations
@@ -73,6 +79,7 @@ from homeassistant.components.climate import (
     HVACAction,
     HVACMode,
 )
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ATTR_TEMPERATURE,
@@ -140,6 +147,8 @@ from .const import (
     CONF_AC_COOL_ENABLED,
     CONF_AC_HEAT_BELOW,
     CONF_AC_COMMAND_DELAY,
+    CONF_AC_STARTUP_DELAY,
+    DEFAULT_AC_STARTUP_DELAY,
     DEFAULT_AC_COMMAND_DELAY,
     AC_VERIFY_AFTER,
     AC_VERIFY_SLACK,
@@ -152,6 +161,7 @@ from .const import (
     CONF_DEVIATION,
     CONF_FLOOR_ENABLED,
     CONF_OUTDOOR,
+    CONF_OUTDOOR_FALLBACK,
     CONF_COOL_MASTER,
     CONF_SCHEDULE,
     CONF_HEATER,
@@ -184,7 +194,7 @@ from .const import (
     signal_state,
 )
 from .away import RoomOwners
-from .data import MagnoliaThermostatConfigEntry, hub_entry
+from .data import MagnoliaThermostatConfigEntry, ac_hold_until, hub_entry, started_with_hass
 from .schedule import away_mode, default_schedule, schedule_for, scheduled_mode
 
 _LOGGER = logging.getLogger(__name__)
@@ -286,6 +296,11 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._ac_verify: dict[str, tuple[Any, datetime, int]] = {}
         # Commands sent to the A/C during the current evaluation (for the pause).
         self._ac_commands_now = 0
+        # Re-evaluation when the A/C start-up wait after a restart ends.
+        self._cancel_startup_hold: CALLBACK_TYPE | None = None
+        # Set when Home Assistant (re)started with this thermostat: until the A/C
+        # has been driven once, wait for its integration and send only what differs.
+        self._after_restart = False
         self._period_started = False
         self._outdoor_temperature: float | None = None
         # Follows the room owners; set up once the entity is added.
@@ -391,6 +406,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         """Restore the last state and start listening to the inputs."""
         await super().async_added_to_hass()
+        self._after_restart = started_with_hass(self.hass)
 
         if (last_state := await self.async_get_last_state()) is not None:
             if last_state.state in tuple(HVACMode):
@@ -398,6 +414,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             if (target := _as_float(last_state.attributes.get(ATTR_TEMPERATURE))) is not None:
                 self._attr_target_temperature = target
             self._heat_demand = bool(last_state.attributes.get(ATTR_HEAT_DEMAND, False))
+            # The last outdoor reading, until the sensor reports again after a restart.
+            self._outdoor_temperature = _as_float(last_state.attributes.get(ATTR_OUTDOOR_TEMPERATURE))
             self._cool_demand = bool(last_state.attributes.get(ATTR_COOL_DEMAND, False))
             # Only for the same A/C: after the A/C input changes, the new one isn't ours.
             self._ac_owned = bool(
@@ -459,7 +477,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         Both are only used with an A/C.
         """
         self._stop_outdoor_tracking()
-        tracked = [self._hub_option(key) for key in (CONF_OUTDOOR, CONF_COOL_MASTER)] if self._ac else []
+        tracked = [self._hub_option(key) for key in (CONF_OUTDOOR, CONF_OUTDOOR_FALLBACK, CONF_COOL_MASTER)] if self._ac else []
         if tracked := [entity_id for entity_id in tracked if entity_id]:
             self._cancel_outdoor_tracking = async_track_state_change_event(
                 self.hass, tracked, self._async_input_changed
@@ -721,7 +739,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     def _outdoor_allows(self, ac_mode: str, ac_state: State | None) -> bool:
         """In Auto, may the A/C start heating or cooling, given the outdoor temperature?
 
-        With no outdoor reading the room temperature alone decides. An A/C that
+        With no outdoor sensor the room temperature alone decides. With a sensor
+        that has no reading yet (after a restart, or while it is unavailable)
+        and none remembered, the A/C may heat but never cool: it could be
+        winter. An A/C that
         already runs in this mode for the thermostat keeps running until the
         room is comfortable, so a reading near the limit can't flap it.
 
@@ -729,7 +750,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         below the heating limit it is heating weather, so the A/C never cools.
         """
         if self._outdoor_temperature is None:
-            return True
+            return ac_mode != HVACMode.COOL or not self._outdoor_sensors()
         if ac_mode == HVACMode.COOL and self._outdoor_temperature < self._heat_below:
             return False
         if self._attr_hvac_mode != HVACMode.AUTO:
@@ -741,6 +762,15 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         limit = float(self._hub_option(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE))
         return self._outdoor_temperature > limit
 
+    def _cooling_forbidden(self) -> bool:
+        """Cooling is never right now: heating weather outside (or no reading
+        from the outdoor sensor yet), or the cooling master switch is off."""
+        if not self._cool_master_on():
+            return True
+        if self._outdoor_temperature is None:
+            return bool(self._outdoor_sensors())
+        return self._outdoor_temperature < self._heat_below
+
     def _cool_master_on(self) -> bool:
         """The global cooling master switch allows cooling: not set, or on."""
         master = self._hub_option(CONF_COOL_MASTER)
@@ -751,9 +781,24 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         return float(self._hub_option(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW))
 
     def _update_outdoor_temperature(self) -> None:
-        outdoor = self._hub_option(CONF_OUTDOOR) if self._ac else None
-        state = self.hass.states.get(outdoor) if outdoor else None
-        self._outdoor_temperature = _as_float(state.state if state else None)
+        """Read the outdoor sensor, or the fallback one while it has no reading.
+
+        While neither has a reading, the last one is kept (it is also restored
+        after a restart).
+        """
+        sensors = self._outdoor_sensors() if self._ac else []
+        if not sensors:
+            self._outdoor_temperature = None
+            return
+        for sensor in sensors:
+            state = self.hass.states.get(sensor)
+            if (reading := _as_float(state.state if state else None)) is not None:
+                self._outdoor_temperature = reading
+                return
+
+    def _outdoor_sensors(self) -> list[str]:
+        """The outdoor sensors set in the global settings: the main one first, then the fallback."""
+        return [s for s in (self._hub_option(CONF_OUTDOOR), self._hub_option(CONF_OUTDOOR_FALLBACK)) if s]
 
     # --------------------------------------------------------------- control
 
@@ -808,7 +853,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             if self._ac and self._period_started:
                 self._take_over_ac(ac_state)
 
-            if self._ac:
+            held = self._ac_startup_hold() if self._ac else None
+            if self._ac and held is None and self._after_restart and not self._ac_ready():
+                held = dt_util.utcnow()  # its integration is still loading; the next evaluation checks again
+            if self._ac and held is None:
                 heat_ok = (
                     self._ac_heat_available
                     and can_heat
@@ -825,8 +873,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 self._ac_mode = ac_mode
                 await self._async_drive_ac(ac_state, ac_mode)
 
-            if self._ac_light and (self._ac_heat_available or self._ac_cool_available):
+            if held is None and self._ac_light and (self._ac_heat_available or self._ac_cool_available):
                 await self._async_drive_light()
+            if self._ac and held is None:
+                self._after_restart = False
 
             self.async_write_ha_state()
             async_dispatcher_send(self.hass, signal_state(self._entry.entry_id))
@@ -841,8 +891,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
         A new demand decides (the room dropped below the heating threshold or
         rose above the cooling one). Otherwise the A/C keeps its mode while it
-        may, so it doesn't flip in the comfortable band. Starting fresh with
-        both allowed, the room temperature picks the nearer one.
+        may, so it doesn't flip in the comfortable band. Starting fresh without
+        a demand it heats if it may; it cools only on a cool demand.
         """
         if heat_ok and self._heat_demand:
             return HVACMode.HEAT
@@ -852,13 +902,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return HVACMode.HEAT
         if self._ac_mode == HVACMode.COOL and cool_ok:
             return HVACMode.COOL
-        if heat_ok and cool_ok and temperature is not None:
-            middle = (self._target() + self._cool_target()) / 2
-            return HVACMode.HEAT if temperature <= middle else HVACMode.COOL
+        # No demand: the A/C never starts cooling without a cool demand. Above
+        # the target it would have nothing to do, so it heats (idles) if it may.
         if heat_ok:
             return HVACMode.HEAT
-        if cool_ok:
-            return HVACMode.COOL
         return None
 
     @callback
@@ -899,6 +946,49 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         except (TypeError, ValueError):
             return float(DEFAULT_AC_COMMAND_DELAY)
 
+    def _ac_startup_hold(self) -> datetime | None:
+        """Until when A/C commands wait after a restart (None: they may go out); re-evaluate then."""
+        try:
+            minutes = float(self._hub_option(CONF_AC_STARTUP_DELAY, DEFAULT_AC_STARTUP_DELAY))
+        except (TypeError, ValueError):
+            minutes = float(DEFAULT_AC_STARTUP_DELAY)
+        until = ac_hold_until(self.hass, timedelta(minutes=max(0.0, minutes)))
+        if until is not None and self._cancel_startup_hold is None:
+
+            async def _ended(_now: datetime) -> None:
+                self._cancel_startup_hold = None
+                await self._async_control()
+
+            self._cancel_startup_hold = async_track_point_in_utc_time(
+                self.hass, _ended, until + timedelta(seconds=1)
+            )
+            self.async_on_remove(self._stop_startup_hold)
+        return until
+
+    def _entity_loaded(self, entity_id: str) -> bool:
+        """The entity reports a state and its integration's config entry has loaded."""
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in _INACTIVE:
+            return False
+        entry = er.async_get(self.hass).async_get(entity_id)
+        if entry is None or entry.config_entry_id is None:
+            return True  # not from a config entry (YAML, template): its state is all there is
+        config_entry = self.hass.config_entries.async_get_entry(entry.config_entry_id)
+        return config_entry is None or config_entry.state is ConfigEntryState.LOADED
+
+    def _ac_ready(self) -> bool:
+        """After a restart: the A/C, and its light if any, are loaded."""
+        assert self._ac is not None
+        return self._entity_loaded(self._ac) and (
+            self._ac_light is None or self._entity_loaded(self._ac_light)
+        )
+
+    @callback
+    def _stop_startup_hold(self) -> None:
+        if self._cancel_startup_hold is not None:
+            self._cancel_startup_hold()
+            self._cancel_startup_hold = None
+
     async def _async_ac_call(self, domain: str, service: str, data: dict[str, Any]) -> bool:
         """Call a service on the A/C or its light, pausing after an earlier command of this evaluation."""
         if self._ac_commands_now and (delay := self._ac_command_delay):
@@ -908,12 +998,13 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
     async def _async_send_checked(
         self, key: str, value: Any, sent: Any, reported: Any, fresh: bool,
-        domain: str, service: str, data: dict[str, Any],
+        domain: str, service: str, data: dict[str, Any], watch: bool = False,
     ) -> bool:
         """Send a setting to the A/C when needed and check that it took. Return True when it counts as sent.
 
         A new value is sent unless the A/C already reports it (and didn't just
-        change mode). A value sent before is sent again while the A/C doesn't
+        change mode). With `watch`, a value the A/C already reports is not sent
+        but checked later like a sent one. A value sent before is sent again while the A/C doesn't
         report it, after AC_VERIFY_AFTER and at most AC_VERIFY_RETRIES times.
         """
         now = dt_util.utcnow()
@@ -938,7 +1029,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                          self._ac, key, reported, value, tries, AC_VERIFY_RETRIES)
         else:
             if not fresh and reported == value:
-                self._ac_verify.pop(key, None)
+                if watch:
+                    self._ac_verify[key] = (value, now, 0)
+                else:
+                    self._ac_verify.pop(key, None)
                 return True
             tries = 0
         if not await self._async_ac_call(domain, service, data):
@@ -1018,13 +1112,19 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return None
         return self._ac_wait[1].isoformat()
 
-    async def _async_set_ac_mode(self, ac_mode: str) -> bool:
-        """Set the A/C's mode, unless that was just asked for. Return False on failure."""
+    async def _async_set_ac_mode(self, ac_mode: str, ac_state: State | None = None) -> bool:
+        """Set the A/C's mode, unless that was just asked for. Return False on failure.
+
+        A mode asked for less than AC_COMMAND_RETRY ago is not sent again (the
+        A/C may not have reported it yet), unless the A/C has changed its mode
+        since: then it moved away from it (by itself or by hand), and it is sent now.
+        """
         now = dt_util.utcnow()
         if (
             self._ac_command is not None
             and self._ac_command[0] == ac_mode
             and now - self._ac_command[1] < AC_COMMAND_RETRY
+            and (ac_state is None or ac_state.last_changed <= self._ac_command[1])
         ):
             return True  # sent recently; the A/C hasn't reported it yet
         if not await self._async_ac_call(
@@ -1048,6 +1148,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if ac_mode is None:
             if self._ac_wait is not None and self._ac_wait[0] == "start":
                 self._stop_ac_wait()  # no start wanted any more
+            if ac_state.state == HVACMode.COOL and self._cooling_forbidden():
+                # Cooling now is never right, whoever started it (some A/Cs
+                # switch themselves to cool, for example after a restart).
+                if not self._ac_owned:
+                    _LOGGER.warning("%s is cooling while cooling isn't allowed; switching it off", self._ac)
+                self._ac_owned = True
             if self._ac_owned:
                 if ac_state.state != HVACMode.OFF:
                     # Compressor protection: the A/C runs at least its minimum
@@ -1059,7 +1165,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     self._stop_ac_wait()
                     # Ownership ends once the A/C reports off; a failed call is
                     # retried at the next evaluation.
-                    await self._async_set_ac_mode(HVACMode.OFF)
+                    await self._async_set_ac_mode(HVACMode.OFF, ac_state)
                     return
                 self._stop_ac_wait()
                 self._ac_owned = False
@@ -1084,7 +1190,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         # for that mode, so both are sent again.
         fresh = ac_state.state != ac_mode
         if fresh:
-            if not await self._async_set_ac_mode(ac_mode):
+            if not await self._async_set_ac_mode(ac_mode, ac_state):
                 return
             self._light_sent = None  # many A/Cs reset their panel light when they start
             if self._ac_sent.get("mode") != ac_mode:
@@ -1099,17 +1205,22 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._target() if ac_mode == HVACMode.HEAT else self._cool_target(), attributes
         )
         # The A/C's state is read again for each check: a pause may have passed.
+        # After a restart, nothing is sent that the A/C already reports, even
+        # with a mode change; if the A/C then restores another value for the
+        # new mode, the check sends the right one.
+        force = fresh and not self._after_restart
+        watch = fresh and self._after_restart
         if await self._async_send_checked(
             ATTR_TEMPERATURE, setpoint, self._ac_sent.get(ATTR_TEMPERATURE),
-            as_number(self._ac_reported().get(ATTR_TEMPERATURE)), fresh,
-            CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE, {**entity, ATTR_TEMPERATURE: setpoint},
+            as_number(self._ac_reported().get(ATTR_TEMPERATURE)), force,
+            CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE, {**entity, ATTR_TEMPERATURE: setpoint}, watch,
         ):
             self._ac_sent[ATTR_TEMPERATURE] = setpoint
 
         fan = pick_fan_mode(self._fan_level, attributes.get(ATTR_FAN_MODES))
         if fan is not None and await self._async_send_checked(
             ATTR_FAN_MODE, fan, self._ac_sent.get(ATTR_FAN_MODE),
-            self._ac_reported().get(ATTR_FAN_MODE), fresh,
-            CLIMATE_DOMAIN, SERVICE_SET_FAN_MODE, {**entity, ATTR_FAN_MODE: fan},
+            self._ac_reported().get(ATTR_FAN_MODE), force,
+            CLIMATE_DOMAIN, SERVICE_SET_FAN_MODE, {**entity, ATTR_FAN_MODE: fan}, watch,
         ):
             self._ac_sent[ATTR_FAN_MODE] = fan

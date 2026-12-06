@@ -25,6 +25,7 @@ from .data import (
     hub_entry,
     is_hub,
     thermostat_entries,
+    track_startup,
 )
 from .schedule import default_schedule, merge_custom_modes, merge_custom_profiles, normalize_profiles
 from .panel import async_setup_panel
@@ -44,6 +45,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the sidebar panel and its API once per Home Assistant run."""
+    track_startup(hass)
     await async_setup_panel(hass)
 
     # Installs from before the hub existed have only thermostat entries. Add
