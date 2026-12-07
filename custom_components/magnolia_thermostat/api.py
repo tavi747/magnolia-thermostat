@@ -140,6 +140,14 @@ OWNER_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_ROOM_OWNERS: (("person",), None),
 }
 
+
+def has_tracking_device(state: Any) -> bool:
+    """Whether a person entity has at least one device tracker."""
+    if state.domain != "person":
+        return True
+    trackers = state.attributes.get("device_trackers")
+    return isinstance(trackers, list) and len(trackers) > 0
+
 # Messages for the config flow's device errors.
 DEVICE_ERRORS = {
     "no_device": "Choose a heating relay, an A/C, or both",
@@ -354,8 +362,12 @@ class _ThermostatView(HomeAssistantView):
         for owner in owners:
             if owner.split(".", 1)[0] != "person":
                 raise _BadRequest(f"{owner} is not a person")
-            if owner not in known and self.hass.states.get(owner) is None:
-                raise _BadRequest(f"{owner} does not exist")
+            if owner not in known:
+                state = self.hass.states.get(owner)
+                if state is None:
+                    raise _BadRequest(f"{owner} does not exist")
+                if not has_tracking_device(state):
+                    raise _BadRequest(f"{owner} has no tracking device")
         if owners:
             out[CONF_ROOM_OWNERS] = list(dict.fromkeys(owners))
         for key in (CONF_AWAY_ON_LEAVE, CONF_HOME_ON_RETURN):
@@ -424,6 +436,8 @@ class ThermostatStateView(_ThermostatView):
             for key, (domains, device_class) in filters.items():
                 if state.domain not in domains:
                     continue
+                if not has_tracking_device(state):
+                    continue  # a person with no device tracker can't be followed
                 if not matches_device_class(state, device_class):
                     continue
                 candidates[key].append(
