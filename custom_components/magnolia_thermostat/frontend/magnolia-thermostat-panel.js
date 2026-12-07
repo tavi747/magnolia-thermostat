@@ -126,7 +126,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .tab[data-err="1"] .terr{display:block}
 .tab[disabled]{opacity:.4;cursor:not-allowed;background:none;color:var(--text2)}
 .row.off{opacity:.55}
-.dwrap{max-width:760px;margin:0 auto;padding:16px calc(14px + var(--sr)) 24px calc(14px + var(--sl))}
+.dwrap{max-width:760px;margin:0 auto;padding:16px calc(14px + var(--sr)) calc(24px + var(--sb)) calc(14px + var(--sl))}
 .banner{position:sticky;top:8px;z-index:5;display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 8px 12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--ct-danger);border-left-width:5px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
 .banner .i{color:var(--ct-danger);margin-top:2px}
 .banner div{flex:1;min-width:0;font-size:14.5px;overflow-wrap:anywhere}
@@ -178,7 +178,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 @media (max-width:520px){.status{grid-template-columns:1fr}}
 
 /* save bar */
-.savebar{position:sticky;bottom:0;z-index:6;display:flex;align-items:center;gap:10px;padding:12px 14px;margin:6px 0 0;border-radius:16px;background:var(--surface);border:1px solid var(--accent);box-shadow:0 -4px 24px rgba(0,0,0,.12),0 0 0 4px var(--ct-soft)}
+#saveRoot{display:contents}
+.savebar{position:sticky;bottom:calc(6px + var(--sb));z-index:6;display:flex;align-items:center;gap:10px;padding:12px 14px;margin:6px 0 0;border-radius:16px;background:var(--surface);border:1px solid var(--accent);box-shadow:0 -4px 24px rgba(0,0,0,.12),0 0 0 4px var(--ct-soft)}
 .savebar span{flex:1;min-width:0;font-weight:600;font-size:14.5px}
 .savebar .btn{min-height:44px}
 .empty{text-align:center;padding:28px 18px;color:var(--text2)}
@@ -851,10 +852,32 @@ const sch = (() => {
     const a = root.activeElement, keys = ["sa", "sx", "k", "d", "day", "i", "v"];
     const sel = a && a.dataset && (a.dataset.sa || a.dataset.sx) && !a.id
       ? a.tagName.toLowerCase() + keys.filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join("") : null;
+    keepScroll(() => {
+      renderAll(); saveUi();
+      if (sel && !a.isConnected) U.el.querySelector(sel)?.focus({ preventScroll:true });
+    });
+  }
+  // Run a redraw without moving the page. iOS adjusts the scroll after the
+  // redraw (for the focused control that was removed), so put it back on the
+  // next frames too, unless the user scrolls in between.
+  function keepScroll(fn){
     const boxes = [...root.querySelectorAll("#dscroll, .sbody, .scroll")].map(el => [el, el.scrollTop]);
-    renderAll(); saveUi();
-    if (sel && !a.isConnected) U.el.querySelector(sel)?.focus({ preventScroll:true });
-    boxes.forEach(([el, y]) => { if (el.scrollTop !== y) el.scrollTop = y; });
+    const put = () => boxes.forEach(([el, y]) => { if (el.isConnected && el.scrollTop !== y) el.scrollTop = y; });
+    const a = root.activeElement; if (a && U.el && U.el.contains(a) && a.matches(".hdl,.sg")) a.blur();
+    fn(); put();
+    let user = false; const mark = () => { user = true; };
+    for (const ev of ["touchstart", "wheel"]) root.addEventListener(ev, mark, { once:true, passive:true });
+    const later = () => { if (!user) put(); };
+    requestAnimationFrame(() => { later(); requestAnimationFrame(later); });
+    setTimeout(() => { later(); for (const ev of ["touchstart", "wheel"]) root.removeEventListener(ev, mark); }, 350);
+  }
+  // Rebuild the rows after a switch time moved; focus the handle again for the
+  // keyboard, but not after a touch drag (iOS scrolls to the focused handle).
+  function redrawAfterMove(d, i, refocus){
+    keepScroll(() => {
+      renderRows(); saveUi();
+      if (refocus) $(`.sch .hdl[data-day="${d}"][data-i="${i}"]`)?.focus({ preventScroll:true });
+    });
   }
   function snapshot(){ U.undo = clone(sc()); }
 
@@ -1306,8 +1329,8 @@ const sch = (() => {
   }
   function endDrag(e){
     if (!U.drag || e.pointerId !== U.drag.id) return;
-    const { d, i, h, moved, before } = U.drag; U.drag = null; h.classList.remove("drag");
-    if (moved) { follow(d, before); U.justDragged = true; setTimeout(() => { U.justDragged = false; }, 0); renderRows(); saveUi(); $(`.sch .hdl[data-day="${d}"][data-i="${i}"]`)?.focus({ preventScroll:true }); }
+    const { d, i, h, moved, before, touch } = U.drag; U.drag = null; h.classList.remove("drag");
+    if (moved) { follow(d, before); U.justDragged = true; setTimeout(() => { U.justDragged = false; }, touch ? 400 : 0); redrawAfterMove(d, i, !touch); }
   }
 
   /* --- events, delegated from the shadow root once --- */
@@ -1330,7 +1353,7 @@ const sch = (() => {
   });
   root.addEventListener("input", e => {
     const x = e.target.dataset?.sx; if (!x || !sc()) return;
-    if (x === "color") { sc().modes[e.target.dataset.k].color = e.target.value; e.target.closest(".smode").style.setProperty("--c", e.target.value); renderRows(); renderOv(); saveUi(); }
+    if (x === "color") { sc().modes[e.target.dataset.k].color = e.target.value; e.target.closest(".smode").style.setProperty("--c", e.target.value); keepScroll(() => { renderRows(); renderOv(); saveUi(); }); }
     if (x === "ovlabel") U.ovLabel = e.target.value;
     // A profile name field grows with its name.
     if (x === "pname") e.target.style.setProperty("--n", e.target.value.length);
@@ -1386,15 +1409,15 @@ const sch = (() => {
     if (h && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault(); const d = rk(h.dataset.day), i = +h.dataset.i;
       mutate(d, () => setSwitch(d, i, segsOf(d)[i].s + (e.key === "ArrowLeft" ? -15 : 15)));
-      renderRows(); saveUi(); $(`.sch .hdl[data-day="${d}"][data-i="${i}"]`)?.focus();
+      redrawAfterMove(d, i, true);
     }
   });
   root.addEventListener("pointerdown", e => {
     const h = e.target.closest && e.target.closest(".sch .hdl"); if (!h || e.button > 0 || !sc()) return;
     e.preventDefault(); closePop();
     const d = rk(h.dataset.day), i = +h.dataset.i, bar = h.parentNode.querySelector(".bar");
-    U.drag = { d, i, h, bar, grab:minAt(bar, e.clientX) - segsOf(d)[i].s, id:e.pointerId, moved:false, before:isProf(d) ? clone(segsOf(d)) : null };
-    h.setPointerCapture(e.pointerId); h.classList.add("drag"); h.focus({ preventScroll:true });
+    U.drag = { d, i, h, bar, grab:minAt(bar, e.clientX) - segsOf(d)[i].s, id:e.pointerId, moved:false, touch:e.pointerType === "touch", before:isProf(d) ? clone(segsOf(d)) : null };
+    h.setPointerCapture(e.pointerId); h.classList.add("drag"); if (!U.drag.touch) h.focus({ preventScroll:true });
   });
   root.addEventListener("pointermove", e => {
     if (U.drag && e.pointerId === U.drag.id) {
@@ -2326,7 +2349,14 @@ root.addEventListener("keydown", e => {
 
 /* ---------- lifecycle ---------- */
 let ro = null, started = false, timer = null;
-function measure(){ wrap.dataset.wide = host.clientWidth >= 760 ? "1" : "0"; applyScreen(); }
+// 100dvh is too tall when Home Assistant puts the panel below a top inset (the
+// iOS app): its bottom, with the save bar, ends below the screen. Fill only
+// the space from the panel's top to the bottom of the visible viewport.
+function fitHeight(){
+  const h = Math.round(innerHeight - Math.max(0, host.getBoundingClientRect().top));
+  if (h > 200) { const v = h + "px"; if (host.style.height !== v) host.style.height = v; }
+}
+function measure(){ fitHeight(); wrap.dataset.wide = host.clientWidth >= 760 ? "1" : "0"; applyScreen(); }
 return {
   onHass(){ if (!started) { started = true; initialLoad(); } else updateLive(); },
   // Home Assistant sets the route on every navigation to this panel.
@@ -2334,14 +2364,15 @@ return {
   setNarrow(v){ $("#menuBtn").hidden = !v; },
   start(){
     if (!ro && typeof ResizeObserver !== "undefined") { ro = new ResizeObserver(measure); ro.observe(host); }
-    measure();
+    addEventListener("resize", measure); addEventListener("orientationchange", measure);
+    measure(); requestAnimationFrame(measure);
     // Pick up thermostats added or changed elsewhere (options dialog, number entities).
     if (!timer) timer = setInterval(() => {
       const typing = root.activeElement && root.activeElement.matches("input,select");
       if (!S.sheet && !typing && !isDirty() && !sch.busy()) refreshStructure();
     }, 15000);
   },
-  stop(){ if (ro) { ro.disconnect(); ro = null; } if (timer) { clearInterval(timer); timer = null; } },
+  stop(){ removeEventListener("resize", measure); removeEventListener("orientationchange", measure); if (ro) { ro.disconnect(); ro = null; } if (timer) { clearInterval(timer); timer = null; } },
 };
 }
 
