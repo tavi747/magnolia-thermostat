@@ -721,10 +721,10 @@ function awayTempOptions(d){
   const sel = awayTemp(d) || "away";
   return Object.entries(draftModes(d)).map(([id, m]) => `<option value="${esc(id)}" ${id === sel ? "selected" : ""}>${esc(m.name)}${m.temp == null ? " · heating off" : ` · ${fmtT(m.temp)} °C`}${id === "away" ? " (default)" : ""}</option>`).join("");
 }
-// The people that may own a room: every person entity, and saved owners that no longer exist.
+// The people that may own a room: every person entity with a tracking device, and saved owners that no longer exist.
 function ownerList(d){
   const people = candidates("room_owners").map(c => ({ entity_id:c.entity_id, name:c.name }));
-  for (const eid of d.options.room_owners) if (!people.some(p => p.entity_id === eid)) people.push({ entity_id:eid, name:eid });
+  for (const eid of d.options.room_owners) if (!st(eid) && !people.some(p => p.entity_id === eid)) people.push({ entity_id:eid, name:eid });
   return people;
 }
 // A person's state: Home, Away, a zone's name, or why it is not known.
