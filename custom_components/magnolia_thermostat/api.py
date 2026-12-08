@@ -35,6 +35,7 @@ from .const import (
     CONF_CUSTOM_SCHEDULE,
     CONF_COOL_MASTER,
     CONF_DEFAULT_MASTER,
+    CONF_SEASON,
     CONF_HEATER,
     CONF_HOME_ON_RETURN,
     CONF_OUTDOOR,
@@ -52,6 +53,8 @@ from .const import (
     CONF_THERMOSTAT_REQUEST,
     CONF_WINDOW,
     DEFAULT_AC_COOL_ABOVE,
+    DEFAULT_SEASON,
+    SEASONS,
     DEFAULT_AC_HEAT_BELOW,
     DOMAIN,
     MAX_OUTDOOR_LIMIT,
@@ -461,6 +464,7 @@ class ThermostatStateView(_ThermostatView):
         settings = {
             CONF_DEFAULT_MASTER: options.get(CONF_DEFAULT_MASTER),
             CONF_COOL_MASTER: options.get(CONF_COOL_MASTER),
+            CONF_SEASON: options.get(CONF_SEASON, DEFAULT_SEASON),
             CONF_SCHEDULE: normalize_profiles(options.get(CONF_SCHEDULE) or default_schedule()),
             CONF_OUTDOOR: options.get(CONF_OUTDOOR),
             CONF_OUTDOOR_FALLBACK: options.get(CONF_OUTDOOR_FALLBACK),
@@ -619,6 +623,10 @@ class SettingsView(_ThermostatView):
                     options[CONF_SCHEDULE] = validate_schedule(body[CONF_SCHEDULE])
                 except ValueError as err:
                     raise _BadRequest(str(err)) from err
+            if CONF_SEASON in body:
+                if body[CONF_SEASON] not in SEASONS:
+                    raise _BadRequest(f"'{CONF_SEASON}' must be one of {', '.join(SEASONS)}")
+                options[CONF_SEASON] = body[CONF_SEASON]
             for key in (CONF_OUTDOOR, CONF_OUTDOOR_FALLBACK):
                 if key not in body:
                     continue
