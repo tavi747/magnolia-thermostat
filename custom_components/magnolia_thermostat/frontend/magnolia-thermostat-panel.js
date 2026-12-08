@@ -67,6 +67,12 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sugg .more,.sugg .none{cursor:default;font-size:13px;color:var(--text2);background:none!important}
 .hint .bad{color:var(--ct-danger);font-weight:600}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+/* Tabs without cards: plain rows split by thin lines. */
+.hint.lead{margin:2px 2px 10px}
+.rows.flat{background:none;border:0;border-radius:0;overflow:visible;margin:0 0 14px}
+.rows.flat .row{padding:14px 2px}
+.flat{margin:0 0 14px;padding:4px 2px}
+.flat+.rows.flat{border-top:1px solid var(--line)}
 @media (max-width:520px){.grid2{grid-template-columns:1fr}}
 
 /* ---------- Stage / screens ---------- */
@@ -587,12 +593,14 @@ const TABS = [
   { id:"ac", label:"A/C Measurements" },
   { id:"total", label:"Aggregated Measurements" },
   { id:"hysteresis", label:"Hysteresis" },
-  { id:"schedule", label:"Schedule" },
+  { id:"week", label:"Weekly Schedule" },
+  { id:"overrides", label:"Override Calendar" },
 ];
 // The Settings screen's tabs.
 const SET_TABS = [
   { id:"general", label:"General" },
-  { id:"schedule", label:"Schedule" },
+  { id:"week", label:"Weekly Schedule" },
+  { id:"overrides", label:"Override Calendar" },
   { id:"profiles", label:"Manage day profiles" },
 ];
 // The A/C input is used only while A/C heating or A/C cooling is checked in Devices.
@@ -894,11 +902,10 @@ function focusSel(a){
 }
 
 const sch = (() => {
-  const U = { sel:null, pop:null, popA:null, popX:null, undo:null, undoT:0, drag:null, clickT:0, justDragged:false, folded:false, ovFolded:false,
+  const U = { sel:null, pop:null, popA:null, popX:null, undo:null, undoT:0, drag:null, clickT:0, justDragged:false, folded:false,
     tapMode:"day", pick:new Set(), anchor:null, calY:null, calM:0, ovP:0, ovLabel:"", el:null };
   try {
     U.folded = localStorage.getItem("magnolia_thermostat.temps_folded") === "1";
-    U.ovFolded = localStorage.getItem("magnolia_thermostat.overrides_folded") === "1";
   } catch (_) { /* private mode */ }
   const draftOf = () => S.view === "settings" ? S.sdraft : S.draft;
   const sc = () => draftOf()?.schedule;
@@ -953,7 +960,7 @@ const sch = (() => {
       ? a.tagName.toLowerCase() + keys.filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join("") : null;
     hold(() => {
       renderAll(); saveUi();
-      if (sel && !a.isConnected) U.el.querySelector(sel)?.focus({ preventScroll:true });
+      if (sel && !a.isConnected) root.querySelector(sel)?.focus({ preventScroll:true });
     });
   }
   // The shared keepScroll; a focused handle or period is let go first (iOS
@@ -964,7 +971,7 @@ const sch = (() => {
   }
   // Redraw the calendar and overrides in place; focus the control `sel` names.
   function ov(sel){
-    hold(() => { renderOv(); if (sel) U.el.querySelector(sel)?.focus({ preventScroll:true }); });
+    hold(() => { renderOv(); if (sel) root.querySelector(`.sch ${sel}`)?.focus({ preventScroll:true }); });
   }
   // Rebuild the rows after a switch time moved; focus the handle again for the
   // keyboard, but not after a touch drag (iOS scrolls to the focused handle).
@@ -979,15 +986,20 @@ const sch = (() => {
   /* --- markup --- */
   function html(){
     const scope = S.view === "settings" ? "one plan for all thermostats without a custom schedule" : "this thermostat only";
-    const tap =["day","range","several"].map(m => `<button data-sa="cal-mode" data-m="${m}" aria-pressed="false">${m[0].toUpperCase() + m.slice(1)}</button>`).join("");
     return `<div class="sch" id="sch">
     <div class="sechead"><button class="fold" id="sch-tfold" data-sa="fold" aria-controls="sch-tbody"><span class="chev" aria-hidden="true">▾</span><h3>Temperatures</h3></button><span class="rsub" id="sch-tsub"></span></div>
     <div class="card" id="sch-tcard"><button class="tsum" id="sch-tsum" data-sa="fold" aria-label="Show temperatures"></button><div id="sch-tbody"><div class="modes" id="sch-modes"></div></div></div>
     <div class="sechead"><h3>Week schedule</h3><span class="rsub">${scope}</span></div>
     <div class="card"><div class="week" id="sch-week"></div>
       <p class="hint">Drag a handle to move a switch time in 15-minute steps (arrow keys work too). Click a period to change its temperature; double-click it to split it where you clicked. Double-click a handle (or press Delete on it) to remove that switch and join the two periods.</p></div>
-    <div class="sechead"><button class="fold" id="sch-ofold" data-sa="ovfold" aria-controls="sch-obody"><span class="chev" aria-hidden="true">▾</span><h3>Overrides</h3></button><span class="rsub" id="sch-osub"></span></div>
-    <div class="card" id="sch-ocard"><button class="tsum" id="sch-osum" data-sa="ovfold" aria-label="Show overrides"></button><div id="sch-obody">
+    </div>`;
+  }
+  // The override calendar: its own tab.
+  function ovHtml(){
+    const tap =["day","range","several"].map(m => `<button data-sa="cal-mode" data-m="${m}" aria-pressed="false">${m[0].toUpperCase() + m.slice(1)}</button>`).join("");
+    return `<div class="sch" id="sch-ov">
+    <p class="hint lead">Dates that follow another day profile instead of the week${S.view === "settings" ? ", for all thermostats without a custom schedule" : ""}.</p>
+    <div class="card" id="sch-ocard"><div id="sch-obody">
       <div class="ovgrid"><div>
         <div class="calnav"><div class="segc" role="group" aria-label="What a tap selects"><span>Tap</span>${tap}</div><span class="grow"></span>
           <button class="ib" data-sa="cal-prev" aria-label="Previous month">‹</button><button class="btn sm" data-sa="cal-today">Today</button><button class="ib" data-sa="cal-next" aria-label="Next month">›</button></div>
@@ -1033,14 +1045,6 @@ const sch = (() => {
     try { localStorage.setItem("magnolia_thermostat.temps_folded", v ? "1" : "0"); } catch (_) { /* private mode */ }
   }
   // Folded, the Overrides card shows only the overrides that are active now or still to come.
-  function setOvFold(v){
-    U.ovFolded = v;
-    $("#sch-ofold").setAttribute("aria-expanded", String(!v));
-    $("#sch-obody").hidden = v; $("#sch-osum").hidden = !v; $("#sch-ocard").classList.toggle("closed", v);
-    const n = sc().overrides.length;
-    $("#sch-osub").textContent = v ? (n ? `${n} override${n > 1 ? "s" : ""}` : "none") : "dates that follow another profile instead of the week";
-    try { localStorage.setItem("magnolia_thermostat.overrides_folded", v ? "1" : "0"); } catch (_) { /* private mode */ }
-  }
   function scaleHtml(){
     let h = "";
     const lab = (x, c) => `<span class="${c}${x === 0 ? " f" : x === 24 ? " l" : ""}" style="left:${x / 24 * 100}%">${String(x).padStart(2, "0")}</span>`;
@@ -1108,7 +1112,7 @@ const sch = (() => {
     const t = today();
     if (U.calY == null) { U.calY = dnDate(t).getUTCFullYear(); U.calM = dnDate(t).getUTCMonth(); }
     $("#sch-cals").innerHTML = monthHtml(U.calY, U.calM) + monthHtml(U.calM === 11 ? U.calY + 1 : U.calY, (U.calM + 1) % 12);
-    U.el.querySelectorAll(".segc button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.m === U.tapMode)));
+    root.querySelectorAll(".sch .segc button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.m === U.tapMode)));
     const P = sc().profiles; if (U.ovP >= P.length) U.ovP = 0;
     const ex = exactOv(), ovl = overlapping().filter(x => x.k !== ex);
     $("#sch-ovpanel").innerHTML = !U.pick.size
@@ -1128,7 +1132,7 @@ const sch = (() => {
       return `<li class="ovrow${k === ex ? " on" : ""}${b < t ? " past" : ""}"><button class="ovmain" data-sa="ov-sel" data-k="${k}"><span><span class="dt">${rangeTxt(a, b)}</span><small>${o.label ? esc(o.label) + " · " : ""}${nDays(a, b)} · ${when}</small></span><span class="pf">${esc(p ? p.name : "?")}${p ? mini(p.segs) : ""}</span></button><button class="mdel" data-sa="ov-del" data-k="${k}" aria-label="Remove override ${rangeTxt(a, b)}" title="Remove">×</button></li>`;
     }).join("");
     const up = O.filter(o => keyDn(o.to) >= t), MAXSUM = 4;
-    $("#sch-osum").innerHTML = !up.length ? `<span>No upcoming overrides</span>`
+    const osum = $("#sch-osum"); if (osum) osum.innerHTML = !up.length ? `<span>No upcoming overrides</span>`
       : up.slice(0, MAXSUM).map(o => `<span>${rangeTxt(keyDn(o.from), keyDn(o.to))}<small>${esc(ovName(o))}</small></span>`).join("")
         + (up.length > MAXSUM ? `<span>+${up.length - MAXSUM} more</span>` : "");
   }
@@ -1143,7 +1147,7 @@ const sch = (() => {
     out.push({ from:dnKey(a), to:dnKey(b), p, label:lbl });
     sc().overrides = out.sort((x, y) => x.from < y.from ? -1 : 1);
   }
-  function renderAll(){ if (!U.el || !sc()) return; renderModes(); renderRows(); renderOv(); setFold(U.folded); setOvFold(U.ovFolded); }
+  function renderAll(){ if (!U.el || !sc()) return; renderModes(); renderRows(); renderOv(); setFold(U.folded); }
   function renderRows(){ renderWeek(); renderProfiles(); }
 
   /* --- day profiles (Settings, Manage day profiles tab) --- */
@@ -1328,8 +1332,7 @@ const sch = (() => {
   /* --- actions --- */
   const A = {
     fold: () => setFold(!U.folded),
-    tosettings: () => { closePop(); S.stab = "schedule"; openSettings(); },
-    ovfold: () => setOvFold(!U.ovFolded),
+    tosettings: () => { closePop(); S.stab = "week"; openSettings(); },
     temp: b => { const m = sc().modes[b.dataset.k]; m.temp = Math.min(35, Math.max(5, Math.round((m.temp + Number(b.dataset.d)) * 10) / 10)); edit(); },
     color: b => { sc().modes[b.dataset.k].color = b.dataset.v; edit(); },
     addmode: () => { const id = "m" + Date.now().toString(36); sc().modes[id] = { name:"New temperature", temp:20, color:unusedColor() }; edit(); const n = $(`#sch-nm-${id}`); if (n) { n.focus(); n.select(); } },
@@ -1534,6 +1537,7 @@ const sch = (() => {
 
   return {
     html,
+    ovHtml,
     profilesHtml,
     // Called after the Settings screen is (re)drawn.
     mounted(){
@@ -1543,7 +1547,7 @@ const sch = (() => {
       const ctx = S.view === "settings" ? "settings" : S.sel;
       if (U.ctx !== ctx) { U.ctx = ctx; U.pick = new Set(); U.anchor = null; U.ovLabel = ""; U.calY = null; U.sel = null; }
       U.el = $("#sch"); if (!U.el || !sc()) return;
-      if (ro) { ro.disconnect(); ro.observe(U.el); const pr = $("#sch-prof"); if (pr) ro.observe(pr); }
+      if (ro) { ro.disconnect(); ro.observe(U.el); for (const id of ["#sch-ov", "#sch-prof"]) { const x = $(id); if (x) ro.observe(x); } }
       renderAll();
     },
     closePop: () => closePop(),
@@ -1667,20 +1671,21 @@ function renderDetail(){
   panels.general = g;
 
   // Inputs: everything but the master switch, which is on General.
-  panels.inputs = `<div class="sechead"><h3>Inputs</h3><span class="rsub">an underfloor heating relay, an A/C, or both</span></div><ul class="rows" role="list">${INPUT_ROWS.filter(i => i !== MASTER).map(inputRow).join("")}</ul>`;
+  // Inputs, measurements and hysteresis: plain rows, no section headings or cards.
+  panels.inputs = `<p class="hint lead">An underfloor heating relay, an A/C, or both.</p><ul class="rows flat" role="list">${INPUT_ROWS.filter(i => i !== MASTER).map(inputRow).join("")}</ul>`;
 
   for (const mg of MEASURE_GROUPS) {
-    panels[mg.group] = `<div class="sechead"><h3>${esc(mg.title)} measurements</h3><span class="rsub">${esc(mg.sub)}</span></div><ul class="rows" role="list">${measuresOf(mg.group).map(inputRow).join("")}</ul>`;
+    panels[mg.group] = `<p class="hint lead">${esc(mg.sub[0].toUpperCase() + mg.sub.slice(1))}.</p><ul class="rows flat" role="list">${measuresOf(mg.group).map(inputRow).join("")}</ul>`;
   }
   // Aggregated: the user's own helpers that add up the room's devices.
-  panels.total = `<div class="sechead"><h3>Aggregated measurements</h3><span class="rsub">for rooms with more than one heating device</span></div><div class="card"><label class="cbrow" for="f-totals">
+  panels.total = `<p class="hint lead">For rooms with more than one heating device.</p><div class="flat"><label class="cbrow" for="f-totals">
       <input type="checkbox" id="f-totals" data-bind="totals" ${d.options.totals_enabled ? "checked" : ""}>
       <span class="rtxt"><span class="rname">Totals of all heating devices</span><span class="rsub">${d.options.totals_enabled
         ? "Choose your own helpers that add up the underfloor heating&rsquo;s and the A/C&rsquo;s measurements. They are shown as Total sensors on the device page, and the dashboard card&rsquo;s Power, Energy and Cost tiles use them."
         : "Turn on when the room has underfloor heating and an A/C, and you have helpers that add up their power and energy."}</span></span></label></div>`;
-  if (d.options.totals_enabled) panels.total += `<ul class="rows" role="list" style="margin-top:8px">${measuresOf("total").map(inputRow).join("")}</ul>`;
+  if (d.options.totals_enabled) panels.total += `<ul class="rows flat" role="list">${measuresOf("total").map(inputRow).join("")}</ul>`;
 
-  panels.hysteresis = `<div class="sechead"><h3>Hysteresis</h3></div><div class="card"><div class="grid2">
+  panels.hysteresis = `<div class="flat"><div class="grid2">
       <div class="field"><label class="l" for="p-deviation">Deviation (°C)</label>
         <input class="in" id="p-deviation" type="number" inputmode="decimal" data-bind="param" data-key="deviation" min="0.1" max="5" step="0.1" value="${esc(d.options.deviation)}"><p class="hint" id="h-deviation"></p></div>
       <div class="field"><label class="l" for="p-window_grace">Window grace time (s)</label>
@@ -1693,13 +1698,14 @@ function renderDetail(){
         <input class="in" id="p-ac_min_run" type="number" inputmode="numeric" data-bind="param" data-key="ac_min_run" min="1" max="5" step="1" value="${esc(d.options.ac_min_run)}"><p class="hint" id="h-ac_min_run">${esc(MIN_RUN_HINT)}</p></div>
     </div><p class="hint" id="bandHint" style="margin:0"></p></div>`;
 
-  // Schedule: the global one, or this thermostat's own (which then takes precedence).
-  panels.schedule = `<div class="sechead"><h3>Schedule</h3></div><div class="card"><label class="cbrow" for="f-custom">
+  // Weekly Schedule and Override Calendar: the global schedule, or this thermostat's own (which then takes precedence).
+  panels.week = `<div class="sechead"><h3>Schedule</h3></div><div class="card"><label class="cbrow" for="f-custom">
       <input type="checkbox" id="f-custom" data-bind="custom" ${d.custom ? "checked" : ""}>
       <span class="rtxt"><span class="rname">Custom schedule</span><span class="rsub">${d.custom
         ? "This thermostat follows its own schedule below instead of the global one."
         : "Off: this thermostat follows the global schedule from Settings. Turn on to give it its own."}</span></span></label></div>`;
-  if (d.custom && d.schedule) panels.schedule += sch.html();
+  if (d.custom && d.schedule) { panels.week += sch.html(); panels.overrides = sch.ovHtml(); }
+  else panels.overrides = `<div class="empty"><h3>Global override calendar</h3><p>This thermostat follows the global schedule, and its override calendar in Settings. Turn on Custom schedule on the Weekly Schedule tab to give it its own.</p><button class="btn" data-act="settings-tab" data-tab="overrides">Open in Settings</button></div>`;
 
   h += TABS.map(tb => `<div class="tabpanel" role="tabpanel" id="tp-${tb.id}" aria-labelledby="tab-${tb.id}" ${S.tab === tb.id ? "" : "hidden"}>${panels[tb.id]}</div>`).join("");
   h += `<div id="saveRoot"></div>`;
@@ -1734,7 +1740,7 @@ function showTab(id, focus){
   toTop();
 }
 // The week schedule needs the full width; everything else reads better narrow.
-const isWideBody = () => (S.view === "settings" && S.stab !== "general") || (S.view === "thermo" && !!S.draft?.custom && S.tab === "schedule");
+const isWideBody = () => (S.view === "settings" && S.stab !== "general") || (S.view === "thermo" && !!S.draft?.custom && (S.tab === "week" || S.tab === "overrides"));
 // Which tab shows the field with error key `k`.
 function tabOfError(k){
   if (k === "name") return null; // in the title, on every tab
@@ -1835,8 +1841,9 @@ function renderSettings(head, body, backBtn){
         <div class="field"><label class="l" for="s-ac-startup">Wait (minutes, ${AC_STARTUP.min}–${AC_STARTUP.max})</label>
           <input class="in" id="s-ac-startup" type="number" inputmode="numeric" step="1" min="${AC_STARTUP.min}" max="${AC_STARTUP.max}" data-bind="s.num" data-key="ac_startup_delay" value="${esc(d.ac_startup_delay)}"><p class="hint" id="sh-ac_startup_delay"></p></div>
       </div></li></ul>`;
-  // Schedule: temperatures, the week and overrides. Profiles: the day profiles.
-  panels.schedule = d.schedule ? sch.html() : "";
+  // Weekly Schedule: temperatures and the week. Override Calendar. Profiles: the day profiles.
+  panels.week = d.schedule ? sch.html() : "";
+  panels.overrides = d.schedule ? sch.ovHtml() : "";
   panels.profiles = d.schedule ? sch.profilesHtml() : "";
   h += SET_TABS.map(tb => `<div class="tabpanel" role="tabpanel" id="tp-${tb.id}" aria-labelledby="tab-${tb.id}" ${S.stab === tb.id ? "" : "hidden"}>${panels[tb.id]}</div>`).join("");
   h += `<div id="saveRoot"></div>`;
@@ -2137,8 +2144,8 @@ function openFromUrl(){
   const t = S.data.thermostats.find(x => x.entities?.climate === eid);
   if (!t) return;
   const src = climateOf(t)?.attributes?.schedule_source;
-  if (src ? src === "custom" : !!t.options.custom_schedule) { S.tab = "schedule"; selectThermo(t.entry_id); }
-  else { S.stab = "schedule"; openSettings(); }
+  if (src ? src === "custom" : !!t.options.custom_schedule) { S.tab = "week"; selectThermo(t.entry_id); }
+  else { S.stab = "week"; openSettings(); }
   unfoldSection("Week schedule");
   requestAnimationFrame(() => moveTo(() => $("#sch")?.scrollIntoView({ block:"start" })));
 }
@@ -2272,6 +2279,7 @@ const ACT = {
   "rail": () => setRail(wrap.dataset.rail === "0"),
   "menu": () => host.dispatchEvent(new Event("hass-toggle-menu", { bubbles:true, composed:true })),
   "settings": openSettings,
+  "settings-tab": el => { S.stab = el.dataset.tab; openSettings(); },
   "fold-sec": el => setSectionFold(el, el.getAttribute("aria-expanded") !== "false"),
   "tab": el => showTab(el.dataset.tab),
   "open-integration": () => navigate("/config/integrations/integration/magnolia_thermostat"),
