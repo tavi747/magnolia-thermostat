@@ -267,6 +267,32 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sfoot .btn{flex:1;min-height:50px}
 .serr{margin:0 0 14px;padding:10px 12px;border-radius:12px;border:1px solid var(--ct-danger);font-size:14px}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
+/* ---------- Help bubbles and their sheet ---------- */
+.lrow{display:flex;align-items:center;gap:6px;margin:0 0 6px}
+.lrow label.l{margin:0}
+.qb{flex:none;position:relative;display:inline-grid;place-items:center;width:20px;height:20px;padding:0;border-radius:50%;border:1.5px solid currentColor;background:transparent;color:var(--text2);font-size:12px;font-weight:700;line-height:1}
+.qb::after{content:"";position:absolute;inset:-12px}
+.qb:hover{color:var(--accent);background:var(--ct-soft2)}
+.qb:focus-visible{border-radius:50%}
+.qb.new{color:var(--accent);animation:qpulse 1.6s ease-out 3}
+@keyframes qpulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}100%{box-shadow:0 0 0 9px transparent}}
+@media (prefers-reduced-motion:reduce){.qb.new{animation:none}}
+.help{font-size:15px}
+.help h4{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);margin:18px 0 8px}
+.help ol,.help ul{margin:0 0 14px;padding-left:22px}
+.help li{margin:0 0 6px}
+.hfig{background:var(--ct-soft);border-radius:14px;padding:12px;margin:4px 0 14px}
+.hfig svg{display:block;width:100%;height:auto;font-family:var(--sans)}
+.hfig .hcap{font-size:13px;color:var(--text2);margin:8px 2px 0}
+.htry{display:flex;align-items:center;gap:12px;font-size:14px;margin:8px 2px 0}
+.htry input{flex:1;min-width:0;accent-color:var(--accent)}
+.htry b{min-width:70px;text-align:right}
+.htip{margin:0 0 14px;padding:9px 12px;border-left:3px solid var(--accent);border-radius:0 10px 10px 0;background:var(--ct-soft2);font-size:14px}
+.htip.warn{border-left-color:var(--ct-heat)}
+.hrec{width:100%;border-collapse:collapse;font-size:14px;margin:0 0 14px}
+.hrec th,.hrec td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.hrec th{font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.05em}
+.hrec td:last-child{white-space:nowrap}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 
 /* ---------- Toast / busy ---------- */
@@ -1708,7 +1734,7 @@ function renderDetail(){
     <h4 class="subh">When all room owners are away</h4>
     <label class="cbrow" for="f-away_on_leave"><input type="checkbox" id="f-away_on_leave" data-bind="awayflag" data-key="away_on_leave" ${d.options.away_on_leave ? "checked" : ""}>
       <span class="rtxt"><span class="rname">Turn Away on</span><span class="rsub">Once the last of them has left home, after the delay below. Turning Away off by hand meanwhile lasts until one of them is back.</span></span></label>
-    <div class="field subfield"><label class="l" for="f-away_delay">Delay (min)</label>
+    <div class="field subfield">${helpLabel("f-away_delay", "Delay (min)", "away_delay")}
       <input class="in" id="f-away_delay" type="number" inputmode="numeric" data-bind="awaydelay" min="${AWAY_DELAY.min}" max="${AWAY_DELAY.max}" step="1" value="${esc(d.options.away_delay)}"><p class="hint" id="h-away_delay"></p></div>
     <label class="cbrow" for="f-home_on_return" style="margin-top:14px"><input type="checkbox" id="f-home_on_return" data-bind="awayflag" data-key="home_on_return" ${d.options.home_on_return ? "checked" : ""}>
       <span class="rtxt"><span class="rname">Turn Away off when one of them is back</span><span class="rsub">The schedule resumes, however Away was turned on.</span></span></label>
@@ -1724,7 +1750,7 @@ function renderDetail(){
       <input type="checkbox" id="dv-${dv.key}" data-bind="device" data-key="${dv.key}" ${d.options[dv.key] !== false ? "checked" : ""}>
       <span class="rtxt"><span class="rname">${esc(dv.label)}</span><span class="rsub" id="dvh-${dv.key}">${esc(dv.hint)}</span></span></label>`).join("")}
     <p class="hint" id="h-devices" style="margin:10px 0 0"></p>
-    <div class="field" style="margin:14px 0 0"><label class="l" for="f-ac_control">A/C control</label>
+    <div class="field" style="margin:14px 0 0">${helpLabel("f-ac_control", "A/C control", "ac_control")}
       <select class="in" id="f-ac_control" data-bind="acctl">${AC_CONTROLS.map(([v, l]) => `<option value="${v}" ${d.options.ac_control === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       <p class="hint" id="h-ac_control"></p></div></div>`;
   panels.general = g;
@@ -1745,15 +1771,15 @@ function renderDetail(){
   if (d.options.totals_enabled) panels.total += `<ul class="rows flat" role="list">${measuresOf("total").map(inputRow).join("")}</ul>`;
 
   panels.hysteresis = `<div class="flat"><div class="grid2">
-      <div class="field"><label class="l" for="p-deviation">Deviation (°C)</label>
+      <div class="field">${helpLabel("p-deviation", "Deviation (°C)", "deviation")}
         <input class="in" id="p-deviation" type="number" inputmode="decimal" data-bind="param" data-key="deviation" min="0.1" max="5" step="0.1" value="${esc(d.options.deviation)}"><p class="hint" id="h-deviation"></p></div>
-      <div class="field"><label class="l" for="p-window_grace">Window grace time (s)</label>
+      <div class="field">${helpLabel("p-window_grace", "Window grace time (s)", "window_grace")}
         <input class="in" id="p-window_grace" type="number" inputmode="numeric" data-bind="param" data-key="window_grace" min="0" max="3600" step="1" value="${esc(d.options.window_grace)}"><p class="hint" id="h-window_grace"></p></div>
-      <div class="field"><label class="l" for="p-cool_offset">Cooling offset (°C, A/C)</label>
+      <div class="field">${helpLabel("p-cool_offset", "Cooling offset (°C, A/C)", "cool_offset")}
         <input class="in" id="p-cool_offset" type="number" inputmode="decimal" data-bind="param" data-key="cool_offset" min="0.5" max="10" step="0.1" value="${esc(d.options.cool_offset)}"><p class="hint" id="h-cool_offset">In Auto, the A/C cools to the target plus this offset.</p></div>
-      <div class="field"><label class="l" for="p-ac_restart_delay">A/C restart delay (min)</label>
+      <div class="field">${helpLabel("p-ac_restart_delay", "A/C restart delay (min)", "ac_restart_delay")}
         <input class="in" id="p-ac_restart_delay" type="number" inputmode="numeric" data-bind="param" data-key="ac_restart_delay" min="2" max="60" step="1" value="${esc(d.options.ac_restart_delay)}"><p class="hint" id="h-ac_restart_delay">${esc(RESTART_HINT)}</p></div>
-      <div class="field"><label class="l" for="p-ac_min_run">A/C minimum run time (min)</label>
+      <div class="field">${helpLabel("p-ac_min_run", "A/C minimum run time (min)", "ac_min_run")}
         <input class="in" id="p-ac_min_run" type="number" inputmode="numeric" data-bind="param" data-key="ac_min_run" min="1" max="5" step="1" value="${esc(d.options.ac_min_run)}"><p class="hint" id="h-ac_min_run">${esc(MIN_RUN_HINT)}</p></div>
     </div><p class="hint" id="bandHint" style="margin:0"></p></div>`;
 
@@ -1883,9 +1909,9 @@ function renderSettings(head, body, backBtn){
       ${entityField("s-outdoor-fb", "outdoor_fallback_entity", "s.outdoorfb", d.outdoorFallback, "Not used (leave empty)")}
       <p class="hint" id="sh-outdoorFallback"></p></div>
       <div class="grid2" style="margin-top:12px">
-        <div class="field"><label class="l" for="s-heat-below">A/C heats when outside is below (°C)</label>
+        <div class="field">${helpLabel("s-heat-below", "A/C heats when outside is below (°C)", "outdoor_limits")}
           <input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}"><p class="hint" id="sh-ac_heat_below"></p></div>
-        <div class="field"><label class="l" for="s-cool-above">A/C cools when outside is above (°C)</label>
+        <div class="field">${helpLabel("s-cool-above", "A/C cools when outside is above (°C)", "outdoor_limits")}
           <input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}"><p class="hint" id="sh-ac_cool_above"></p></div>
       </div></li>
     <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
@@ -2040,6 +2066,175 @@ function bandText(opts, target, hasAc){
   if (hasAc && off !== null) { const ct = tg + off; txt += ` In Auto, the A/C cools from <b>${(ct + dev).toFixed(2)} °C</b> down to <b>${(ct - dev).toFixed(2)} °C</b>; in Cool, from ${(tg + dev).toFixed(2)} °C down to ${(tg - dev).toFixed(2)} °C.`; }
   return txt;
 }
+/* ---------- Help bubbles: a "?" after a setting's label opens a sheet with its explanation ---------- */
+const HELP_SEEN_KEY = "magnolia_thermostat.help_seen";
+const helpSeen = () => { try { return new Set(JSON.parse(localStorage.getItem(HELP_SEEN_KEY) || "[]")); } catch (_) { return new Set(); } };
+function markHelpSeen(key){
+  const s = helpSeen(); if (s.has(key)) return; s.add(key);
+  try { localStorage.setItem(HELP_SEEN_KEY, JSON.stringify([...s])); } catch (_) { /* private mode */ }
+}
+// A label followed by its bubble. A bubble never opened yet pulses a few times.
+function helpLabel(forId, text, key){
+  return `<div class="lrow"><label class="l" for="${forId}">${text}</label><button type="button" class="qb${helpSeen().has(key) ? "" : " new"}" data-act="help" data-help="${key}" aria-haspopup="dialog" aria-label="About ${esc(HELP[key].title)}" title="What is this?">?</button></div>`;
+}
+// The values the diagrams use: the setting being edited, or its default.
+function helpVals(){
+  const o = S.draft?.options || {}, s = S.sdraft || {};
+  const pick = (v, def) => { const n = num(v); return n === null ? def : n; };
+  const tg = num(climateOf(cur())?.attributes?.temperature);
+  return {
+    target: S.view === "thermo" && tg !== null ? tg : 21,
+    dev: pick(o.deviation, PARAMS.deviation.def), grace: pick(o.window_grace, PARAMS.window_grace.def),
+    off: pick(o.cool_offset, PARAMS.cool_offset.def), restart: pick(o.ac_restart_delay, PARAMS.ac_restart_delay.def),
+    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), away: pick(o.away_delay, 15),
+    heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
+  };
+}
+const f1 = v => (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits:2 });
+const sv = (c, extra = "") => `style="fill:var(${c})${extra}"`;   // SVG colors follow the theme
+// Room temperature over time with the relay going on and off: the hysteresis at work.
+function hystSvg(dev, target){
+  const W = 420, H = 240, L = 42, R = W - 8, T = 12, B = 180, sy = 204;
+  const lo = target - dev, hi = target + dev, span = Math.max(dev * 1.9, 0.7), ymin = target - span, ymax = target + span;
+  const y = v => T + (ymax - v) / (ymax - ymin) * (B - T), X = i => L + i / 240 * (R - L);
+  let t = hi - 0.01, on = false, pts = [], runs = [], s = null;
+  for (let i = 0; i <= 240; i++) {
+    if (t <= lo) on = true; else if (t >= hi) on = false;
+    if (on && s === null) s = i; if (!on && s !== null) { runs.push([s, i]); s = null; }
+    pts.push(X(i).toFixed(1) + "," + y(t).toFixed(1));
+    t += on ? 0.06 : -0.035;
+  }
+  if (s !== null) runs.push([s, 240]);
+  const line = (v, c, lbl, below, dash) => `<line x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(${c})" stroke-width="1.5"${dash ? ' stroke-dasharray="4 4"' : ""}/>`
+    + `<text x="${L - 6}" y="${y(v) + 4}" font-size="12.5" text-anchor="end" ${sv(c)}>${f1(v)}</text>`
+    + (lbl ? `<text x="${R - 4}" y="${y(v) + (below ? 15 : -6)}" font-size="12.5" font-weight="600" text-anchor="end" ${sv(c)}>${lbl}</text>` : "");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The room temperature swings between ${f1(lo)} and ${f1(hi)} °C; the heating runs ${runs.length} times">
+    <rect x="${L}" y="${y(hi)}" width="${R - L}" height="${y(lo) - y(hi)}" ${sv("--accent", ";opacity:.12")}/>
+        ${line(hi, "--ct-cool", "Heating stops", false)}${line(target, "--text2", "", false, true)}${line(lo, "--ct-heat", "Heating starts", true)}
+    <polyline points="${pts.join(" ")}" fill="none" style="stroke:var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
+    <text x="${L}" y="${sy - 6}" font-size="12.5" ${sv("--text2")}>Heating</text>
+    <rect x="${L}" y="${sy}" width="${R - L}" height="16" rx="4" ${sv("--line")}/>
+    ${runs.map(([a, b]) => `<rect x="${X(a)}" y="${sy}" width="${Math.max(2, X(b) - X(a))}" height="16" rx="4" ${sv("--ct-heat")}/>`).join("")}
+    <text x="${L}" y="${H - 6}" font-size="12.5" ${sv("--text2")}>time →</text>
+    <text x="${R}" y="${H - 6}" font-size="12.5" text-anchor="end" ${sv("--text2")}>${runs.length} heating cycles</text></svg>`;
+}
+// Auto mode: the heating band and the cooling band on one temperature scale.
+function bandsSvg(target, dev, off){
+  const W = 420, H = 150, L = 14, R = W - 14, ct = target + off, vmin = target - dev - 1.5, vmax = ct + dev + 1.5;
+  const x = v => L + (v - vmin) / (vmax - vmin) * (R - L);
+  const tick = (v, dy) => `<line x1="${x(v)}" x2="${x(v)}" y1="58" y2="96" style="stroke:var(--text2)"/><text x="${x(v)}" y="${110 + dy}" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${f1(v)}</text>`;
+  const close = 2 * dev > off - 0.4;   // labels of the inner ticks would collide
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Heating from ${f1(target - dev)} to ${f1(target + dev)} °C, cooling from ${f1(ct + dev)} down to ${f1(ct - dev)} °C">
+    <rect x="${L}" y="66" width="${R - L}" height="22" rx="11" ${sv("--ct-soft2")}/>
+    <rect x="${x(target - dev)}" y="66" width="${x(target + dev) - x(target - dev)}" height="22" ${sv("--ct-heat", ";opacity:.6")}/>
+    <rect x="${x(ct - dev)}" y="66" width="${x(ct + dev) - x(ct - dev)}" height="22" ${sv("--ct-cool", ";opacity:.6")}/>
+    <text x="${x(target)}" y="30" font-size="13" font-weight="600" text-anchor="middle" ${sv("--ct-heat-text")}>Heating band</text>
+    <text x="${x(target)}" y="46" font-size="12.5" text-anchor="middle" ${sv("--text2")}>target ${f1(target)} ± ${f1(dev)}</text>
+    <text x="${x(ct)}" y="30" font-size="13" font-weight="600" text-anchor="middle" ${sv("--ct-cool-text")}>Cooling band</text>
+    <text x="${x(ct)}" y="46" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${f1(target)} + ${f1(off)} ± ${f1(dev)}</text>
+    ${off > 2 * dev ? `<text x="${(x(target + dev) + x(ct - dev)) / 2}" y="81" font-size="12.5" text-anchor="middle" ${sv("--text")}>neither runs</text>` : ""}
+    ${tick(target - dev, 0)}${tick(target + dev, close ? 12 : 0)}${tick(ct - dev, 0)}${tick(ct + dev, close ? 12 : 0)}
+    <text x="${(x(target) + x(ct)) / 2}" y="${H - 4}" font-size="12.5" text-anchor="middle" ${sv("--text2")}>← cooling offset ${f1(off)} °C →</text></svg>`;
+}
+// Lanes of bars over time. Bars: [from, to, color var, label, faded]; marks: {t, l, c, a: text anchor, r: 1 for a second label row}.
+function timelineSvg(lanes, marks, unit = "time"){
+  const rows = marks.some(m => m.r) ? 2 : 1, W = 420, L = 74, R = W - 12, lh = 34, H = lanes.length * lh + 38 + rows * 14, x = v => L + v / 100 * (R - L);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-hidden="true">`;
+  for (const m of marks) s += `<line x1="${x(m.t)}" x2="${x(m.t)}" y1="4" y2="${H - 16 - rows * 14 + (m.r ? 14 : 0)}" style="stroke:var(${m.c || "--text2"})" stroke-dasharray="3 3"/><text x="${x(m.t)}" y="${H - 2 - rows * 14 + (m.r ? 14 : 0)}" font-size="12.5" text-anchor="${m.a || "middle"}" ${sv(m.c || "--text2")}>${m.l}</text>`;
+  lanes.forEach((ln, i) => {
+    const y0 = 10 + i * lh;
+    s += `<text x="${L - 8}" y="${y0 + 15}" font-size="13" text-anchor="end" ${sv("--text")}>${ln.n}</text><rect x="${L}" y="${y0}" width="${R - L}" height="20" rx="5" ${sv("--ct-soft2")}/>`;
+    for (const [a, b, c, lbl, faded] of ln.bars) s += `<rect x="${x(a)}" y="${y0}" width="${x(b) - x(a)}" height="20" rx="5" ${sv(c, faded ? ";opacity:.45" : "")}/>`
+      + (lbl ? `<text x="${(x(a) + x(b)) / 2}" y="${y0 + 14}" font-size="12.5" font-weight="600" text-anchor="middle" style="fill:#fff">${lbl}</text>` : "");
+  });
+  return s + `<text x="${R}" y="${H - 2}" font-size="12.5" text-anchor="end" ${sv("--text2")}>${unit} →</text></svg>`;
+}
+// Outdoor temperature: when Auto lets the A/C heat or cool.
+function outdoorSvg(heatBelow, coolAbove){
+  const coolFrom = Math.max(heatBelow, coolAbove), vmin = Math.min(heatBelow, coolFrom) - 12, vmax = coolFrom + 12;
+  const W = 420, H = 120, L = 10, R = W - 10, x = v => L + (v - vmin) / (vmax - vmin) * (R - L);
+  const gap = coolFrom > heatBelow;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Outdoor temperature: the A/C may heat below ${f1(heatBelow)} °C and cool above ${f1(coolFrom)} °C">
+    <rect x="${L}" y="40" width="${x(heatBelow) - L}" height="26" rx="6" ${sv("--ct-heat", ";opacity:.6")}/>
+    ${gap ? `<rect x="${x(heatBelow)}" y="40" width="${x(coolFrom) - x(heatBelow)}" height="26" ${sv("--ct-soft2")}/>` : ""}
+    <rect x="${x(coolFrom)}" y="40" width="${R - x(coolFrom)}" height="26" rx="6" ${sv("--ct-cool", ";opacity:.6")}/>
+    <text x="${(L + x(heatBelow)) / 2}" y="30" font-size="13" font-weight="600" text-anchor="middle" ${sv("--ct-heat-text")}>may heat, never cools</text>
+    <text x="${(x(coolFrom) + R) / 2}" y="30" font-size="13" font-weight="600" text-anchor="middle" ${sv("--ct-cool-text")}>may cool</text>
+    ${gap ? `<text x="${(x(heatBelow) + x(coolFrom)) / 2}" y="57" font-size="12.5" text-anchor="middle" ${sv("--text")}>neither starts</text>` : ""}
+    <text x="${x(heatBelow)}" y="84" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${f1(heatBelow)} °C</text>
+    ${gap ? `<text x="${x(coolFrom)}" y="84" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${f1(coolFrom)} °C</text>` : ""}
+    <text x="${R}" y="${H - 8}" font-size="12.5" text-anchor="end" ${sv("--text2")}>outdoor temperature →</text></svg>`;
+}
+const fig = (svg, cap, extra = "") => `<div class="hfig">${svg}${extra}${cap ? `<p class="hcap">${cap}</p>` : ""}</div>`;
+const tip = (t, warn) => `<div class="htip${warn ? " warn" : ""}">${t}</div>`;
+// Each entry: title, and body(v) with v from helpVals() (deviation's slider value in v.try).
+const HELP = {
+  deviation: { title:"Deviation (hysteresis)", body: v => `
+    <p>The thermostat doesn't switch the heating exactly at the target. It waits until the room is <b>a bit below</b> the target to start, and <b>a bit above</b> it to stop. The deviation is that distance, in °C; the band between the two is the <i>hysteresis</i>.</p>
+    ${fig(`<div id="hfig">${hystSvg(v.try, v.target)}</div>`, `With a target of ${f1(v.target)} °C. Shaded: the band where it keeps doing what it was doing. A small deviation keeps the room closer to the target but switches more often; a large one switches less, and the room swings more.`,
+      `<div class="htry"><label for="help-dev">Try it</label><input type="range" id="help-dev" data-bind="help.dev" min="0.1" max="1.5" step="0.1" value="${v.try}"><b id="help-devv">± ${f1(v.try)} °C</b></div>`)}
+    <h4>How it works</h4>
+    <ol><li>The room cools down to <b>target − deviation</b>: heating starts.</li>
+      <li>It keeps heating past the target, up to <b>target + deviation</b>: heating stops.</li>
+      <li>In between, nothing changes: it keeps doing what it was doing. That stops the relay from clicking on and off around one temperature.</li></ol>
+    <p>A/C cooling uses the same deviation, around its cooling target (see <i>Cooling offset</i>). With <i>A/C regulates itself</i>, the A/C stays on and the deviation only decides when it starts heating or cooling.</p>
+    <h4>What to choose</h4>
+    <table class="hrec"><tr><th>Device</th><th>Deviation</th></tr>
+      <tr><td>Underfloor heating: slow, and the floor keeps warming after it stops</td><td>0.2 – 0.3 °C</td></tr>
+      <tr><td>A/C, on/off by room sensor</td><td>0.5 – 1 °C</td></tr>
+      <tr><td>A/C that regulates itself</td><td>0.3 – 0.5 °C</td></tr></table>
+    ${tip("If the room overshoots the target a lot, lower the deviation. If the relay switches often, or the A/C starts and stops every few minutes, raise it.")}
+    <p class="hint">From ${PARAMS.deviation.min} to ${PARAMS.deviation.max} °C, in steps of 0.1. Now: ${f1(v.dev)} °C.</p>` },
+  window_grace: { title:"Window grace time", body: v => `
+    <p>When a window opens, heating and cooling don't stop straight away: they go on for this many seconds. If the window is closed again within that time, nothing is interrupted.</p>
+    ${fig(timelineSvg([{ n:"Window", bars:[[20, 75, "--accent", "open"]] }, { n:"Heating", bars:[[0, 20, "--ct-heat", "on"], [20, 34, "--ct-heat", "grace", true], [75, 100, "--ct-heat", "on"]] }],
+      [{ t:20, l:"opens", a:"end" }, { t:34, l:`+${f1(v.grace)} s`, c:"--ct-heat-text", a:"start" }, { t:75, l:"closes" }]),
+      "Heating goes on during the grace time, stops while the window stays open, and resumes once it is closed.")}
+    <h4>Why</h4>
+    <p>A short opening (letting the cat out, a door that bumps its sensor) shouldn't turn the heating off and on. Airing the room should, so you don't heat the street.</p>
+    <ul><li><b>0</b>: stop the moment the window opens.</li><li><b>30 – 120 s</b>: suits most rooms.</li><li>Up to 3600 s (1 hour).</li></ul>
+    ${tip("It holds for the underfloor heating and the A/C. When the A/C went off because of the window, its <i>restart delay</i> still applies once the window is closed.")}` },
+  cool_offset: { title:"Cooling offset", body: v => `
+    <p>In <b>Auto</b>, the A/C can heat and cool. If it heated and cooled around the same temperature, it would keep flipping between the two. The cooling offset puts the cooling target <b>above</b> the heating target, so there is a comfortable gap where neither runs.</p>
+    ${fig(bandsSvg(v.target, v.dev, v.off), `With a target of ${f1(v.target)} °C, a deviation of ${f1(v.dev)} °C and an offset of ${f1(v.off)} °C.`)}
+    <ul><li>In <b>Cool</b> mode the offset isn't used: the A/C cools to the target itself.</li><li>In <b>Heat</b> mode there is no cooling, so it doesn't matter.</li></ul>
+    ${tip(`2 – 3 °C suits most rooms. Keep it above twice the deviation (now ${f1(2 * v.dev)} °C), so the two bands never touch.`, v.off <= 2 * v.dev)}` },
+  ac_restart_delay: { title:"A/C restart delay", body: v => `
+    <p>A compressor that has stopped must rest before it starts again: the pressure in its refrigerant circuit needs time to even out. Starting it too soon wears it, and can trip its own protection.</p>
+    ${fig(timelineSvg([{ n:"Wanted", bars:[[0, 30, "--ct-heat", "heat"], [40, 100, "--ct-heat", "heat"]] }, { n:"A/C", bars:[[0, 30, "--ct-heat", "running"], [30, 58, "--text2", "resting", true], [58, 100, "--ct-heat", "running"]] }],
+      [{ t:30, l:"goes off", a:"end" }, { t:40, l:"wanted again", a:"start", r:1 }, { t:58, l:`+${f1(v.restart)} min`, c:"--ct-heat-text", a:"start" }]),
+      "The room wants heat again soon after the A/C stopped; it starts once the restart delay is over.")}
+    <p>It applies after every stop: the room reached its temperature, a window opened, a period turned Off, a master switch went off, or someone turned the A/C off by hand.</p>
+    ${tip("3 – 5 minutes is usual. Check the A/C's manual: many have a 3-minute guard of their own.")}` },
+  ac_min_run: { title:"A/C minimum run time", body: v => `
+    <p>Once the A/C has started, it runs at least this long, even when the room is comfortable sooner. Very short runs are hard on a compressor and use more energy per degree.</p>
+    ${fig(timelineSvg([{ n:"Wanted", bars:[[10, 24, "--ct-heat", "heat"]] }, { n:"A/C", bars:[[10, 44, "--ct-heat", `at least ${f1(v.minrun)} min`]] }],
+      [{ t:10, l:"starts", a:"end" }, { t:24, l:"comfortable" }, { t:44, l:"may stop", c:"--ct-heat-text", a:"start" }]),
+      "The room was warm enough after a short while, but the A/C runs on until its minimum run time is over.")}
+    ${tip("Every stop waits for it, a window opening included. Keep it short: 1 – 3 minutes.", true)}` },
+  away_delay: { title:"Away delay", body: v => `
+    <p>How long to wait, after the <b>last</b> room owner has left home, before Away is turned on.</p>
+    ${fig(timelineSvg([{ n:"Owner 1", bars:[[0, 20, "--ct-ok", "home"]] }, { n:"Owner 2", bars:[[0, 40, "--ct-ok", "home"]] }, { n:"Away", bars:[[40, 64, "--text2", "waiting", true], [64, 100, "--accent", "on"]] }],
+      [{ t:40, l:"last one leaves", a:"end" }, { t:64, l:`+${f1(v.away)} min`, c:"--accent", a:"start" }]),
+      "If one of them comes back during the delay, Away isn't turned on.")}
+    <p>The delay keeps a quick trip outside, or a phone that briefly loses its location, from switching the room to Away.</p>
+    ${tip("10 – 20 minutes works well. 0 turns Away on as soon as the last one has left.")}` },
+  ac_control: { title:"A/C control", body: () => `
+    <h4>A/C regulates itself (default)</h4>
+    <p>The A/C stays on and holds the room at the setpoint with its own sensor. The thermostat only sets its mode (heat or cool), its setpoint and its fan. Best for inverter A/Cs, which slow down instead of stopping.</p>
+    <h4>On/off by room sensor</h4>
+    <p>The thermostat switches the A/C on and off by the room sensor and the deviation, like the underfloor heating relay. Use it when the A/C's own sensor reads wrong (high on the wall, in the sun) and the room ends up too warm or too cold.</p>
+    ${tip("The restart delay and the minimum run time protect the compressor in both.")}` },
+  outdoor_limits: { title:"Outdoor limits for the A/C", body: v => `
+    <p>In <b>Auto</b>, the outdoor temperature decides whether the A/C may <b>start</b> heating or cooling, so it doesn't cool on a mild winter afternoon or heat on a cool summer morning.</p>
+    ${fig(outdoorSvg(v.heatBelow, v.coolAbove), `Heats below ${f1(v.heatBelow)} °C, cools above ${f1(Math.max(v.heatBelow, v.coolAbove))} °C.` + (v.coolAbove < v.heatBelow ? ` The cooling limit (${f1(v.coolAbove)} °C) is below the heating limit, so cooling waits for ${f1(v.heatBelow)} °C.` : ""))}
+    <ul><li><b>A/C heats when outside is below</b>: Auto starts heating only while it is colder outside than this.</li>
+      <li><b>A/C cools when outside is above</b>: Auto starts cooling only while it is warmer outside than this.</li>
+      <li>Below the heating limit it never cools, in <b>any</b> mode: it is heating weather. An A/C that is cooling then is turned off.</li>
+      <li>An A/C that already runs keeps going until the room is comfortable, so a reading near a limit can't make it flap.</li></ul>
+    ${tip("Without an outdoor sensor these limits aren't used, and the room temperature alone decides.")}` },
+};
+
 function inputHint(key, text, err){
   if (err) return `<span class="bad">${esc(err)}</span>`;
   const c = candidates(key).find(x => x.entity_id === text.trim());
@@ -2107,7 +2302,11 @@ function updateDraftUi(){
 
 /* ---------- new / delete sheets ---------- */
 function openSheet(s){ S.sheet = Object.assign({ fresh:true, error:null }, s); render(); }
-function closeSheet(){ S.sheet = null; render(); }
+function closeSheet(){
+  const key = S.sheet?.type === "help" ? S.sheet.key : null;
+  S.sheet = null; render();
+  if (key) $(`[data-act="help"][data-help="${key}"]`)?.focus({ preventScroll:true });
+}
 function renderSheet(){
   const r = $("#sheetRoot"), s = S.sheet;
   if (!s) { r.innerHTML = ""; return; }
@@ -2125,6 +2324,12 @@ function renderSheet(){
         <div class="field"><label class="l" for="n-grace">Window grace time (s)</label><input class="in" id="n-grace" type="number" step="1" min="0" max="3600" data-bind="n.param" data-key="window_grace" value="${esc(n.options.window_grace)}"></div></div>
       <p class="hint" style="margin:0">Choose an underfloor heating relay, an A/C, or both. The thermostat starts in Off mode with a target of 22 °C. Which devices it uses, and the A/C&rsquo;s cooling offset, can be changed on its page.</p>`;
     foot = `<button class="btn" data-act="sheet-close">Cancel</button><button class="btn primary" id="n-go" data-act="do-new" ${newReady() && !S.busy ? "" : "disabled"}>${S.busy ? "Creating…" : "Create thermostat"}</button>`;
+  } else if (s.type === "help") {
+    const hp = HELP[s.key], v = helpVals(); if (!hp) { S.sheet = null; r.innerHTML = ""; return; }
+    if (s.try === undefined) s.try = Math.min(1.5, Math.max(0.1, Math.round(v.dev * 10) / 10));
+    v.try = s.try;
+    title = hp.title; body = `<div class="help">${hp.body(v)}</div>`;
+    foot = `<button class="btn primary" data-act="sheet-close">Got it</button>`;
   } else if (s.type === "delete") {
     const t = thermo(s.id); if (!t) { S.sheet = null; r.innerHTML = ""; return; }
     title = "Delete this thermostat?";
@@ -2136,7 +2341,7 @@ function renderSheet(){
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1" ${fresh ? "" : 'style="animation:none"'}>
       <div class="grab"></div><h2 id="sheetTitle">${esc(title)}</h2><div class="sbody">${err}${body}</div><div class="sfoot">${foot}</div></div>`;
   if (!fresh) { const sc = $(".scrim"); if (sc) sc.style.animation = "none"; }
-  if (fresh) setTimeout(() => { const f = r.querySelector("input.in") || r.querySelector(".sheet"); f && f.focus({ preventScroll:true }); }, 30);
+  if (fresh) setTimeout(() => { const f = (s.type !== "help" && r.querySelector("input.in")) || r.querySelector(".sheet"); f && f.focus({ preventScroll:true }); }, 30);
 }
 function newReady(){
   const n = S.sheet?.draft; if (!n) return false;
@@ -2401,6 +2606,7 @@ const ACT = {
     if (ok) { S.sheet = null; S.screen = "list"; render(); }
   },
   "sheet-close": closeSheet,
+  "help": el => { const key = el.dataset.help; if (!HELP[key]) return; markHelpSeen(key); el.classList.remove("new"); openSheet({ type:"help", key }); },
 };
 async function refreshStructure(){
   if (S.busy) return;
@@ -2447,6 +2653,10 @@ function bind(el){
     case "n.area": if (n) { n.area_id = v; updateNewUi(); } break;
     case "n.input": if (n) { n.text[key] = v; updateNewUi(); } break;
     case "n.param": if (n) { n.options[key] = v; updateNewUi(); } break;
+    case "help.dev": if (S.sheet?.type === "help") {
+      S.sheet.try = Number(v); const f = $("#hfig"); if (f) f.innerHTML = hystSvg(S.sheet.try, helpVals().target);
+      const b = $("#help-devv"); if (b) b.textContent = `± ${f1(S.sheet.try)} °C`;
+    } break;
   }
 }
 root.addEventListener("input", e => { if (e.target.dataset?.bind) bind(e.target); });
