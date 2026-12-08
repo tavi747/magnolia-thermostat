@@ -430,7 +430,13 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .day.flash .bar{animation:schflash .9s}
 @keyframes schflash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 3px transparent}}
 .sch .ovgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:20px;align-items:start}
-.sch .calnav{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.sch .calnav{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-bottom:10px}
+.sch .calmove{display:flex;align-items:center;gap:8px}
+.sch .ib:disabled{opacity:.35;cursor:default}
+.sch .ib svg{width:18px;height:18px}
+.sch .ovtools{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.sch .ovtools select{flex:1 1 260px;min-width:0;width:auto;min-height:36px}
+.sch .ovtools .btn svg{width:16px;height:16px}
 .sch .ib{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--ct-field);font-size:18px;line-height:1}
 .sch .ib:hover{border-color:var(--text2)}
 .sch .segc{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--ct-field);gap:2px}
@@ -452,7 +458,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .cd:disabled:hover{border-color:transparent}
 .sch .cd.today b{color:var(--accent);font-weight:700}
 .sch .cd.ov{background:color-mix(in srgb,var(--accent) 16%,var(--ct-field))}
-.sch .cd.ov::after{content:"";position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.sch .cd.ov::after{content:"";position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#e53935}
+#wrap[data-dark] .sch .cd.ov::after{background:#fdd835}
 .sch .cd.insel{background:color-mix(in srgb,var(--accent) 32%,var(--ct-field));border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
 .sch .cd.selend{background:var(--accent);border-color:var(--accent);color:var(--ct-on-accent)}
 .sch .cd.selend b{color:inherit}
@@ -510,6 +517,9 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
   .sch .scale{grid-column:1/-1}.sch .scale .s1{display:none}.sch .scale .s2{display:block}
   .sch .sdn{padding:12px 2px 4px}.sch .tl{grid-column:1/-1;margin-bottom:10px}
   .sch .cals{grid-template-columns:minmax(0,1fr)}.sch .cals .mon+.mon{display:none}
+  .sch .calnav{align-items:stretch}.sch .segc{display:flex}.sch .segc button{flex:1}
+  .sch .calmove .btn{flex:1}
+  .sch .ovtools select{flex-basis:100%}.sch .ovtools .btn{flex:1}
 }
 @container (max-width:480px){.sch .step{gap:2px}.sch .step b{font-size:15px;min-width:0;flex:1}.sch .step button{width:30px;height:30px}.sch .ovmain{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){
@@ -1001,8 +1011,9 @@ const sch = (() => {
     <p class="hint lead">Dates that follow another day profile instead of the week${S.view === "settings" ? ", for all thermostats without a custom schedule" : ""}.</p>
     <div class="card" id="sch-ocard"><div id="sch-obody">
       <div class="ovgrid"><div>
-        <div class="calnav"><div class="segc" role="group" aria-label="What a tap selects"><span>Tap</span>${tap}</div><span class="grow"></span>
-          <button class="ib" data-sa="cal-prev" aria-label="Previous month">‹</button><button class="btn sm" data-sa="cal-today">Today</button><button class="ib" data-sa="cal-next" aria-label="Next month">›</button></div>
+        <div class="ovtools" id="sch-ovtools"></div>
+        <div class="calnav"><div class="segc" role="group" aria-label="What a tap selects"><span>Tap</span>${tap}</div>
+          <div class="calmove"><button class="ib" data-sa="cal-prev" aria-label="Previous month">‹</button><button class="btn sm" data-sa="cal-today">Today</button><button class="ib" data-sa="cal-next" aria-label="Next month">›</button></div></div>
         <div class="cals" id="sch-cals"></div>
         <p class="hint">Click picks one day. Shift-click picks a range, or stretches the selected range to the day you click. Ctrl-click (⌘ on Mac) adds or removes single days; on touch screens use the Tap switch. A weekday heading picks every such day in that month.</p>
       </div><div class="ovpanel" id="sch-ovpanel" aria-live="polite"></div></div>
@@ -1110,7 +1121,11 @@ const sch = (() => {
   }
   function renderOv(){
     const t = today();
-    if (U.calY == null) { U.calY = dnDate(t).getUTCFullYear(); U.calM = dnDate(t).getUTCMonth(); }
+    // The calendar never shows a month before the current one.
+    const ty = dnDate(t).getUTCFullYear(), tm = dnDate(t).getUTCMonth();
+    if (U.calY == null || U.calY * 12 + U.calM < ty * 12 + tm) { U.calY = ty; U.calM = tm; }
+    const prev = root.querySelector('.sch [data-sa="cal-prev"]'); if (prev) prev.disabled = U.calY === ty && U.calM === tm;
+    renderOvTools();
     $("#sch-cals").innerHTML = monthHtml(U.calY, U.calM) + monthHtml(U.calM === 11 ? U.calY + 1 : U.calY, (U.calM + 1) % 12);
     root.querySelectorAll(".sch .segc button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.m === U.tapMode)));
     const P = sc().profiles; if (U.ovP >= P.length) U.ovP = 0;
@@ -1146,6 +1161,43 @@ const sch = (() => {
     }
     out.push({ from:dnKey(a), to:dnKey(b), p, label:lbl });
     sc().overrides = out.sort((x, y) => x.from < y.from ? -1 : 1);
+  }
+  // Where overrides can be copied from: the global schedule (on a thermostat) and
+  // every other thermostat with a custom schedule that has overrides (saved ones).
+  function ovSources(){
+    const out = [], here = S.view === "settings" ? null : S.sel;
+    if (here) out.push({ id:"general", name:"General", n:(settings().schedule?.overrides || []).length });
+    for (const t of S.data?.thermostats || []) {
+      const n = (t.options.schedule?.overrides || []).length;
+      if (t.entry_id !== here && t.options.custom_schedule && n) out.push({ id:t.entry_id, name:t.title, n });
+    }
+    return out;
+  }
+  // The overrides of a source (see ovSources) that are not over yet, their profiles
+  // matched by id to this schedule's (a profile that no longer exists is skipped).
+  function overridesOf(src){
+    const saved = settings().schedule?.profiles || [], t = today();
+    const list = src === "general" ? settings().schedule?.overrides || [] : thermo(src)?.options.schedule?.overrides || [];
+    return list.filter(o => keyDn(o.to) >= t).map(o => {
+      const id = saved[o.p]?.id, p = sc().profiles.findIndex(x => x.id === id);
+      return p < 0 ? null : { ...clone(o), p };
+    }).filter(Boolean);
+  }
+  function replaceOverrides(src){
+    const name = ovSources().find(x => x.id === src)?.name || "General";
+    snapshot(); sc().overrides = overridesOf(src).sort((x, y) => x.from < y.from ? -1 : 1);
+    U.pick = new Set(); U.anchor = null; U.ovLabel = ""; edit();
+    const n = sc().overrides.length;
+    toastUndo(src === "general" ? `Reset to the General overrides (${n})` : `Copied ${n} override${n === 1 ? "" : "s"} from ${name}`);
+  }
+  function renderOvTools(){
+    const el = $("#sch-ovtools"); if (!el) return;
+    const src = ovSources(), n = sc().overrides.length;
+    el.innerHTML = `<select class="in" data-sx="ovcopy" aria-label="Copy overrides from thermostat" ${src.length ? "" : "disabled"}>
+        <option value="">${src.length ? "Copy overrides from thermostat…" : "No other thermostat has overrides"}</option>
+        ${src.map(x => `<option value="${esc(x.id)}">${esc(x.name)} · ${x.n} override${x.n > 1 ? "s" : ""}</option>`).join("")}</select>
+      ${S.view === "settings" ? "" : `<button class="btn sm" data-sa="ov-reset" title="Replace these overrides with the General ones">${svg(P.sync)}Reset</button>`}
+      <button class="btn sm danger" data-sa="ov-clearall" ${n ? "" : "disabled"} title="Remove every override">${svg(P.trash)}Clear</button>`;
   }
   function renderAll(){ if (!U.el || !sc()) return; renderModes(); renderRows(); renderOv(); setFold(U.folded); }
   function renderRows(){ renderWeek(); renderProfiles(); }
@@ -1363,7 +1415,13 @@ const sch = (() => {
     docopy: () => { const d = +U.pop.dataset.d, to = [...U.pop.querySelectorAll("input:checked")].map(c => +c.value); snapshot(); to.forEach(i => { sc().days[i] = clone(sc().days[d]); }); closePop(); edit(); flash(to); toastUndo(`Copied ${SCH_DAYS[d]} to ${to.length} day${to.length > 1 ? "s" : ""}`); },
     undo: () => { if (U.undo) { draftOf().schedule = U.undo; U.undo = null; edit(); } $("#schToast")?.remove(); },
     "cal-mode": b => { U.tapMode = b.dataset.m; ov(`.segc [data-m="${U.tapMode}"]`); },
-    "cal-prev": () => { if (--U.calM < 0) { U.calM = 11; U.calY--; } ov(); },
+    "cal-prev": () => { if (--U.calM < 0) { U.calM = 11; U.calY--; } ov('[data-sa="cal-prev"]:not([disabled])'); },
+    "ov-reset": () => replaceOverrides("general"),
+    "ov-clearall": () => {
+      if (!sc().overrides.length) return;
+      snapshot(); const n = sc().overrides.length; sc().overrides = [];
+      U.pick = new Set(); U.anchor = null; U.ovLabel = ""; edit(); toastUndo(`Cleared ${n} override${n > 1 ? "s" : ""}`);
+    },
     "cal-next": () => { if (++U.calM > 11) { U.calM = 0; U.calY++; } ov(); },
     "cal-today": () => { U.calY = null; ov(); },
     "cal-day": (b, e) => {
@@ -1469,6 +1527,7 @@ const sch = (() => {
     if (x === "fan") { sc().modes[e.target.dataset.k].fan = e.target.value || null; edit(); }
     if (x === "light") { sc().modes[e.target.dataset.k].light = e.target.value || null; edit(); }
     if (x === "cp" && U.pop) cpCount();
+    if (x === "ovcopy" && e.target.value) replaceOverrides(e.target.value);
   });
   root.addEventListener("submit", e => {
     if (!inSch(e.target)) return;
@@ -2375,6 +2434,8 @@ function bind(el){
     case "custom": if (d && d.custom !== el.checked) {
       // Start a new custom schedule as a copy of the global one.
       d.custom = el.checked; if (d.custom && !d.schedule && settings().schedule) d.schedule = withShared(settings().schedule);
+      // A custom schedule without overrides starts with the global ones.
+      if (d.custom && d.schedule && !d.schedule.overrides?.length) d.schedule.overrides = clone(settings().schedule?.overrides || []);
       render();
     } break;
     case "s.master": if (S.sdraft) { S.sdraft.master = v; updateSettingsUi(); } break;
@@ -2511,7 +2572,7 @@ function measure(){
   if (flip) fitName();
 }
 return {
-  onHass(){ if (!started) { started = true; initialLoad(); } else updateLive(); },
+  onHass(){ $("#wrap")?.toggleAttribute("data-dark", !!hass()?.themes?.darkMode); if (!started) { started = true; initialLoad(); } else updateLive(); },
   // Home Assistant sets the route on every navigation to this panel.
   onRoute(){ if (started && !S.loading) openFromUrl(); },
   setNarrow(v){ $("#menuBtn").hidden = !v; },
