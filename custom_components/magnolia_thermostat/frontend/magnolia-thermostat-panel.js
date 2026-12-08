@@ -653,13 +653,16 @@ const floorOn = d => d.options.floor_enabled !== false;
 const inactive = (i, d) => (i.group === "total" && !d.options.totals_enabled)
   || ((AC_KEYS.includes(i.key) || i.group === "ac") && !acOn(d))
   || (i.group === "floor" && !floorOn(d));
-// Measurement tabs are disabled while their device is unchecked under Devices.
+// Measurement tabs are disabled while their device is unchecked under Devices, and the
+// Override Calendar while Custom schedule is off. `back` is where a disabled current tab goes.
 const AC_OFF = "Check A/C heating or A/C cooling under Devices, on the General tab, to use it.";
 const TAB_NEEDS = {
   floor: { on:floorOn, why:"Check Underfloor heating under Devices, on the General tab, to use it." },
   ac: { on:acOn, why:AC_OFF },
+  overrides: { on:d => !!d.custom, back:"week", why:"This thermostat follows the global override calendar in Settings. Turn on Custom schedule on the Weekly Schedule tab to give it its own." },
 };
 const tabOff = (id, d) => !!d && !!TAB_NEEDS[id] && !TAB_NEEDS[id].on(d);
+const tabBack = id => TAB_NEEDS[id]?.back || "general";
 const PARAMS = {
   deviation: { min:0.1, max:5, step:0.1, def:0.3 },
   window_grace: { min:0, max:3600, step:1, def:60 },
@@ -1699,7 +1702,7 @@ function renderDetail(){
     return;
   }
   const d = S.draft;
-  if (tabOff(S.tab, d)) S.tab = "general";
+  if (tabOff(S.tab, d)) S.tab = tabBack(S.tab);
   // Name and area are edited right in the title; they save with the save bar.
   head.innerHTML = `<div class="dtop">${backBtn}<div class="dtitle"><h2 id="dtitle" tabindex="-1"><input class="tin" id="f-name" data-bind="name" value="${esc(d.name)}" autocomplete="off" maxlength="80" aria-label="Name" title="Rename"></h2>
       <p class="tsub"><span class="tarea" title="Change area"><span id="areaTxt">${esc(areaName(d.area_id) || "No area")}</span>${areaSelect("f-area", "area", d.area_id, "", "Area")}</span><span>· <span data-headact>${esc(actionText(t))}</span></span></p>
@@ -1795,9 +1798,11 @@ function renderDetail(){
       <input type="checkbox" id="f-custom" data-bind="custom" ${d.custom ? "checked" : ""}>
       <span class="rtxt"><span class="rname">Custom schedule</span><span class="rsub">${d.custom
         ? "This thermostat follows its own schedule below instead of the global one."
-        : "Off: this thermostat follows the global schedule from Settings. Turn on to give it its own."}</span></span></label></div>`;
+        : "Off: this thermostat follows the global schedule and override calendar from Settings. Turn on to give it its own."}</span></span></label></div>`;
+  // Off, the Override Calendar tab is disabled (TAB_NEEDS). Its own overrides stay saved but
+  // are not used: the thermostat follows the global schedule and its overrides.
   if (d.custom && d.schedule) { panels.week += sch.html(); panels.overrides = sch.ovHtml(); }
-  else panels.overrides = `<div class="empty"><h3>Global override calendar</h3><p>This thermostat follows the global schedule, and its override calendar in Settings. Turn on Custom schedule on the Weekly Schedule tab to give it its own.</p><button class="btn" data-act="settings-tab" data-tab="overrides">Open in Settings</button></div>`;
+  else panels.overrides = "";
 
   h += TABS.map(tb => `<div class="tabpanel" role="tabpanel" id="tp-${tb.id}" aria-labelledby="tab-${tb.id}" ${S.tab === tb.id ? "" : "hidden"}>${panels[tb.id]}</div>`).join("");
   h += `<div id="saveRoot"></div>`;
@@ -2388,7 +2393,7 @@ function updateDraftUi(){
     b.disabled = off; b.setAttribute("aria-disabled", String(off));
     if (off) b.title = TAB_NEEDS[tb.id].why; else if (tb.title) b.title = tb.title; else b.removeAttribute("title");
   }
-  if (tabOff(S.tab, d)) showTab("general");
+  if (tabOff(S.tab, d)) showTab(tabBack(S.tab));
   const changes = draftChanges(d, t), n = Object.keys(changes).length + (changes.options ? Object.keys(changes.options).length - 1 : 0);
   const bad = Object.keys(errs).length > 0;
   const sr = $("#saveRoot"); if (!sr) return;
@@ -2639,7 +2644,6 @@ const ACT = {
   "rail": () => setRail(wrap.dataset.rail === "0"),
   "menu": () => host.dispatchEvent(new Event("hass-toggle-menu", { bubbles:true, composed:true })),
   "settings": openSettings,
-  "settings-tab": el => { S.stab = el.dataset.tab; openSettings(); },
   "fold-sec": el => setSectionFold(el, el.getAttribute("aria-expanded") !== "false"),
   "tab": el => showTab(el.dataset.tab),
   "open-integration": () => navigate("/config/integrations/integration/magnolia_thermostat"),
