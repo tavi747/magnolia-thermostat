@@ -270,7 +270,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 /* ---------- Help bubbles and their sheet ---------- */
 .lrow{display:flex;align-items:center;gap:6px;margin:0 0 6px}
 .lrow label.l{margin:0}
-.rtop.subrow{margin:18px 0 10px;padding-top:16px;border-top:1px dashed var(--line)}
+.subrow{margin:18px 0 0;padding-top:16px;border-top:1px dashed var(--line)}
 .qb{flex:none;position:relative;display:inline-grid;place-items:center;width:20px;height:20px;padding:0;border-radius:50%;border:1.5px solid currentColor;background:transparent;color:var(--text2);font-size:12px;font-weight:700;line-height:1}
 .qb::after{content:"";position:absolute;inset:-12px}
 .qb:hover{color:var(--accent);background:var(--ct-soft2)}
@@ -591,7 +591,7 @@ const PANEL_HTML = `
 
 // The inputs, in display order. Keys match the integration's options.
 const INPUTS = [
-  { key:"master_entity", label:"Master switch", hint:"input_boolean: heating runs only while it is on. Leave it empty to follow Settings: the master heat switch there, else the outdoor temperature, else the season.", icon:"power", optional:true, empty:"Follow Settings (leave empty)" },
+  { key:"master_entity", label:"Master switch", hint:"An input_boolean that switches this room's heating on and off.", icon:"power", optional:true, empty:"Follow Settings (leave empty)" },
   { key:"thermostat_request_entity", label:"Thermostat request", hint:"binary_sensor that is on when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.", icon:"heat", optional:true },
   { key:"window_entity", label:"Window sensor", hint:"binary_sensor that is on when the window is open.", icon:"window" },
   { key:"presence_entity", label:"Presence sensor", hint:"binary_sensor that is on when someone is in the room.", icon:"person", optional:true },
@@ -723,6 +723,8 @@ const P = {
   open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   snow:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
   auto:'<path d="M12 3c1 3 4.5 4.5 4.5 9a4.5 4.5 0 0 1-4.5 4.5"/><path d="M12 16.5V21M9 19l3-2.5 3 2.5"/><path d="M7.5 9.5L12 12"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
+  timer:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/>',
   cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
 };
@@ -1715,7 +1717,7 @@ function renderDetail(){
   const inputRow = i => {
     const lv = liveInput(t.options[i.key]);
     return `<li class="row" id="row-${i.key}"><div class="rtop"><span class="ico ${{ heat:"heat", snow:"cool" }[i.icon] || ""}">${svg(P[i.icon])}</span>
-        <span class="rtxt"><span class="rname">${esc(i.label)}${i.optional && !i.measure ? " <small>(optional)</small>" : ""}</span><span class="rsub">${esc(i.hint)}</span></span>
+        <span class="rtxt"><span class="rname lrow" style="margin:0"><label for="in-${esc(i.key)}">${esc(i.label)}</label>${helpBtn("in:" + i.key)}</span></span>
         <span class="chip" data-live="${esc(i.key)}" data-st="${esc(lv.st)}">${esc(lv.text)}</span></div>
       ${entityInput("in-" + i.key, i.key, d.text[i.key] ?? "", i.optional && (i.empty || true))}<p class="hint" id="h-${i.key}"></p></li>`;
   };
@@ -1893,30 +1895,21 @@ function renderSettings(head, body, backBtn){
   const panels = {};
   // General: the master switches and the A/C's outdoor limits.
   panels.general = `<div class="sechead"><h3>Master switches</h3></div><ul class="rows" role="list">
-    <li class="row"><div class="rtop"><span class="ico heat">${svg(P.heat)}</span>
-        <span class="rtxt"><span class="rname">Master heat switch</span><span class="rsub">input_boolean for every thermostat without its own: they heat only while it is on. Optional: without it, the outdoor temperature decides.</span></span>
-        <span class="chip" data-slive></span></div>
+    <li class="row">${rowHead("heat", "Master heat switch", "master_heat", { cls:"heat", chip:"data-slive", forId:"s-master" })}
       ${entityField("s-master", "master_entity", "s.master", d.master, "Not used (leave empty)")}
       <p class="hint" id="sh-master"></p></li>
-    <li class="row"><div class="rtop"><span class="ico cool">${svg(P.snow)}</span>
-        <span class="rtxt"><span class="rname">Master cool switch</span><span class="rsub">input_boolean for every thermostat: the A/Cs cool only while it is on. Optional: without it, the outdoor temperature decides.</span></span>
-        <span class="chip" data-clive></span></div>
+    <li class="row">${rowHead("snow", "Master cool switch", "master_cool", { cls:"cool", chip:"data-clive", forId:"s-coolmaster" })}
       ${entityField("s-coolmaster", "cool_master_entity", "s.coolmaster", d.coolMaster, "Not used (leave empty)")}
       <p class="hint" id="sh-coolMaster"></p></li>
-    <li class="row" id="s-season-row"><div class="rtop"><span class="ico">${svg(P.power)}</span>
-        <span class="rtxt"><span class="rname lrow" style="margin:0">Season${helpBtn("season")}</span><span class="rsub">With no master switch and no outdoor sensor, choose by hand what may run.</span></span></div>
+    <li class="row" id="s-season-row">${rowHead("power", "Season", "season")}
       <div class="seg" role="group" aria-label="Season" style="margin-top:12px">${[["heat", "Heating", P.heat], ["cool", "Cooling", P.snow], ["off", "Off", P.power]].map(([v, l, ic]) =>
         `<button type="button" data-act="s-season" data-mode="${v}" aria-pressed="${d.season === v}">${svg(ic)}${l}</button>`).join("")}</div>
       <p class="hint" id="sh-season"></p></li></ul>`;
   panels.general += `<div class="sechead"><h3>A/C</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
-    <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
-        <span class="rtxt"><span class="rname">Outdoor temperature sensor</span><span class="rsub">Without a master switch, heating may run only while it is colder outside than the heating limit, and cooling only while it is warmer than the cooling limit. Also, in Auto mode, an A/C starts heating only while it is colder outside than the heating limit, and starts cooling only while it is warmer than the cooling limit. Below the heating limit it never cools, in any mode. Without it, the room temperature alone decides.</span></span>
-        <span class="chip" data-olive></span></div>
+    <li class="row">${rowHead("sun", "Outdoor temperature sensor", "outdoor_sensor", { chip:"data-olive", forId:"s-outdoor" })}
       ${entityField("s-outdoor", "outdoor_entity", "s.outdoor", d.outdoor, "Not used (leave empty)")}
       <p class="hint" id="sh-outdoor"></p>
-      <div class="rtop subrow"><span class="ico">${svg(P.cloud)}</span>
-        <span class="rtxt"><span class="rname lrow" style="margin:0"><label for="s-outdoor-fb">Weather service temperature</label>${helpBtn("outdoor_fallback")}</span></span>
-        <span class="chip" data-oflive></span></div>
+      <div class="subrow">${rowHead("cloud", "Weather service temperature", "outdoor_fallback", { chip:"data-oflive", forId:"s-outdoor-fb" })}</div>
       ${entityField("s-outdoor-fb", "outdoor_fallback_entity", "s.outdoorfb", d.outdoorFallback, "Not used (leave empty)")}
       <p class="hint" id="sh-outdoorFallback"></p>
       <div class="grid2" style="margin-top:12px">
@@ -1925,15 +1918,13 @@ function renderSettings(head, body, backBtn){
         <div class="field">${helpLabel("s-cool-above", "A/C cools when outside is above (°C)", "outdoor_limits")}
           <input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}"><p class="hint" id="sh-ac_cool_above"></p></div>
       </div></li>
-    <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
-        <span class="rtxt"><span class="rname">Pause between A/C commands</span><span class="rsub">Cloud A/Cs (Gree, TCL, …) may miss commands sent back to back. When a period starts, the mode, setpoint, fan and light are sent this many seconds apart, then checked: a setting the A/C doesn't report is sent again, up to 5 times. 0 sends them without a pause.</span></span></div>
-      <div class="grid2" style="margin-top:12px">
+    <li class="row">${rowHead("timer", "Pause between A/C commands", "ac_command_delay")}
+      <div class="grid2">
         <div class="field"><label class="l" for="s-ac-delay">Pause (seconds, ${AC_DELAY.min}–${AC_DELAY.max})</label>
           <input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}"><p class="hint" id="sh-ac_command_delay"></p></div>
       </div></li>
-    <li class="row"><div class="rtop"><span class="ico">${svg(P.thermo)}</span>
-        <span class="rtxt"><span class="rname">Wait after a restart</span><span class="rsub">After Home Assistant restarts, no command is sent to an A/C or its light for this many minutes, counted from when Home Assistant has started, so the A/C integrations can settle. The underfloor heating isn't held. 0 sends commands right away.</span></span></div>
-      <div class="grid2" style="margin-top:12px">
+    <li class="row">${rowHead("sync", "Wait after a restart", "ac_startup_delay")}
+      <div class="grid2">
         <div class="field"><label class="l" for="s-ac-startup">Wait (minutes, ${AC_STARTUP.min}–${AC_STARTUP.max})</label>
           <input class="in" id="s-ac-startup" type="number" inputmode="numeric" step="1" min="${AC_STARTUP.min}" max="${AC_STARTUP.max}" data-bind="s.num" data-key="ac_startup_delay" value="${esc(d.ac_startup_delay)}"><p class="hint" id="sh-ac_startup_delay"></p></div>
       </div></li></ul>`;
@@ -2096,8 +2087,26 @@ function markHelpSeen(key){
   try { localStorage.setItem(HELP_SEEN_KEY, JSON.stringify([...s])); } catch (_) { /* private mode */ }
 }
 // A label followed by its bubble. A bubble never opened yet pulses a few times.
+// The help of a key: a HELP entry, or "in:<input key>" for an input entity of a thermostat.
+function helpOf(key){
+  if (HELP[key]) return HELP[key];
+  const i = key.startsWith("in:") && INPUTS.find(x => x.key === key.slice(3));
+  if (!i) return null;
+  const extra = i.key === "master_entity" ? `
+    <ol><li><b>Set</b>: this thermostat heats only while the switch is on.</li>
+      <li><b>Empty</b>: Settings decide: their master heat switch, else the outdoor temperature, else the season.</li></ol>
+    ${tip("Use one switch for the whole house, or a separate one for a part of it, such as a flat with its own heating season.")}`
+    : i.optional ? `<p class="hint">Optional: leave it empty when the room has none.</p>` : "";
+  return { title:i.label, body: () => `<p>${esc(i.hint)}</p>${extra}` };
+}
 function helpBtn(key){
-  return `<button type="button" class="qb${helpSeen().has(key) ? "" : " new"}" data-act="help" data-help="${key}" aria-haspopup="dialog" aria-label="About ${esc(HELP[key].title)}" title="What is this?">?</button>`;
+  return `<button type="button" class="qb${helpSeen().has(key) ? "" : " new"}" data-act="help" data-help="${esc(key)}" aria-haspopup="dialog" aria-label="About ${esc(helpOf(key).title)}" title="What is this?">?</button>`;
+}
+// A settings row's header: icon, name with its ? bubble, and an optional live chip.
+function rowHead(icon, name, key, { cls = "", chip = "", forId = "" } = {}){
+  const nm = forId ? `<label for="${forId}">${name}</label>` : name;
+  return `<div class="rtop"><span class="ico${cls ? " " + cls : ""}">${svg(P[icon])}</span>
+    <span class="rtxt"><span class="rname lrow" style="margin:0">${nm}${helpBtn(key)}</span></span>${chip ? `<span class="chip" ${chip}></span>` : ""}</div>`;
 }
 function helpLabel(forId, text, key){
   return `<div class="lrow"><label class="l" for="${forId}">${text}</label>${helpBtn(key)}</div>`;
@@ -2113,6 +2122,7 @@ function helpVals(){
     off: pick(o.cool_offset, PARAMS.cool_offset.def), restart: pick(o.ac_restart_delay, PARAMS.ac_restart_delay.def),
     minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), away: pick(o.away_delay, 15),
     heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
+    cmdDelay: pick(s.ac_command_delay ?? settings().ac_command_delay, AC_DELAY.def), startup: pick(s.ac_startup_delay ?? settings().ac_startup_delay, AC_STARTUP.def),
   };
 }
 const f1 = v => (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits:2 });
@@ -2261,6 +2271,41 @@ const HELP = {
       <li><b>Cooling</b>: the A/Cs may cool; nothing heats.</li>
       <li><b>Off</b>: nothing heats or cools. The thermostats still follow their schedules, ready for when you switch back.</li></ul>
     ${tip("The season appears only while something needs it: a master switch is missing and there's no outdoor sensor.")}` },
+  master_heat: { title:"Master heat switch", body: () => `
+    <p>One <i>input_boolean</i> for every thermostat that has no master switch of its own: they heat only while it is on. Turn it off in spring, and every room stops heating at once.</p>
+    ${fig(timelineSvg([{ n:"Switch", bars:[[0, 60, "--ct-ok", "on"], [60, 100, "--text2", "off", true]] },
+        { n:"Heating", bars:[[6, 24, "--ct-heat", "heat"], [38, 56, "--ct-heat", "heat"], [70, 90, "--ct-heat", "wanted", true]] }],
+      [{ t:60, l:"switched off" }]), "While the switch is off, a room that wants heat stays off; the relay is switched off at once.")}
+    <ul><li>A thermostat with its own master switch (on its General tab) follows that one instead.</li>
+      <li>It is optional. Without it, the outdoor temperature decides, else the <i>Season</i> (see its ?).</li>
+      <li>A/C cooling isn't affected: that is the master cool switch.</li></ul>` },
+  master_cool: { title:"Master cool switch", body: () => `
+    <p>One <i>input_boolean</i> for every thermostat: the A/Cs cool only while it is on. While it is off, an A/C that is cooling stops (after its minimum run time).</p>
+    ${fig(timelineSvg([{ n:"Switch", bars:[[0, 40, "--text2", "off", true], [40, 100, "--ct-ok", "on"]] },
+        { n:"Cooling", bars:[[14, 32, "--ct-cool", "wanted", true], [52, 74, "--ct-cool", "cool"]] }],
+      [{ t:40, l:"switched on" }]), "Cooling waits for the switch; heating and the underfloor heating aren't affected.")}
+    <ul><li>It is optional. Without it, the outdoor temperature decides, else the <i>Season</i>.</li>
+      <li>Even with it on, an A/C never cools while it is colder outside than the heating limit.</li></ul>` },
+  outdoor_sensor: { title:"Outdoor temperature sensor", body: v => `
+    <p>The temperature outside. It does two jobs:</p>
+    ${fig(outdoorSvg(v.heatBelow, v.coolAbove), `Heating limit ${f1(v.heatBelow)} °C, cooling limit ${f1(v.coolAbove)} °C.`)}
+    <ol><li><b>Without a master switch</b>, it decides whether heating and cooling may run at all: heating while it is colder outside than the heating limit, cooling while it is warmer than the cooling limit.</li>
+      <li><b>In Auto</b>, an A/C starts heating only below the heating limit, and starts cooling only above the cooling limit. Once running, it keeps going until the room is comfortable.</li></ol>
+    ${tip("Below the heating limit an A/C never cools, in any mode: it's heating weather.", true)}
+    <p>Without an outdoor sensor, the room temperature alone decides. The limits are set just below.</p>` },
+  ac_command_delay: { title:"Pause between A/C commands", body: v => `
+    <p>Cloud A/Cs (Gree, TCL, …) may miss commands sent back to back. When a period starts, the mode, setpoint, fan and light are sent <b>${f1(v.cmdDelay)} s apart</b>, then checked.</p>
+    ${fig(timelineSvg([{ n:"Sent", bars:[[0, 14, "--accent", "mode"], [20, 38, "--accent", "setpoint"], [44, 58, "--accent", "fan"], [64, 78, "--accent", "light"]] },
+        { n:"Checked", bars:[[84, 100, "--ct-warn", "again"]] }],
+      [{ t:17, l:`${f1(v.cmdDelay)} s`, c:"--text2" }, { t:84, l:"not reported", a:"end", r:1 }]), "A setting the A/C doesn't report back is sent again, up to 5 times.")}
+    ${tip("10 s suits most cloud A/Cs. For an A/C on your own network (local integration), 0 sends them all at once.")}` },
+  ac_startup_delay: { title:"Wait after a restart", body: v => `
+    <p>After Home Assistant restarts, A/C integrations take a while to connect, and may report a stale state. For <b>${f1(v.startup)} minutes</b> after Home Assistant has started, no command goes to an A/C or its panel light.</p>
+    ${fig(timelineSvg([{ n:"Home Asst.", bars:[[0, 24, "--text2", "starting", true], [24, 100, "--ct-ok", "running"]] },
+        { n:"A/C", bars:[[24, 58, "--text2", "held", true], [58, 100, "--accent", "commands"]] },
+        { n:"Underfloor", bars:[[24, 100, "--ct-heat", "not held"]] }],
+      [{ t:24, l:"started", a:"end" }, { t:58, l:`+${f1(v.startup)} min`, c:"--accent", a:"start" }]), "The underfloor heating isn't held. After the wait, only what differs from the period is sent.")}
+    <p>0 sends commands right away.</p>` },
   outdoor_fallback: { title:"Weather service temperature", body: () => `
     <p>A second outdoor temperature, used only while the outdoor sensor above has <b>no reading</b>: its battery is flat, it's out of range, or its integration is still loading after a restart.</p>
     ${fig(timelineSvg([
@@ -2375,7 +2420,7 @@ function renderSheet(){
       <p class="hint" style="margin:0">Choose an underfloor heating relay, an A/C, or both. The thermostat starts in Off mode with a target of 22 °C. Which devices it uses, and the A/C&rsquo;s cooling offset, can be changed on its page.</p>`;
     foot = `<button class="btn" data-act="sheet-close">Cancel</button><button class="btn primary" id="n-go" data-act="do-new" ${newReady() && !S.busy ? "" : "disabled"}>${S.busy ? "Creating…" : "Create thermostat"}</button>`;
   } else if (s.type === "help") {
-    const hp = HELP[s.key], v = helpVals(); if (!hp) { S.sheet = null; r.innerHTML = ""; return; }
+    const hp = helpOf(s.key), v = helpVals(); if (!hp) { S.sheet = null; r.innerHTML = ""; return; }
     if (s.try === undefined) s.try = Math.min(1.5, Math.max(0.1, Math.round(v.dev * 10) / 10));
     v.try = s.try;
     title = hp.title; body = `<div class="help">${hp.body(v)}</div>`;
@@ -2661,7 +2706,7 @@ const ACT = {
     if (ok) { S.sheet = null; S.screen = "list"; render(); }
   },
   "sheet-close": closeSheet,
-  "help": el => { const key = el.dataset.help; if (!HELP[key]) return; markHelpSeen(key); el.classList.remove("new"); openSheet({ type:"help", key }); },
+  "help": el => { const key = el.dataset.help; if (!helpOf(key)) return; markHelpSeen(key); el.classList.remove("new"); openSheet({ type:"help", key }); },
 };
 async function refreshStructure(){
   if (S.busy) return;
