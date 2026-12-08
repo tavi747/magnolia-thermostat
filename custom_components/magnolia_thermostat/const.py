@@ -61,19 +61,20 @@ AWAY_MODE: Final = "away"
 # delay), and off again when one of them is back. The away temperature is the
 # schedule temperature the room uses while Away is on, however it was set.
 CONF_ROOM_OWNERS: Final = "room_owners"
-CONF_AWAY_ON_LEAVE: Final = "away_on_leave"
+# Before 0.6.47 turning Away on could be switched off; now it always turns on,
+# after the delay (0 = at once). Old options are migrated in __init__.py.
+LEGACY_AWAY_ON_LEAVE: Final = "away_on_leave"
 CONF_HOME_ON_RETURN: Final = "home_on_return"
 CONF_AWAY_DELAY: Final = "away_delay"  # minutes
 CONF_AWAY_TEMPERATURE: Final = "away_temperature"
 AWAY_KEYS: Final = (
     CONF_ROOM_OWNERS,
-    CONF_AWAY_ON_LEAVE,
     CONF_HOME_ON_RETURN,
     CONF_AWAY_DELAY,
     CONF_AWAY_TEMPERATURE,
 )
 DEFAULT_AWAY_DELAY: Final = 0
-MAX_AWAY_DELAY: Final = 240
+MAX_AWAY_DELAY: Final = 30
 MAX_ROOM_OWNERS: Final = 20
 # The global schedule (see schedule.py), edited in the panel's Settings screen.
 # A thermostat's options use the same key for its own schedule, which it follows
