@@ -137,11 +137,11 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sechead{display:flex;align-items:center;gap:10px;margin:18px 2px 8px;min-height:28px}
 .sechead:first-child{margin-top:4px}
 .sechead h3{margin:0;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2)}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--ct-soft);color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
-.chip[data-st="on"]{background:rgba(46,139,87,.16);color:var(--ct-ok-text)}
-.chip[data-st="heating"]{background:color-mix(in srgb,var(--ct-heat) 18%,transparent);color:var(--ct-heat-text)}
-.chip[data-st="cooling"]{background:color-mix(in srgb,var(--ct-cool) 18%,transparent);color:var(--ct-cool-text)}
-.chip[data-st="unavailable"],.chip[data-st="unknown"],.chip[data-st="missing"]{background:rgba(201,138,11,.18);color:var(--ct-warn-text)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600;background:color-mix(in srgb,var(--accent) 10%,var(--surface));color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+.chip[data-st="on"]{background:color-mix(in srgb,#2e8b57 16%,var(--surface));color:var(--ct-ok-text)}
+.chip[data-st="heating"]{background:color-mix(in srgb,var(--ct-heat) 18%,var(--surface));color:var(--ct-heat-text)}
+.chip[data-st="cooling"]{background:color-mix(in srgb,var(--ct-cool) 18%,var(--surface));color:var(--ct-cool-text)}
+.chip[data-st="unavailable"],.chip[data-st="unknown"],.chip[data-st="missing"]{background:color-mix(in srgb,#c98a0b 18%,var(--surface));color:var(--ct-warn-text)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin:0 0 14px}
 .rows{list-style:none;margin:0 0 14px;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden}
 .row{padding:12px 14px}
@@ -158,17 +158,19 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .status{display:flex;flex-direction:column;gap:12px}
 /* Top row: room temperature, target, mode and Apply schedule; wraps on narrow cards. */
 .strow{display:flex;align-items:center;flex-wrap:wrap;gap:14px 24px}
-.strow .apply{margin-left:auto}
+.ovline .apply{margin-left:auto;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--ct-away,#2BA89A);background:var(--ct-field);color:var(--text);font-size:14.5px;font-weight:500;white-space:nowrap}
+.ovline .apply:hover{background:color-mix(in srgb,var(--ct-away,#2BA89A) 12%,var(--ct-field))}
 .big{font-size:44px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .big small{font-size:18px;font-weight:600;color:var(--text2);margin-left:2px}
 .big+.cap{margin-top:6px}
 .cap{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text2)}
-.stepper{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:14px;padding:4px;background:var(--ct-field)}
-.stepper .val{min-width:84px;text-align:center;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
-.stepper .iconbtn{width:40px;height:40px}
+.stepper{display:inline-flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:14px;padding:4px;background:var(--ct-field)}
+.stepper .val{min-width:76px;text-align:center;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.stepper .iconbtn{width:30px;height:40px;border-radius:10px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.seg button{min-height:40px;padding:0 16px;border:0;background:transparent;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;gap:6px}
+.seg button{min-height:44px;padding:0 18px;border:0;background:var(--surface);color:var(--text2);font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;gap:6px}
 .seg button+button{border-left:1px solid var(--line)}
+.seg button:not([aria-pressed="true"]):not([disabled]):hover{background:color-mix(in srgb,var(--accent) 10%,var(--surface));color:var(--text)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--ct-on-accent)}
 .seg button[data-mode="heat"][aria-pressed="true"]{background:var(--ct-heat);color:#fff}
 .seg button[data-mode="cool"][aria-pressed="true"]{background:var(--ct-cool);color:#fff}
@@ -181,6 +183,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .subfield .in:disabled{opacity:.5}
 .ctrls{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center}
 .chips{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
+/* Phones: the mode buttons share the card width so four of them fit. */
+@media (max-width:520px){.ctrls,.seg{width:100%}.seg button{flex:1;justify-content:center;padding:0 6px;gap:4px}}
 
 /* save bar */
 #saveRoot{display:contents}
@@ -255,13 +259,19 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .ovsw[aria-checked="true"]{border-color:var(--ct-warn);color:var(--ct-warn-text)}
 .ovsw[aria-checked="true"] .knob{background:var(--ct-warn)}
 .ovsw[aria-checked="true"] .knob::after{transform:translateX(16px)}
-.ovsw[disabled]{opacity:.5;cursor:not-allowed}
+.ovsw[disabled]{cursor:not-allowed;color:color-mix(in srgb,var(--text) 40%,var(--ct-field))}
+.ovsw[disabled] .knob{background:color-mix(in srgb,var(--line) 50%,var(--ct-field))}
 .ovsw.away[aria-checked="true"]{border-color:var(--ct-away,#2BA89A);color:var(--ct-away,#2BA89A)}
 .ovsw.away[aria-checked="true"] .knob{background:var(--ct-away,#2BA89A)}
 .schnow{display:inline-flex;align-items:center;gap:8px;font-size:14.5px;color:var(--text2);min-width:0}
 .schnow i{width:12px;height:12px;border-radius:50%;flex:none}
 .schnow b{color:var(--text)}
-.stepper.locked,.seg.locked{opacity:.5}
+.stepper.locked .val,.stepper.locked .iconbtn{color:color-mix(in srgb,var(--text) 40%,var(--ct-field))}
+.seg.locked button{color:color-mix(in srgb,var(--text) 40%,var(--surface))}
+.seg.locked button[aria-pressed="true"]{color:var(--surface);background:color-mix(in srgb,var(--accent) 50%,var(--surface))}
+.seg.locked button[data-mode="heat"][aria-pressed="true"]{background:color-mix(in srgb,var(--ct-heat) 50%,var(--surface))}
+.seg.locked button[data-mode="cool"][aria-pressed="true"]{background:color-mix(in srgb,var(--ct-cool) 50%,var(--surface))}
+.seg.locked button[data-mode="auto"][aria-pressed="true"]{background:linear-gradient(90deg,color-mix(in srgb,var(--ct-heat) 50%,var(--surface)),color-mix(in srgb,var(--ct-cool) 50%,var(--surface)))}
 .stepper.locked .iconbtn,.seg.locked button{cursor:not-allowed}
 .cbrow{display:flex;align-items:center;gap:14px;cursor:pointer}
 .cbrow input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
@@ -1835,12 +1845,12 @@ function statusHtml(t){
       <div class="seg${ov ? "" : " locked"}" role="group" aria-label="Mode">
         ${modes.map(m => `<button data-act="mode" data-mode="${m}" aria-pressed="${mode === m}" ${lock}>${svg(P[{ auto:"auto", heat:"heat", cool:"snow", off:"power" }[m]])}${MODE_LABEL[m]}</button>`).join("")}</div>
     </div>
-    ${t.entities.apply_schedule ? `<button class="btn apply" data-act="apply-schedule" title="Turn Override and Away off and apply the current period now, including the A/C's mode, setpoint and fan">${svg(P.sync)}Apply schedule</button>` : ""}
     </div>
     <div class="ovline">
       <button class="ovsw" data-act="override" role="switch" aria-checked="${ov}" ${ovEnt ? "" : "disabled"}><span class="knob" aria-hidden="true"></span>Override</button>
       ${showAway ? `<button class="ovsw away" data-act="away" role="switch" aria-checked="${away}" title="${away ? "Turn off when someone is back, to resume the schedule" : "Turn on when nobody is in the room, to use the Away temperature until you turn it off"}"><span class="knob" aria-hidden="true"></span>Away</button>` : ""}
       ${sched}
+      ${t.entities.apply_schedule ? `<button class="apply" data-act="apply-schedule" title="Turn Override and Away off and apply the current period now, including the A/C's mode, setpoint and fan">Apply Schedule</button>` : ""}
     </div>
     ${masterOff ? `<p class="hint" style="grid-column:1/-1;margin:0">The master heating switch is off, so heating is kept off${t.options.ac_entity ? " (the A/C may still cool)" : ""}. Settings can still be changed.</p>` : ""}
     <div class="chips">
