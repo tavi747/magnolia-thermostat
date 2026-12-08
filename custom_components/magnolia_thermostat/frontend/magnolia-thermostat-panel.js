@@ -1917,13 +1917,13 @@ function renderSettings(head, body, backBtn){
       <p class="hint" id="sh-outdoor"></p>
       <div class="subrow">${rowHead("cloud", "Weather service temperature", "outdoor_fallback", { chip:"data-oflive", forId:"s-outdoor-fb" })}</div>
       ${entityField("s-outdoor-fb", "outdoor_fallback_entity", "s.outdoorfb", d.outdoorFallback, "Not used (leave empty)")}
-      <p class="hint" id="sh-outdoorFallback"></p>
-      <div class="grid2" style="margin-top:12px">
-        <div class="field">${helpLabel("s-heat-below", "A/C heats when outside is below (°C)", "outdoor_limits")}
-          <input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}"><p class="hint" id="sh-ac_heat_below"></p></div>
-        <div class="field">${helpLabel("s-cool-above", "A/C cools when outside is above (°C)", "outdoor_limits")}
-          <input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}"><p class="hint" id="sh-ac_cool_above"></p></div>
-      </div></li>
+      <p class="hint" id="sh-outdoorFallback"></p></li>
+    <li class="row">${rowHead("heat", "A/C heats when outside is below", "outdoor_limits", { cls:"heat" })}
+      <div class="field"><label class="l" for="s-heat-below">Outside temperature (°C)</label>
+          <input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}"><p class="hint" id="sh-ac_heat_below"></p></div></li>
+    <li class="row">${rowHead("snow", "A/C cools when outside is above", "outdoor_limits", { cls:"cool" })}
+      <div class="field"><label class="l" for="s-cool-above">Outside temperature (°C)</label>
+          <input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}"><p class="hint" id="sh-ac_cool_above"></p></div></li>
     <li class="row">${rowHead("timer", "Pause between A/C commands", "ac_command_delay")}
       <div class="field"><label class="l" for="s-ac-delay">Pause (seconds, ${AC_DELAY.min}–${AC_DELAY.max})</label>
           <input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}"><p class="hint" id="sh-ac_command_delay"></p></div></li>
