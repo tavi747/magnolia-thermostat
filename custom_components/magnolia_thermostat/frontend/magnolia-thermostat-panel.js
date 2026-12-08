@@ -270,6 +270,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 /* ---------- Help bubbles and their sheet ---------- */
 .lrow{display:flex;align-items:center;gap:6px;margin:0 0 6px}
 .lrow label.l{margin:0}
+.rtop.subrow{margin:18px 0 10px;padding-top:16px;border-top:1px dashed var(--line)}
 .qb{flex:none;position:relative;display:inline-grid;place-items:center;width:20px;height:20px;padding:0;border-radius:50%;border:1.5px solid currentColor;background:transparent;color:var(--text2);font-size:12px;font-weight:700;line-height:1}
 .qb::after{content:"";position:absolute;inset:-12px}
 .qb:hover{color:var(--accent);background:var(--ct-soft2)}
@@ -293,6 +294,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .hrec th,.hrec td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .hrec th{font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:.05em}
 .hrec td:last-child{white-space:nowrap}
+.help code{font-family:var(--mono);font-size:13px;padding:1px 5px;border-radius:6px;background:var(--ct-soft2);overflow-wrap:anywhere}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 
 /* ---------- Toast / busy ---------- */
@@ -721,6 +723,7 @@ const P = {
   open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   snow:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
   auto:'<path d="M12 3c1 3 4.5 4.5 4.5 9a4.5 4.5 0 0 1-4.5 4.5"/><path d="M12 16.5V21M9 19l3-2.5 3 2.5"/><path d="M7.5 9.5L12 12"/>',
+  cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
 };
 
@@ -1901,7 +1904,7 @@ function renderSettings(head, body, backBtn){
       ${entityField("s-coolmaster", "cool_master_entity", "s.coolmaster", d.coolMaster, "Not used (leave empty)")}
       <p class="hint" id="sh-coolMaster"></p></li>
     <li class="row" id="s-season-row"><div class="rtop"><span class="ico">${svg(P.power)}</span>
-        <span class="rtxt"><span class="rname lrow" style="margin:0">Season${`<button type="button" class="qb${helpSeen().has("season") ? "" : " new"}" data-act="help" data-help="season" aria-haspopup="dialog" aria-label="About ${esc(HELP.season.title)}" title="What is this?">?</button>`}</span><span class="rsub">With no master switch and no outdoor sensor, choose by hand what may run.</span></span></div>
+        <span class="rtxt"><span class="rname lrow" style="margin:0">Season${helpBtn("season")}</span><span class="rsub">With no master switch and no outdoor sensor, choose by hand what may run.</span></span></div>
       <div class="seg" role="group" aria-label="Season" style="margin-top:12px">${[["heat", "Heating", P.heat], ["cool", "Cooling", P.snow], ["off", "Off", P.power]].map(([v, l, ic]) =>
         `<button type="button" data-act="s-season" data-mode="${v}" aria-pressed="${d.season === v}">${svg(ic)}${l}</button>`).join("")}</div>
       <p class="hint" id="sh-season"></p></li></ul>`;
@@ -1911,9 +1914,11 @@ function renderSettings(head, body, backBtn){
         <span class="chip" data-olive></span></div>
       ${entityField("s-outdoor", "outdoor_entity", "s.outdoor", d.outdoor, "Not used (leave empty)")}
       <p class="hint" id="sh-outdoor"></p>
-      <div class="field" style="margin-top:12px"><label class="l" for="s-outdoor-fb">Fallback outdoor sensor, for example from a weather service: used while the sensor above has no reading. With neither, the last reading is used (also after a restart).</label>
+      <div class="rtop subrow"><span class="ico">${svg(P.cloud)}</span>
+        <span class="rtxt"><span class="rname lrow" style="margin:0"><label for="s-outdoor-fb">Weather service temperature</label>${helpBtn("outdoor_fallback")}</span></span>
+        <span class="chip" data-oflive></span></div>
       ${entityField("s-outdoor-fb", "outdoor_fallback_entity", "s.outdoorfb", d.outdoorFallback, "Not used (leave empty)")}
-      <p class="hint" id="sh-outdoorFallback"></p></div>
+      <p class="hint" id="sh-outdoorFallback"></p>
       <div class="grid2" style="margin-top:12px">
         <div class="field">${helpLabel("s-heat-below", "A/C heats when outside is below (°C)", "outdoor_limits")}
           <input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}"><p class="hint" id="sh-ac_heat_below"></p></div>
@@ -1962,7 +1967,9 @@ function updateSettingsUi(){
   const oin = $("#s-outdoor"); if (oin) oin.setAttribute("aria-invalid", errs.outdoor ? "true" : "false");
   { const of = d.outdoorFallback.trim(), fh = $("#sh-outdoorFallback");
     if (fh) fh.innerHTML = errs.outdoorFallback ? `<span class="bad">${esc(errs.outdoorFallback)}</span>` : of ? inputHint("outdoor_fallback_entity", of, null) : "";
-    const fin = $("#s-outdoor-fb"); if (fin) fin.setAttribute("aria-invalid", errs.outdoorFallback ? "true" : "false"); }
+    const fin = $("#s-outdoor-fb"); if (fin) fin.setAttribute("aria-invalid", errs.outdoorFallback ? "true" : "false");
+    const fchip = root.querySelector("[data-oflive]");
+    if (fchip) { const lv = liveInput(errs.outdoorFallback ? null : of || null); fchip.textContent = lv.text; fchip.dataset.st = lv.st; } }
   const ochip = root.querySelector("[data-olive]");
   if (ochip) { const lv = liveInput(errs.outdoor ? null : o || null); ochip.textContent = lv.text; ochip.dataset.st = lv.st; }
   for (const k of ["ac_heat_below", "ac_cool_above", "ac_command_delay", "ac_startup_delay"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
@@ -2089,8 +2096,11 @@ function markHelpSeen(key){
   try { localStorage.setItem(HELP_SEEN_KEY, JSON.stringify([...s])); } catch (_) { /* private mode */ }
 }
 // A label followed by its bubble. A bubble never opened yet pulses a few times.
+function helpBtn(key){
+  return `<button type="button" class="qb${helpSeen().has(key) ? "" : " new"}" data-act="help" data-help="${key}" aria-haspopup="dialog" aria-label="About ${esc(HELP[key].title)}" title="What is this?">?</button>`;
+}
 function helpLabel(forId, text, key){
-  return `<div class="lrow"><label class="l" for="${forId}">${text}</label><button type="button" class="qb${helpSeen().has(key) ? "" : " new"}" data-act="help" data-help="${key}" aria-haspopup="dialog" aria-label="About ${esc(HELP[key].title)}" title="What is this?">?</button></div>`;
+  return `<div class="lrow"><label class="l" for="${forId}">${text}</label>${helpBtn(key)}</div>`;
 }
 // The values the diagrams use: the setting being edited, or its default.
 function helpVals(){
@@ -2251,6 +2261,19 @@ const HELP = {
       <li><b>Cooling</b>: the A/Cs may cool; nothing heats.</li>
       <li><b>Off</b>: nothing heats or cools. The thermostats still follow their schedules, ready for when you switch back.</li></ul>
     ${tip("The season appears only while something needs it: a master switch is missing and there's no outdoor sensor.")}` },
+  outdoor_fallback: { title:"Weather service temperature", body: () => `
+    <p>A second outdoor temperature, used only while the outdoor sensor above has <b>no reading</b>: its battery is flat, it's out of range, or its integration is still loading after a restart.</p>
+    ${fig(timelineSvg([
+        { n:"Outdoor", bars:[[0, 22, "--accent", "reading"], [22, 78, "--text2", "no reading", true], [78, 100, "--accent", "reading"]] },
+        { n:"Weather", bars:[[0, 42, "--ct-cool", "reading"], [42, 58, "--text2", "", true], [58, 100, "--ct-cool", "reading"]] },
+        { n:"Used", bars:[[0, 22, "--accent", "sensor"], [22, 42, "--ct-cool", "weather"], [42, 58, "--text2", "last", true], [58, 78, "--ct-cool", "weather"], [78, 100, "--accent", "sensor"]] }],
+      [{ t:22, l:"sensor drops", a:"end" }, { t:42, l:"both out", a:"start", r:1 }, { t:78, l:"sensor back", a:"start" }]),
+      "The outdoor sensor always comes first. While it has no reading, the weather service stands in; while neither has one, the last reading is kept, also across a restart.")}
+    <h4>What to pick</h4>
+    <ul><li>A <b>temperature sensor</b> from a weather integration, such as Open-Meteo, OpenWeatherMap or AccuWeather.</li>
+      <li>A <i>weather.…</i> entity can't be picked directly. Make a template sensor from it: <code>{{ state_attr('weather.home', 'temperature') }}</code>, with device class <i>temperature</i> and unit °C.</li></ul>
+    ${tip("Weather services update every 10 to 60 minutes and measure in the open, not on your wall, so they can be a degree or two off. That's fine for a stand-in.")}
+    <p class="hint">Without it, the last reading of the outdoor sensor is used while it has none.</p>` },
   outdoor_limits: { title:"Outdoor limits for the A/C", body: v => `
     <p>In <b>Auto</b>, the outdoor temperature decides whether the A/C may <b>start</b> heating or cooling, so it doesn't cool on a mild winter afternoon or heat on a cool summer morning.</p>
     ${fig(outdoorSvg(v.heatBelow, v.coolAbove), `Heats below ${f1(v.heatBelow)} °C, cools above ${f1(Math.max(v.heatBelow, v.coolAbove))} °C.` + (v.coolAbove < v.heatBelow ? ` The cooling limit (${f1(v.coolAbove)} °C) is below the heating limit, so cooling waits for ${f1(v.heatBelow)} °C.` : ""))}
