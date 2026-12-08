@@ -117,6 +117,19 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .dtitle{flex:1;min-width:0;padding-left:4px}
 .dtitle h2{margin:0;font-size:22px;line-height:1.15;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dtitle p{margin:2px 0 0;font-size:13.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Name and area, editable in place: they read as the title until hovered or focused. */
+#dtitle,.dtitle .tsub{overflow:visible}
+.tin{font:inherit;color:inherit;letter-spacing:inherit;background:transparent;border:1px solid transparent;border-radius:8px;margin:0 0 0 -6px;padding:0 5px;min-width:3ch;max-width:calc(100% + 6px)}
+.tarea{position:relative;display:inline-flex;align-items:center;gap:3px;min-width:0;margin-left:-6px;padding:0 5px;border:1px solid transparent;border-radius:8px;cursor:pointer}
+.tarea #areaTxt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tarea::after{content:"";flex:none;width:12px;height:12px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a97a6' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center/12px no-repeat}
+.tarea select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.tin:hover,.tarea:hover{border-color:var(--line)}
+.tin:focus,.tarea:focus-within{outline:none;border-color:var(--accent);background:var(--ct-field)}
+.tin[aria-invalid="true"]{border-color:var(--ct-danger)}
+.dtitle .tsub{display:flex;align-items:center;gap:4px}
+.dtitle #h-name{margin:2px 0 0}
+.dtitle #h-name:empty{display:none}
 .dact{display:flex;gap:8px;padding:8px 0 0 8px;flex-wrap:wrap}
 .dact .btn{min-height:44px;padding:0 14px;font-size:14.5px}
 .tabs{display:flex;gap:2px;margin:8px -12px -10px -8px;padding:0 8px;overflow-x:auto;scrollbar-width:none}
@@ -1593,8 +1606,10 @@ function renderDetail(){
   }
   const d = S.draft;
   if (tabOff(S.tab, d)) S.tab = "general";
-  head.innerHTML = `<div class="dtop">${backBtn}<div class="dtitle"><h2 id="dtitle" tabindex="-1">${esc(t.title)}</h2>
-      <p>${esc(areaName(t.area_id) || "No area")} · <span data-headact>${esc(actionText(t))}</span></p></div></div>
+  // Name and area are edited right in the title; they save with the save bar.
+  head.innerHTML = `<div class="dtop">${backBtn}<div class="dtitle"><h2 id="dtitle" tabindex="-1"><input class="tin" id="f-name" data-bind="name" value="${esc(d.name)}" autocomplete="off" maxlength="80" aria-label="Name" title="Rename"></h2>
+      <p class="tsub"><span class="tarea" title="Change area"><span id="areaTxt">${esc(areaName(d.area_id) || "No area")}</span>${areaSelect("f-area", "area", d.area_id, "", "Area")}</span><span>· <span data-headact>${esc(actionText(t))}</span></span></p>
+      <p class="hint" id="h-name"></p></div></div>
     <div class="dact">
       ${t.device_id ? `<button class="btn" data-act="open-device">${svg(P.open)}Device</button>` : ""}
       <button class="btn danger" data-act="delete">${svg(P.trash)}Delete</button></div>
@@ -1617,11 +1632,8 @@ function renderDetail(){
 
   // Status: the live state and controls, straight on the page (no card).
   panels.status = `<div class="status plain" id="statusCard">${statusHtml(t)}</div>`;
-  // General: name & area, room owners, master switch, devices.
-  let g = `<div class="sechead"><h3>Name &amp; area</h3></div><div class="card"><div class="grid2">
-      <div class="field"><label class="l" for="f-name">Name</label><input class="in" id="f-name" data-bind="name" value="${esc(d.name)}" autocomplete="off"><p class="hint" id="h-name"></p></div>
-      <div class="field"><label class="l" for="f-area">Area</label>${areaSelect("f-area", "area", d.area_id)}</div>
-    </div></div>`;
+  // General: room owners, master switch, devices.
+  let g = "";
   // Room owners and Away: who uses the room, what happens when they are all out, and the away temperature.
   const people = ownerList(d);
   g += `<div class="sechead"><h3>Room owners</h3><span class="rsub">the people who use this room</span></div><div class="card">
@@ -1695,6 +1707,7 @@ function renderDetail(){
   foldable(body, "thermo");
   sch.mounted();
   updateDraftUi();
+  fitName();
 }
 
 // A tab bar; `off(id)` disables a tab.
@@ -1724,7 +1737,8 @@ function showTab(id, focus){
 const isWideBody = () => (S.view === "settings" && S.stab !== "general") || (S.view === "thermo" && !!S.draft?.custom && S.tab === "schedule");
 // Which tab shows the field with error key `k`.
 function tabOfError(k){
-  if (k === "name" || k === "devices" || k === "master_entity" || k === "away_delay") return "general";
+  if (k === "name") return null; // in the title, on every tab
+  if (k === "devices" || k === "master_entity" || k === "away_delay") return "general";
   if (k in PARAMS) return "hysteresis";
   const i = INPUTS.find(x => x.key === k);
   return i?.measure ? i.group : "inputs";
@@ -1940,8 +1954,18 @@ const capFirst = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 function entityInput(id, key, value, optional){
   return `<input class="in mono" type="text" id="${esc(id)}" data-cands="${esc(key)}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="input" data-key="${esc(key)}" value="${esc(value)}" placeholder="${optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`;
 }
-function areaSelect(id, bind, value){
-  return `<select class="in" id="${esc(id)}" data-bind="${bind}"><option value="">No area</option>${S.data.areas.map(a => `<option value="${esc(a.area_id)}" ${a.area_id === value ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`;
+// The title's name field is exactly as wide as the name (plus room to type).
+let measureCtx = null;
+function fitName(){
+  const el = $("#f-name"); if (!el) return;
+  const cs = getComputedStyle(el);
+  measureCtx = measureCtx || document.createElement("canvas").getContext("2d");
+  measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const w = measureCtx.measureText(el.value || "").width;
+  el.style.width = Math.ceil(w + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 4) + "px";
+}
+function areaSelect(id, bind, value, cls = "in", label = ""){
+  return `<select${cls ? ` class="${cls}"` : ""} id="${esc(id)}" data-bind="${bind}"${label ? ` aria-label="${esc(label)}"` : ""}><option value="">No area</option>${S.data.areas.map(a => `<option value="${esc(a.area_id)}" ${a.area_id === value ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`;
 }
 function bandText(opts, target, hasAc){
   const dev = num(opts.deviation), tg = num(target), off = num(opts.cool_offset);
@@ -1964,6 +1988,7 @@ function updateDraftUi(){
     const h = $("#h-" + i.key); if (h) h.innerHTML = inputHint(i.key, d.text[i.key] || "", errs[i.key]);
     const inp = $("#in-" + i.key); if (inp) inp.setAttribute("aria-invalid", errs[i.key] ? "true" : "false");
   }
+  const fn = $("#f-name"); if (fn) fn.setAttribute("aria-invalid", errs.name ? "true" : "false");
   for (const k of ["deviation", "window_grace", "name"]) {
     const h = $("#h-" + k); if (h) h.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : "";
   }
@@ -2337,8 +2362,8 @@ function bind(el){
     case "awayflag": if (d) { d.options[key] = el.checked; updateDraftUi(); } break;
     case "awaydelay": if (d) { d.options.away_delay = v; updateDraftUi(); } break;
     case "awaytemp": if (d) { d.options.away_temperature = v === "away" ? "" : v; updateDraftUi(); } break;
-    case "name": if (d) { d.name = v; updateDraftUi(); } break;
-    case "area": if (d) { d.area_id = v; updateDraftUi(); } break;
+    case "name": if (d) { d.name = v; fitName(); updateDraftUi(); } break;
+    case "area": if (d) { d.area_id = v; const a = $("#areaTxt"); if (a) a.textContent = areaName(v) || "No area"; updateDraftUi(); } break;
     case "custom": if (d && d.custom !== el.checked) {
       // Start a new custom schedule as a copy of the global one.
       d.custom = el.checked; if (d.custom && !d.schedule && settings().schedule) d.schedule = withShared(settings().schedule);
@@ -2475,6 +2500,7 @@ function measure(){
   const w = host.clientWidth >= 760 ? "1" : "0", flip = wrap.dataset.wide !== w;
   wrap.dataset.wide = w; applyScreen();
   if (flip && wrap.dataset.rail === "0" && started && !S.loading) renderRail();
+  if (flip) fitName();
 }
 return {
   onHass(){ if (!started) { started = true; initialLoad(); } else updateLive(); },
