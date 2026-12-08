@@ -1073,6 +1073,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       if (st.state === "off") return { cls: "off", text: "Off" };
       const master = this._st("master");
       if (master && !isOn(master)) return { cls: "off", text: "Master off" };
+      // Without its own master switch, the global settings decide (switch, outdoor temperature or season).
+      if (!master && st.state === "heat" && st.attributes.heat_allowed === false) return { cls: "off", text: "Heating off" };
       return { cls: "idle", text: "Idle" };
     }
 
@@ -1083,7 +1085,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const heat = relay ? isOn(relay) : !!st && st.attributes.hvac_action === "heating";
       return {
         heat,
-        armed: master ? isOn(master) : isKnown(st) && st.state !== "off",
+        armed: master ? isOn(master) : isKnown(st) && st.state !== "off" && st.attributes.heat_allowed !== false,
         open: isOn(this._st("window")),
         mode: isKnown(st) && st.state !== "off",
         target: this._targetValue(),
@@ -1172,7 +1174,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         const w = watts(power);
         const heating = isOn(mirror) && (limit == null || w == null || w > limit);
         const master = this._st("master");
-        const ready = on && st.state !== "cool" && (!master || isOn(master));
+        const ready = on && st.state !== "cool" && (master ? isOn(master) : st.attributes.heat_allowed !== false);
         let cls = "off", value = "Off";
         if (!isKnown(mirror)) [cls, value] = ["warn", "Unavailable"];
         else if (heating) [cls, value] = ["heat active", power && isKnown(power) ? `Heating · ${this._fmt(power)}` : "Heating"];

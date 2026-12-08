@@ -7,7 +7,7 @@
         "data": {
           "name": "Room name",
           "area": "Area",
-          "master_entity": "Master heating switch",
+          "master_entity": "Master heating switch (optional)",
           "thermostat_request_entity": "Physical thermostat request (optional)",
           "window_entity": "Window sensor",
           "presence_entity": "Presence sensor (optional)",
@@ -43,6 +43,7 @@
         "data_description": {
           "name": "Also used as the device and thermostat name.",
           "area": "The device is placed in this area when it is created.",
+          "master_entity": "Heating runs only while it is on. Without it, the global settings decide: their master heat switch, else the outdoor temperature, else the manual season.",
           "thermostat_request_entity": "On when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.",
           "window_entity": "On when the window is open.",
           "presence_entity": "On when someone is in the room.",
@@ -84,7 +85,7 @@
       "init": {
         "title": "Thermostat settings",
         "data": {
-          "master_entity": "Master heating switch",
+          "master_entity": "Master heating switch (optional)",
           "thermostat_request_entity": "Physical thermostat request (optional)",
           "window_entity": "Window sensor",
           "presence_entity": "Presence sensor (optional)",
@@ -118,6 +119,7 @@
           "total_energy_today_entity": "Total energy today (optional)"
         },
         "data_description": {
+          "master_entity": "Heating runs only while it is on. Without it, the global settings decide: their master heat switch, else the outdoor temperature, else the manual season.",
           "thermostat_request_entity": "On when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.",
           "window_entity": "On when the window is open.",
           "presence_entity": "On when someone is in the room.",

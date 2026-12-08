@@ -41,7 +41,6 @@ from .const import (
     CONF_TOTAL_ENERGY_TODAY,
     CONF_TOTAL_POWER,
     CONF_TOTALS,
-    CONF_DEFAULT_MASTER,
     CONF_DEVIATION,
     CONF_ENERGY_MONTH,
     CONF_ENTRY_TYPE,
@@ -77,7 +76,7 @@ from .const import (
     AWAY_KEYS,
     SCHEDULE_KEYS,
 )
-from .data import hub_entry, is_hub
+from .data import is_hub
 
 # Optional measurement inputs and the sensor device class each must have.
 OPTIONAL_SENSOR_CLASSES: dict[str, SensorDeviceClass] = {
@@ -109,7 +108,7 @@ def _sensor_selector(device_class: SensorDeviceClass) -> selector.EntitySelector
 def settings_schema() -> vol.Schema:
     """Schema for the entities and parameters, shared by setup and options."""
     schema: dict[vol.Marker, Any] = {
-        vol.Required(CONF_MASTER): selector.EntitySelector(
+        vol.Optional(CONF_MASTER): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="input_boolean")
         ),
         vol.Optional(CONF_THERMOSTAT_REQUEST): selector.EntitySelector(
@@ -260,9 +259,6 @@ class MagnoliaThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         ).extend(settings_schema().schema)
         suggested: dict[str, Any] = {}
-        hub = hub_entry(self.hass)
-        if hub is not None and (master := hub.options.get(CONF_DEFAULT_MASTER)):
-            suggested[CONF_MASTER] = master
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(schema, user_input or suggested),

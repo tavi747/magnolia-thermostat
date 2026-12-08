@@ -9,7 +9,7 @@ Each room is set up from the UI and becomes its own **device**, so you can put i
 The relay is turned **on** only when all of these are true:
 
 - the room temperature sensor has a numeric value
-- the master heating switch (`input_boolean`) is on
+- heating is allowed: its master heating switch (`input_boolean`) is on. Without one, Settings decide (see [Heating and cooling allowed](#heating-and-cooling-allowed))
 - the thermostat is in **Heat** or **Auto** mode, and **Underfloor heating** is on for it
 - the physical thermostat's binary sensor is on (it is calling for heat), when one is set
 - the window is closed, or was opened less than the grace time ago (default 60 s)
@@ -55,7 +55,7 @@ The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** w
 - the A/C starts **heating** only while it is colder outside than **A/C heats when outside is below** (default 20 °C)
 - it starts **cooling** only while it is warmer outside than **A/C cools when outside is above** (default 18 °C)
 
-Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. One rule is absolute: while it is colder outside than the heating limit, there is no cool demand and the A/C never cools, in any mode, and an A/C that is cooling is stopped. A **fallback outdoor sensor** (**Settings → A/C**, optional; for example a temperature sensor from a weather service) is used while the outdoor sensor has no reading. While neither has one (for example right after a restart), the last reading is used: it is kept across restarts. With no reading at all, the A/C may heat but never cools. Without an outdoor sensor, the room temperature alone decides. With no heating or cooling demand, an A/C that regulates itself starts in heat (it idles above the target); it starts cooling only on a cool demand. If an A/C goes to cool on its own (some do, for example after a restart) or by hand while cooling isn't allowed (colder outside than the heating limit, no outdoor reading yet, or the master cool switch off), the thermostat switches it back to heat when the room may be heated, or off otherwise, after its minimum run time; a mode the A/C leaves again is sent again at once. The underfloor heating doesn't look at the outdoor temperature.
+Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. One rule is absolute: while it is colder outside than the heating limit, there is no cool demand and the A/C never cools, in any mode, and an A/C that is cooling is stopped. A **fallback outdoor sensor** (**Settings → A/C**, optional; for example a temperature sensor from a weather service) is used while the outdoor sensor has no reading. While neither has one (for example right after a restart), the last reading is used: it is kept across restarts. With no reading at all, the A/C may heat but never cools. Without an outdoor sensor, the room temperature alone decides. With no heating or cooling demand, an A/C that regulates itself starts in heat (it idles above the target); it starts cooling only on a cool demand. If an A/C goes to cool on its own (some do, for example after a restart) or by hand while cooling isn't allowed (colder outside than the heating limit, no outdoor reading yet, or the master cool switch off), the thermostat switches it back to heat when the room may be heated, or off otherwise, after its minimum run time; a mode the A/C leaves again is sent again at once. The underfloor heating doesn't look at the outdoor temperature, except to know whether heating is allowed when it has no master switch (see [Heating and cooling allowed](#heating-and-cooling-allowed)).
 
 **Compressor protection.** Two settings keep the A/C's compressor from short cycling:
 
@@ -109,7 +109,17 @@ Then add one thermostat per room: on the **Thermostats** page, or on the integra
 
 The gear button at the top of the **Thermostats** page opens **Settings**, which has four tabs: **General**, **Weekly Schedule**, **Override Calendar** and **Manage day profiles**.
 
-On **General**, you can pick a default **master heat switch**. Every new thermostat starts with it, on the Thermostats page and in **Add entry**, and you can still choose another one for a thermostat. Changing the default does not change existing thermostats. The **master cool switch** is one `input_boolean` for all thermostats: while it is off (or unavailable), no A/C cools, and an A/C that is cooling stops. A/C heating and the underfloor heating are not affected. Leave it empty to always allow cooling.
+On **General**, the **master heat switch** is the `input_boolean` of every thermostat that has none of its own: they heat only while it is on. The **master cool switch** is one `input_boolean` for all thermostats: while it is off (or unavailable), no A/C cools, and an A/C that is cooling stops. Both are optional.
+
+### Heating and cooling allowed
+
+Whether heating, and cooling, may run at all is decided by the first of these that is set:
+
+1. **A master switch.** Heating: the thermostat's own, else the master heat switch on **General**. Cooling: the master cool switch. It runs while the switch is on.
+2. **The outdoor sensor** (or its fallback, or its last reading). Heating runs while it is colder outside than the heating limit, cooling while it is warmer than the cooling limit (and never below the heating limit). Once allowed, each stays allowed until the outdoor temperature is 0.5 °C past its limit, so a reading that hovers at a limit doesn't switch it on and off. Before the first reading ever, heating is allowed and cooling isn't.
+3. **The season** on **General**: *Heating*, *Cooling* or *Off* (default *Heating*), chosen by hand. It is shown only while something needs it.
+
+The climate entity's `heat_allowed` and `cool_allowed` attributes show the result, and `heat_source` and `cool_source` what decided it (`switch`, `outdoor` or `season`).
 
 Under **A/C**, **General** also holds the outdoor temperature sensor and the two outdoor limits that Auto uses (see [How it controls the A/C](#how-it-controls-the-ac)).
 
@@ -154,7 +164,7 @@ Each thermostat has these fields:
 |---|---|
 | Room name | Name of the device and the thermostat. `Kitchen` gives `climate.kitchen`. |
 | Area | The area the device is placed in when it is created (optional). |
-| Master heating switch | An `input_boolean` that enables heating for the whole house. |
+| Master heating switch (optional) | An `input_boolean`: the thermostat heats only while it is on. Without it, Settings decide (see [Heating and cooling allowed](#heating-and-cooling-allowed)). |
 | Physical thermostat request (optional) | A `binary_sensor` that is on when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone. |
 | Window sensor | A `binary_sensor` that is on when the window is open. |
 | Presence sensor (optional) | A `binary_sensor` that is on when someone is in the room. Shown on the device and the card; it does not affect control yet. |

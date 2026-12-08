@@ -14,11 +14,25 @@ ENTRY_TYPE_HUB: Final = "hub"
 HUB_UNIQUE_ID: Final = f"{DOMAIN}_hub"
 HUB_TITLE: Final = "Thermostats panel"
 
-# Hub settings: defaults used when a new thermostat is created.
+# Hub setting: the master heat switch (input_boolean) of every thermostat that
+# has none of its own. While it is set and not on, they don't heat.
 CONF_DEFAULT_MASTER: Final = "default_master_entity"
 # Hub setting: one input_boolean for every thermostat. While it is set and not
 # on, no A/C cools.
 CONF_COOL_MASTER: Final = "cool_master_entity"
+# Hub setting: whether heating and cooling may run when no master switch and no
+# outdoor sensor decides: heating only, cooling only, or neither.
+CONF_SEASON: Final = "season"
+SEASON_HEAT: Final = "heat"
+SEASON_COOL: Final = "cool"
+SEASON_OFF: Final = "off"
+SEASONS: Final = (SEASON_HEAT, SEASON_COOL, SEASON_OFF)
+DEFAULT_SEASON: Final = SEASON_HEAT
+# Without a master switch the outdoor temperature allows heating below the
+# heating limit and cooling above the cooling limit. Once allowed, each stays so
+# until the outdoor temperature is this far past its limit, so a reading that
+# hovers at a limit can't switch the heating or cooling on and off.
+OUTDOOR_HYSTERESIS: Final = 0.5
 # Hub settings for the A/C: the outdoor temperature sensor, and the outdoor
 # temperatures that decide, in Auto mode, whether an A/C may heat or cool.
 CONF_OUTDOOR: Final = "outdoor_entity"
@@ -148,7 +162,7 @@ OPTIONAL_SENSOR_KEYS: Final = (
 )
 
 # Inputs that may be left out. A thermostat needs a heating relay or an A/C.
-OPTIONAL_INPUT_KEYS: Final = (CONF_THERMOSTAT_REQUEST, CONF_PRESENCE, CONF_HEATER, CONF_AC, CONF_AC_LIGHT)
+OPTIONAL_INPUT_KEYS: Final = (CONF_MASTER, CONF_THERMOSTAT_REQUEST, CONF_PRESENCE, CONF_HEATER, CONF_AC, CONF_AC_LIGHT)
 
 # Options that name input entities. Changing one of them reloads the entry;
 # changing only a parameter (deviation, window grace) is applied live.
@@ -227,7 +241,13 @@ ATTR_FAN_LEVEL: Final = "fan_level"  # the fan level of the period in effect
 ATTR_LIGHT: Final = "ac_light"  # "on", "off" or None: the period's A/C panel light
 ATTR_COOL_TARGET: Final = "cool_target"
 ATTR_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
-ATTR_COOL_MASTER: Final = "cool_master"  # False while the cooling master switch blocks cooling
+# False while heating, or cooling, may not run: the master switch is off, the
+# outdoor temperature doesn't call for it, or the manual season excludes it.
+ATTR_HEAT_ALLOWED: Final = "heat_allowed"
+ATTR_COOL_ALLOWED: Final = "cool_allowed"
+# What decides: "switch", "outdoor" or "season".
+ATTR_HEAT_SOURCE: Final = "heat_source"
+ATTR_COOL_SOURCE: Final = "cool_source"
 # Schedule state on the climate entity. While Override is off the schedule sets
 # the target and mode, and manual changes are refused.
 ATTR_OVERRIDE: Final = "override"

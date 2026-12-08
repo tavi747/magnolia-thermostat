@@ -6,8 +6,8 @@ hysteresis" blueprint:
 * Heat demand uses hysteresis: it turns on at or below (target - deviation),
   turns off at or above (target + deviation), and in between keeps its last
   value. The last value is remembered across restarts.
-* The relay may only be on when the temperature is known, the master switch
-  is on, the thermostat is in Heat mode, the physical thermostat calls for
+* The relay may only be on when the temperature is known, heating is allowed
+  (see below), the thermostat is in Heat mode, the physical thermostat calls for
   heat, and the window is closed (or was opened less than the grace time ago).
 * The relay is switched only when its state is known and differs from the
   desired state, so a relay that is unavailable is left alone.
@@ -27,7 +27,7 @@ device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own
   run, it stays on and the thermostat only sets its mode (heat or cool), its
   setpoint and its fan. With "on/off" control it is instead switched on and
   off on the room sensor's heat and cool demand, like the relay.
-* The A/C heats only while the master switch is on. It does not wait for the
+* The A/C heats only while heating is allowed (see below). It does not wait for the
   physical thermostat's request.
 * Cooling has its own hysteresis around a cooling target: the target itself in
   Cool mode, the target plus the cooling offset in Auto mode, so heating and
@@ -55,6 +55,17 @@ device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own
   the thermostat also waits until the A/C's (and its light's) integration has
   loaded and the A/C reports a state. Then it sends only what differs from the
   period: the A/C's mode, setpoint, fan and light are compared with it first.
+
+Whether heating, and cooling, may run at all is decided by the first of these
+that is set:
+
+* a master switch: for heating the thermostat's own, else the global one; for
+  cooling the global cooling master switch. Heating or cooling runs while it is on.
+* the outdoor sensor (or its fallback, or the last reading): heating while it is
+  colder outside than the heating limit, cooling while it is warmer than the
+  cooling limit, each with OUTDOOR_HYSTERESIS so it doesn't flap at a limit.
+  Before the first reading ever, heating is allowed and cooling isn't.
+* the global manual season: heating, cooling or off.
 """
 
 from __future__ import annotations
@@ -137,7 +148,10 @@ from .const import (
     ATTR_SCHEDULE_COLOR,
     ATTR_SCHEDULE_MODE,
     ATTR_OUTDOOR_TEMPERATURE,
-    ATTR_COOL_MASTER,
+    ATTR_COOL_ALLOWED,
+    ATTR_COOL_SOURCE,
+    ATTR_HEAT_ALLOWED,
+    ATTR_HEAT_SOURCE,
     ATTR_SCHEDULE_SOURCE,
     AC_CONTROL_ON_OFF,
     CONF_AC,
@@ -163,6 +177,8 @@ from .const import (
     CONF_OUTDOOR,
     CONF_OUTDOOR_FALLBACK,
     CONF_COOL_MASTER,
+    CONF_DEFAULT_MASTER,
+    CONF_SEASON,
     CONF_SCHEDULE,
     CONF_HEATER,
     CONF_MASTER,
@@ -172,6 +188,10 @@ from .const import (
     CONF_WINDOW_GRACE,
     CONTROL_INTERVAL,
     DEFAULT_AC_COOL_ABOVE,
+    DEFAULT_SEASON,
+    OUTDOOR_HYSTERESIS,
+    SEASON_COOL,
+    SEASON_HEAT,
     DEFAULT_AC_HEAT_BELOW,
     DEFAULT_AC_MIN_RUN,
     DEFAULT_AC_RESTART_DELAY,
@@ -252,7 +272,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         options = entry.options
         # Input entities are fixed for the lifetime of the entity: changing one
         # reloads the entry. Parameters are read live from the options.
-        self._master: str = options[CONF_MASTER]
+        # The thermostat's own master heat switch; without it the global settings decide.
+        self._master: str | None = options.get(CONF_MASTER) or None
         self._thermostat_request: str | None = options.get(CONF_THERMOSTAT_REQUEST) or None
         self._window: str = options[CONF_WINDOW]
         self._sensor: str = options[CONF_SENSOR]
@@ -303,6 +324,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._after_restart = False
         self._period_started = False
         self._outdoor_temperature: float | None = None
+        # Heating and cooling allowed by the outdoor temperature (None: not decided
+        # yet), kept between evaluations for the outdoor hysteresis.
+        self._outdoor_heat: bool | None = None
+        self._outdoor_cool: bool | None = None
         # Follows the room owners; set up once the entity is added.
         self._room_owners: RoomOwners | None = None
 
@@ -431,8 +456,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
         self._update_current_temperature()
 
-        inputs = [self._master, self._window, self._sensor]
-        inputs += [e for e in (self._thermostat_request, self._heater, self._ac) if e]
+        inputs = [self._window, self._sensor]
+        inputs += [e for e in (self._master, self._thermostat_request, self._heater, self._ac) if e]
         self.async_on_remove(
             async_track_state_change_event(self.hass, inputs, self._async_input_changed)
         )
@@ -472,12 +497,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
     @callback
     def _track_outdoor(self) -> None:
-        """Follow the outdoor sensor and the cooling master switch from the global settings.
-
-        Both are only used with an A/C.
-        """
+        """Follow the outdoor sensors and the master switches from the global settings."""
         self._stop_outdoor_tracking()
-        tracked = [self._hub_option(key) for key in (CONF_OUTDOOR, CONF_OUTDOOR_FALLBACK, CONF_COOL_MASTER)] if self._ac else []
+        tracked = [self._hub_option(key) for key in (CONF_OUTDOOR, CONF_OUTDOOR_FALLBACK, CONF_COOL_MASTER, CONF_DEFAULT_MASTER)]
         if tracked := [entity_id for entity_id in tracked if entity_id]:
             self._cancel_outdoor_tracking = async_track_state_change_event(
                 self.hass, tracked, self._async_input_changed
@@ -511,7 +533,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         await self._async_control()
 
     async def _async_global_changed(self) -> None:
-        """Apply new global settings: the schedule, the outdoor sensor, its limits and the cooling master."""
+        """Apply new global settings: the schedule, the outdoor sensors and limits, the master switches and the season."""
         self._track_outdoor()
         await self._async_control()
 
@@ -621,6 +643,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             ATTR_AWAY: self._entry.runtime_data.away,
             ATTR_AWAY_SOURCE: self._entry.runtime_data.away_source,
             ATTR_AWAY_SINCE: self._entry.runtime_data.away_since,
+            ATTR_HEAT_ALLOWED: self._heat_allowed()[0],
+            ATTR_HEAT_SOURCE: self._heat_allowed()[1],
         }
         if self._room_owners is not None and self._room_owners.owners:
             away_at = self._room_owners.away_at
@@ -645,7 +669,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_FAN_LEVEL: self._fan_level,
                     ATTR_LIGHT: self._light,
                     ATTR_OUTDOOR_TEMPERATURE: self._outdoor_temperature,
-                    ATTR_COOL_MASTER: self._cool_master_on(),
+                    ATTR_COOL_ALLOWED: self._cool_allowed()[0],
+                    ATTR_COOL_SOURCE: self._cool_allowed()[1],
                 }
             )
         return attributes
@@ -764,17 +789,48 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
     def _cooling_forbidden(self) -> bool:
         """Cooling is never right now: heating weather outside (or no reading
-        from the outdoor sensor yet), or the cooling master switch is off."""
-        if not self._cool_master_on():
+        from the outdoor sensor yet), or cooling isn't allowed."""
+        if not self._cool_allowed()[0]:
             return True
         if self._outdoor_temperature is None:
             return bool(self._outdoor_sensors())
         return self._outdoor_temperature < self._heat_below
 
-    def _cool_master_on(self) -> bool:
-        """The global cooling master switch allows cooling: not set, or on."""
-        master = self._hub_option(CONF_COOL_MASTER)
-        return not master or self._is_on(master)
+    def _season(self) -> str:
+        return self._hub_option(CONF_SEASON, DEFAULT_SEASON)
+
+    def _heat_allowed(self) -> tuple[bool, str]:
+        """May heating run, and what decides: "switch", "outdoor" or "season"."""
+        if master := self._master or self._hub_option(CONF_DEFAULT_MASTER):
+            return self._is_on(master), "switch"
+        if self._outdoor_sensors():
+            # Before the first reading ever it could be winter: heating may run.
+            return self._outdoor_heat is not False, "outdoor"
+        return self._season() == SEASON_HEAT, "season"
+
+    def _cool_allowed(self) -> tuple[bool, str]:
+        """May cooling run, and what decides: "switch", "outdoor" or "season"."""
+        if master := self._hub_option(CONF_COOL_MASTER):
+            return self._is_on(master), "switch"
+        if self._outdoor_sensors():
+            return self._outdoor_cool is True, "outdoor"
+        return self._season() == SEASON_COOL, "season"
+
+    def _update_outdoor_allowed(self) -> None:
+        """Heating below the heating limit and cooling above the cooling limit,
+        each kept until the outdoor temperature is OUTDOOR_HYSTERESIS past it."""
+        outdoor = self._outdoor_temperature
+        if outdoor is None:
+            self._outdoor_heat = self._outdoor_cool = None
+            return
+        heat_below = self._heat_below
+        cool_above = float(self._hub_option(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE))
+        self._outdoor_heat = outdoor < heat_below or (
+            bool(self._outdoor_heat) and outdoor < heat_below + OUTDOOR_HYSTERESIS
+        )
+        self._outdoor_cool = outdoor > cool_above or (
+            bool(self._outdoor_cool) and outdoor > cool_above - OUTDOOR_HYSTERESIS
+        )
 
     @property
     def _heat_below(self) -> float:
@@ -786,7 +842,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         While neither has a reading, the last one is kept (it is also restored
         after a restart).
         """
-        sensors = self._outdoor_sensors() if self._ac else []
+        sensors = self._outdoor_sensors()
         if not sensors:
             self._outdoor_temperature = None
             return
@@ -810,6 +866,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._apply_schedule()
             self._update_current_temperature()
             self._update_outdoor_temperature()
+            self._update_outdoor_allowed()
             temperature = self._attr_current_temperature
             target = self._target()
             deviation = self._deviation
@@ -817,11 +874,11 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
             ac_state = self.hass.states.get(self._ac) if self._ac else None
             # Cooling is requested only when the A/C may cool now: in Cool or
-            # Auto mode, with A/C cooling on, the cooling master switch on (when
-            # set), and the outdoor temperature allowing it.
+            # Auto mode, with A/C cooling on, cooling allowed (master switch,
+            # outdoor temperature or season), and the outdoor temperature allowing it.
             may_cool = (
                 self._ac_cool_available
-                and self._cool_master_on()
+                and self._cool_allowed()[0]
                 and mode in _COOLING_MODES
                 and self._outdoor_allows(HVACMode.COOL, ac_state)
             )
@@ -841,7 +898,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             elif not may_cool:
                 self._cool_demand = False
 
-            master_on = self._is_on(self._master)
+            master_on = self._heat_allowed()[0]
             window_ok = self._window_allows_heating()
             can_heat = temperature is not None and master_on and mode in _HEATING_MODES and window_ok
 
