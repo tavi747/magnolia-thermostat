@@ -11,9 +11,12 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_AREA,
+    CONF_AWAY_DELAY,
     CONF_AWAY_TEMPERATURE,
     CONF_ENTRY_TYPE,
     CONF_SCHEDULE,
+    LEGACY_AWAY_ON_LEAVE,
+    MAX_AWAY_DELAY,
     DOMAIN,
     ENTRY_TYPE_HUB,
     signal_settings,
@@ -69,6 +72,7 @@ async def async_setup_entry(
     if is_hub(entry):
         return True  # the panel is registered in async_setup
 
+    _migrate_away(hass, entry)
     entry.runtime_data = ThermostatRuntime(entity_options=entity_options(entry.options))
 
     device_registry = dr.async_get(hass)
@@ -91,6 +95,27 @@ async def async_setup_entry(
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
     return True
+
+
+@callback
+def _migrate_away(hass: HomeAssistant, entry: MagnoliaThermostatConfigEntry) -> None:
+    """Drop the old "Turn Away on" flag: the delay alone says when, 0 at once.
+
+    A room that had it off gets the delay 0; a delay over the new maximum is
+    clamped to it. Changes nothing once done.
+    """
+    options = dict(entry.options)
+    changed = False
+    if LEGACY_AWAY_ON_LEAVE in options:
+        if options.pop(LEGACY_AWAY_ON_LEAVE) is False:
+            options[CONF_AWAY_DELAY] = 0
+        changed = True
+    delay = options.get(CONF_AWAY_DELAY)
+    if isinstance(delay, (int, float)) and not isinstance(delay, bool) and delay > MAX_AWAY_DELAY:
+        options[CONF_AWAY_DELAY] = MAX_AWAY_DELAY
+        changed = True
+    if changed:
+        hass.config_entries.async_update_entry(entry, options=options)
 
 
 @callback

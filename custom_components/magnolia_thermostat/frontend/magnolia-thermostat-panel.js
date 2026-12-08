@@ -242,8 +242,12 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .cbrow input:disabled+.rtxt{opacity:.5}
 .cbrow .chip{margin-left:auto;flex:none}
 .subh{margin:20px 0 12px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;font-weight:700}
-.subfield{margin:12px 0 0 36px;max-width:240px}
-.subfield .in:disabled{opacity:.5}
+.spin{display:flex;align-items:center;gap:8px}
+.spin .in{flex:1;min-width:0;-moz-appearance:textfield}
+.spin .in::-webkit-inner-spin-button,.spin .in::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.spin .iconbtn{flex:none;background:var(--ct-field);border:1px solid var(--line)}
+.spin .iconbtn:disabled{opacity:.4;cursor:not-allowed}
+.spin .in:disabled{opacity:.5}
 
 /* save bar */
 #saveRoot{display:contents}
@@ -680,7 +684,7 @@ const FAN_LEVELS = [["", "Unchanged"], ["auto", "Auto"], ["quiet", "Quiet"], ["l
 const LIGHT_STATES = [["", "Light unchanged"], ["on", "Light on"], ["off", "Light off"]];
 const MODE_LABEL = { auto:"Auto", heat:"Heat", cool:"Cool", off:"Off" };
 // Room owners: how long all of them must be away before Away turns on, in minutes.
-const AWAY_DELAY = { min:0, max:240 };
+const AWAY_DELAY = { min:0, max:30 };
 const OUTDOOR = { min:-30, max:45 };
 // Pause between commands to an A/C, in seconds (0: none).
 const AC_DELAY = { min:0, max:20, def:10 };
@@ -781,7 +785,6 @@ function newDraft(t){
   options.totals_enabled = !!options.totals_enabled;
   if (options.ac_control !== "on_off") options.ac_control = "setpoint";
   options.room_owners = [...(t.options.room_owners || [])];
-  options.away_on_leave = t.options.away_on_leave !== false;
   options.home_on_return = t.options.home_on_return !== false;
   options.away_delay = t.options.away_delay ?? 0;
   options.away_temperature = t.options.away_temperature || "";
@@ -821,7 +824,7 @@ function draftChanges(d, t){
   if (d.custom !== !!t.options.custom_schedule) opts.custom_schedule = d.custom;
   // Room owners and Away.
   if (canon([...d.options.room_owners].sort()) !== canon([...(t.options.room_owners || [])].sort())) opts.room_owners = d.options.room_owners;
-  for (const k of ["away_on_leave", "home_on_return"]) if (d.options[k] !== (t.options[k] !== false)) opts[k] = d.options[k];
+  if (d.options.home_on_return !== (t.options.home_on_return !== false)) opts.home_on_return = d.options.home_on_return;
   { const v = num(d.options.away_delay); if (v !== null && v !== (t.options.away_delay ?? 0)) opts.away_delay = v; }
   { const v = awayTemp(d); if (v !== (t.options.away_temperature || "")) opts.away_temperature = v || null; }
   // A custom schedule keeps no temperatures or profiles: they are the central ones in Settings.
@@ -1734,11 +1737,13 @@ function renderDetail(){
       <span class="chip" data-person="${esc(p.entity_id)}" data-st="${esc(lv.st)}">${esc(lv.text)}</span></label>`; }).join("")
       : `<p class="hint" style="margin:0">There are no people in Home Assistant yet. Add them under Settings &rarr; People, each with a device that tells whether they are home.</p>`}
     <h4 class="subh">When all room owners are away</h4>
-    <label class="cbrow" for="f-away_on_leave"><input type="checkbox" id="f-away_on_leave" data-bind="awayflag" data-key="away_on_leave" ${d.options.away_on_leave ? "checked" : ""}>
-      <span class="rtxt"><span class="rname">Turn Away on</span><span class="rsub">Once the last of them has left home, after the delay below. Turning Away off by hand meanwhile lasts until one of them is back.</span></span></label>
-    <div class="field subfield">${helpLabel("f-away_delay", "Delay (min)", "away_delay")}
-      <input class="in" id="f-away_delay" type="number" inputmode="numeric" data-bind="awaydelay" min="${AWAY_DELAY.min}" max="${AWAY_DELAY.max}" step="1" value="${esc(d.options.away_delay)}"><p class="hint" id="h-away_delay"></p></div>
-    <label class="cbrow" for="f-home_on_return" style="margin-top:14px"><input type="checkbox" id="f-home_on_return" data-bind="awayflag" data-key="home_on_return" ${d.options.home_on_return ? "checked" : ""}>
+    ${rowHead("timer", "Turn Away on delay (minutes)", "away_delay", { forId:"f-away_delay" })}
+    <div class="spin" role="group" aria-label="Turn Away on delay">
+      <input class="in" id="f-away_delay" type="number" inputmode="numeric" data-bind="awaydelay" min="${AWAY_DELAY.min}" max="${AWAY_DELAY.max}" step="1" value="${esc(d.options.away_delay)}">
+      <button type="button" class="iconbtn" data-act="away-step" data-delta="-1" aria-label="Shorter delay">${svg(P.minus)}</button>
+      <button type="button" class="iconbtn" data-act="away-step" data-delta="1" aria-label="Longer delay">${svg(P.plus)}</button></div>
+    <p class="hint" id="h-away_delay"></p>
+    <label class="cbrow" for="f-home_on_return" style="margin-top:18px"><input type="checkbox" id="f-home_on_return" data-bind="awayflag" data-key="home_on_return" ${d.options.home_on_return ? "checked" : ""}>
       <span class="rtxt"><span class="rname">Turn Away off when one of them is back</span><span class="rsub">The schedule resumes, however Away was turned on.</span></span></label>
     <p class="hint" id="h-owners" style="margin:12px 0 0"></p>
     <h4 class="subh">While away</h4>
@@ -2112,7 +2117,7 @@ function helpVals(){
     target: S.view === "thermo" && tg !== null ? tg : 21,
     dev: pick(o.deviation, PARAMS.deviation.def), grace: pick(o.window_grace, PARAMS.window_grace.def),
     off: pick(o.cool_offset, PARAMS.cool_offset.def), restart: pick(o.ac_restart_delay, PARAMS.ac_restart_delay.def),
-    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), away: pick(o.away_delay, 15),
+    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), away: pick(o.away_delay, 10),
     heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
     cmdDelay: pick(s.ac_command_delay ?? settings().ac_command_delay, AC_DELAY.def), startup: pick(s.ac_startup_delay ?? settings().ac_startup_delay, AC_STARTUP.def),
   };
@@ -2239,13 +2244,16 @@ const HELP = {
       [{ t:10, l:"starts", a:"end" }, { t:24, l:"comfortable" }, { t:44, l:"may stop", c:"--ct-heat-text", a:"start" }]),
       "The room was warm enough after a short while, but the A/C runs on until its minimum run time is over.")}
     ${tip("Every stop waits for it, a window opening included. Keep it short: 1 – 3 minutes.", true)}` },
-  away_delay: { title:"Away delay", body: v => `
-    <p>How long to wait, after the <b>last</b> room owner has left home, before Away is turned on.</p>
-    ${fig(timelineSvg([{ n:"Owner 1", bars:[[0, 20, "--ct-ok", "home"]] }, { n:"Owner 2", bars:[[0, 40, "--ct-ok", "home"]] }, { n:"Away", bars:[[40, 64, "--text2", "waiting", true], [64, 100, "--accent", "on"]] }],
-      [{ t:40, l:"last one leaves", a:"end" }, { t:64, l:`+${f1(v.away)} min`, c:"--accent", a:"start" }]),
-      "If one of them comes back during the delay, Away isn't turned on.")}
-    <p>The delay keeps a quick trip outside, or a phone that briefly loses its location, from switching the room to Away.</p>
-    ${tip("10 – 20 minutes works well. 0 turns Away on as soon as the last one has left.")}` },
+  away_delay: { title:"Turn Away on delay", body: v => `
+    <p>When the <b>last</b> room owner leaves home, Away turns on after <b>${v.away ? f1(v.away) + " min" : "no delay"}</b>. 0 turns it on at once.</p>
+    ${fig(timelineSvg([{ n:"Owner 1", bars:[[0, 20, "--ct-ok", "home"]] }, { n:"Owner 2", bars:[[0, 40, "--ct-ok", "home"]] }, { n:"Away", bars:v.away ? [[40, 64, "--text2", "delay", true], [64, 100, "--accent", "on"]] : [[40, 100, "--accent", "on"]] }],
+      v.away ? [{ t:40, l:"last one leaves", a:"end" }, { t:64, l:`+${f1(v.away)} min: Away on`, c:"--accent", a:"start" }] : [{ t:40, l:"last one leaves: Away on at once", c:"--accent", a:"start" }]),
+      v.away ? "If one of them comes back during the delay, Away isn't turned on." : "With 0 there is no delay.")}
+    <h4>Turned off by hand</h4>
+    ${fig(timelineSvg([{ n:"Owners", bars:[[0, 76, "--text2", "all away", true], [76, 100, "--ct-ok", "home"]] }, { n:"Away", bars:[[0, 34, "--accent", "on"], [34, 76, "--text2", "off, stays off", true]] }],
+      [{ t:34, l:"you turn it off", a:"end" }, { t:76, l:"one is back", c:"--ct-ok-text", a:"start" }]),
+      "Turning Away off while they are all out lasts until one of them is back: it isn't turned on again meanwhile.")}
+    ${tip(`The delay keeps a quick trip outside, or a phone that briefly loses its location, from switching the room to Away. 10 – 20 minutes works well; at most ${AWAY_DELAY.max}.`)}` },
   ac_control: { title:"A/C control", body: () => `
     <h4>A/C regulates itself (default)</h4>
     <p>The A/C stays on and holds the room at the setpoint with its own sensor. The thermostat only sets its mode (heat or cool), its setpoint and its fan. Best for inverter A/Cs, which slow down instead of stopping.</p>
@@ -2355,9 +2363,10 @@ function updateDraftUi(){
   const ach = $("#h-ac_control"); if (ach) ach.textContent = hasAc ? (AC_CONTROLS.find(c => c[0] === d.options.ac_control) || AC_CONTROLS[0])[2] : "Set the A/C on the Inputs tab to use it.";
   // Room owners: their options need at least one owner; the delay needs "Turn Away on".
   const owned = d.options.room_owners.length > 0;
-  for (const id of ["f-away_on_leave", "f-home_on_return"]) { const cb = $("#" + id); if (cb) cb.disabled = !owned; }
-  const ad = $("#f-away_delay"); if (ad) { ad.disabled = !owned || !d.options.away_on_leave; ad.setAttribute("aria-invalid", errs.away_delay ? "true" : "false"); }
-  const adh = $("#h-away_delay"); if (adh) adh.innerHTML = errs.away_delay ? `<span class="bad">${esc(errs.away_delay)}</span>` : num(d.options.away_delay) === 0 ? "0: as soon as the last one leaves." : "";
+  { const cb = $("#f-home_on_return"); if (cb) cb.disabled = !owned; }
+  const ad = $("#f-away_delay"); if (ad) { ad.disabled = !owned; ad.setAttribute("aria-invalid", errs.away_delay ? "true" : "false"); }
+  { const v = num(d.options.away_delay); for (const b of root.querySelectorAll('[data-act="away-step"]')) b.disabled = !owned || (v !== null && (b.dataset.delta < 0 ? v <= AWAY_DELAY.min : v >= AWAY_DELAY.max)); }
+  const adh = $("#h-away_delay"); if (adh) adh.innerHTML = errs.away_delay ? `<span class="bad">${esc(errs.away_delay)}</span>` : num(d.options.away_delay) === 0 ? "0: no delay, as soon as the last one leaves." : "";
   const oh = $("#h-owners"); if (oh) oh.textContent = owned ? "" : "Choose at least one room owner to use these.";
   // The temperatures follow the schedule in use, which may be edited on the Schedule tab.
   const at = $("#f-away_temperature"); if (at && root.activeElement !== at) { const html = awayTempOptions(d); if (at.dataset.html !== html) { at.innerHTML = html; at.dataset.html = html; } }
@@ -2698,6 +2707,12 @@ const ACT = {
     if (ok) { S.sheet = null; S.screen = "list"; render(); }
   },
   "sheet-close": closeSheet,
+  "away-step": el => {
+    const d = S.draft, inp = $("#f-away_delay"); if (!d || !inp) return;
+    const v = Math.round(num(d.options.away_delay) ?? 0) + Number(el.dataset.delta);
+    d.options.away_delay = inp.value = String(Math.min(AWAY_DELAY.max, Math.max(AWAY_DELAY.min, v)));
+    updateDraftUi();
+  },
   "help": el => { const key = el.dataset.help; if (!helpOf(key)) return; markHelpSeen(key); el.classList.remove("new"); openSheet({ type:"help", key }); },
 };
 async function refreshStructure(){

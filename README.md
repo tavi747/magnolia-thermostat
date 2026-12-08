@@ -149,8 +149,10 @@ For example, Bedroom North is Active from 08:00 to 22:30. Its occupant leaves at
 
 On a thermostat's **General** tab, under **Room owners**, check the people (Home Assistant `person` entities) who use the room. Each shows whether they are home now. A person with no device tracker is not listed, since their home state cannot be followed. Then, **when all room owners are away**:
 
-- **Turn Away on** (on by default): once the last of them has left home, after the **delay** (in minutes, 0 to 240; 0 turns it on at once). A person in another zone counts as away; one whose state is unknown or unavailable counts as neither, and nothing happens until it is known. If one of them comes back during the delay, Away stays off.
+- **Turn Away on delay** (minutes, 0 to 30, with − and + buttons): Away turns on once the last of them has left home and the delay is over; 0 means no delay. A person in another zone counts as away; one whose state is unknown or unavailable counts as neither, and nothing happens until it is known. If one of them comes back during the delay, Away stays off.
 - **Turn Away off when one of them is back** (on by default): the schedule resumes, however Away was turned on.
+
+Turning Away on can no longer be switched off: rooms that had it off get the delay 0 when updating, and a longer delay than 30 minutes becomes 30. The ? next to the delay shows it on a timeline.
 
 The owners act only when they come and go. Turning Away off by hand while they are all out lasts until one of them is back and they all leave again; turning it on by hand while someone is home works as before. After a restart, Away stays as it was. Choosing room owners while they are all out turns Away on (after the delay).
 
