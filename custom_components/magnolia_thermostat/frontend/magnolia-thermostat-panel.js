@@ -117,6 +117,19 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .dtitle{flex:1;min-width:0;padding-left:4px}
 .dtitle h2{margin:0;font-size:22px;line-height:1.15;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dtitle p{margin:2px 0 0;font-size:13.5px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Name and area, editable in place: they read as the title until hovered or focused. */
+#dtitle,.dtitle .tsub{overflow:visible}
+.tin{font:inherit;color:inherit;letter-spacing:inherit;background:transparent;border:1px solid transparent;border-radius:8px;margin:0 0 0 -6px;padding:0 5px;min-width:3ch;max-width:calc(100% + 6px)}
+.tarea{position:relative;display:inline-flex;align-items:center;gap:3px;min-width:0;margin-left:-6px;padding:0 5px;border:1px solid transparent;border-radius:8px;cursor:pointer}
+.tarea #areaTxt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tarea::after{content:"";flex:none;width:12px;height:12px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a97a6' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center/12px no-repeat}
+.tarea select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+.tin:hover,.tarea:hover{border-color:var(--line)}
+.tin:focus,.tarea:focus-within{outline:none;border-color:var(--accent);background:var(--ct-field)}
+.tin[aria-invalid="true"]{border-color:var(--ct-danger)}
+.dtitle .tsub{display:flex;align-items:center;gap:4px}
+.dtitle #h-name{margin:2px 0 0}
+.dtitle #h-name:empty{display:none}
 .dact{display:flex;gap:8px;padding:8px 0 0 8px;flex-wrap:wrap}
 .dact .btn{min-height:44px;padding:0 14px;font-size:14.5px}
 .tabs{display:flex;gap:2px;margin:8px -12px -10px -8px;padding:0 8px;overflow-x:auto;scrollbar-width:none}
@@ -154,8 +167,9 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .rname{font-weight:600;font-size:16px}
 .rsub{font-size:13px;color:var(--text2)}
 
-/* status card */
+/* status tab */
 .status{display:flex;flex-direction:column;gap:16px}
+.status.plain{padding:18px 2px 8px}
 .status .cap{font-size:12.5px}
 .stop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 24px;align-items:start}
 .room .cap{margin-bottom:8px}
@@ -566,6 +580,7 @@ const MEASURE_GROUPS = [
 const measuresOf = g => INPUTS.filter(i => i.group === g);
 // The thermostat page's tabs. Measurement tabs use the INPUTS groups as their ids.
 const TABS = [
+  { id:"status", label:"Status" },
   { id:"general", label:"General" },
   { id:"inputs", label:"Inputs" },
   { id:"floor", label:"U/H Measurements", title:"Underfloor heating measurements" },
@@ -666,7 +681,7 @@ const P = {
 };
 
 /* ---------- state ---------- */
-const S = { data:null, loading:true, loadErr:null, sel:null, view:"thermo", tab:"general", stab:"general", sdraft:null, screen:"list", q:"", error:null, busy:false, draft:null, sheet:null, pending:{} };
+const S = { data:null, loading:true, loadErr:null, sel:null, view:"thermo", tab:"status", stab:"general", sdraft:null, screen:"list", q:"", error:null, busy:false, draft:null, sheet:null, pending:{} };
 const hass = () => host._hass;
 const st = id => (id && hass()?.states?.[id]) || null;
 const thermo = id => S.data?.thermostats.find(t => t.entry_id === id) || null;
@@ -850,6 +865,34 @@ function settingsChanges(d){
 const SCH_DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 const SCH_SWATCH = ["#F0883E","#E5534B","#D4A72C","#57AB5A","#2BA89A","#3D9BE9","#6E7BDB","#A371F7","#DB61A2","#9AA0A6"];
 const SCH_FIXED = ["active","sleep","away","off"];
+// Run a redraw without moving the page. iOS adjusts the scroll after a redraw
+// (for a focused control that was removed), so put it back on the next frames
+// too, unless the user scrolls in between or the code moves the page on purpose
+// (toTop, moveTo).
+let holdGen = 0;
+function keepScroll(fn){
+  const gen = ++holdGen;
+  const boxes = [...root.querySelectorAll("#dscroll, .sbody, .scroll")].map(el => [el, el.scrollTop]);
+  const put = () => boxes.forEach(([el, y]) => { if (el.isConnected && el.scrollTop !== y) el.scrollTop = y; });
+  fn(); put();
+  let user = false; const mark = () => { user = true; };
+  for (const ev of ["touchstart", "wheel"]) root.addEventListener(ev, mark, { once:true, passive:true });
+  const later = () => { if (!user && gen === holdGen) put(); };
+  requestAnimationFrame(() => { later(); requestAnimationFrame(later); });
+  setTimeout(() => { later(); for (const ev of ["touchstart", "wheel"]) root.removeEventListener(ev, mark); }, 350);
+}
+// Move the detail page on purpose: a pending keepScroll must not undo it.
+function moveTo(fn){ holdGen++; fn(); }
+function toTop(){ moveTo(() => { $("#dscroll").scrollTop = 0; }); }
+// A selector that finds the same control again after a redraw.
+const FOCUS_KEYS = ["act", "sa", "sx", "tab", "id", "delta", "mode", "k", "d", "day", "i", "v", "n", "p", "m", "w", "first", "key", "bind", "eid"];
+function focusSel(a){
+  if (!a || a === root.host) return null;
+  if (a.id) return "#" + CSS.escape(a.id);
+  const ds = a.dataset; if (!ds || !(ds.act || ds.sa || ds.sx || ds.bind)) return null;
+  return a.tagName.toLowerCase() + FOCUS_KEYS.filter(k => ds[k] != null).map(k => `[data-${k}="${CSS.escape(ds[k])}"]`).join("");
+}
+
 const sch = (() => {
   const U = { sel:null, pop:null, popA:null, popX:null, undo:null, undoT:0, drag:null, clickT:0, justDragged:false, folded:false, ovFolded:false,
     tapMode:"day", pick:new Set(), anchor:null, calY:null, calM:0, ovP:0, ovLabel:"", el:null };
@@ -908,29 +951,25 @@ const sch = (() => {
     const a = root.activeElement, keys = ["sa", "sx", "k", "d", "day", "i", "v"];
     const sel = a && a.dataset && (a.dataset.sa || a.dataset.sx) && !a.id
       ? a.tagName.toLowerCase() + keys.filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join("") : null;
-    keepScroll(() => {
+    hold(() => {
       renderAll(); saveUi();
       if (sel && !a.isConnected) U.el.querySelector(sel)?.focus({ preventScroll:true });
     });
   }
-  // Run a redraw without moving the page. iOS adjusts the scroll after the
-  // redraw (for the focused control that was removed), so put it back on the
-  // next frames too, unless the user scrolls in between.
-  function keepScroll(fn){
-    const boxes = [...root.querySelectorAll("#dscroll, .sbody, .scroll")].map(el => [el, el.scrollTop]);
-    const put = () => boxes.forEach(([el, y]) => { if (el.isConnected && el.scrollTop !== y) el.scrollTop = y; });
+  // The shared keepScroll; a focused handle or period is let go first (iOS
+  // scrolls to it otherwise).
+  function hold(fn){
     const a = root.activeElement; if (a && U.el && U.el.contains(a) && a.matches(".hdl,.sg")) a.blur();
-    fn(); put();
-    let user = false; const mark = () => { user = true; };
-    for (const ev of ["touchstart", "wheel"]) root.addEventListener(ev, mark, { once:true, passive:true });
-    const later = () => { if (!user) put(); };
-    requestAnimationFrame(() => { later(); requestAnimationFrame(later); });
-    setTimeout(() => { later(); for (const ev of ["touchstart", "wheel"]) root.removeEventListener(ev, mark); }, 350);
+    keepScroll(fn);
+  }
+  // Redraw the calendar and overrides in place; focus the control `sel` names.
+  function ov(sel){
+    hold(() => { renderOv(); if (sel) U.el.querySelector(sel)?.focus({ preventScroll:true }); });
   }
   // Rebuild the rows after a switch time moved; focus the handle again for the
   // keyboard, but not after a touch drag (iOS scrolls to the focused handle).
   function redrawAfterMove(d, i, refocus){
-    keepScroll(() => {
+    hold(() => {
       renderRows(); saveUi();
       if (refocus) $(`.sch .hdl[data-day="${d}"][data-i="${i}"]`)?.focus({ preventScroll:true });
     });
@@ -1320,10 +1359,10 @@ const sch = (() => {
     q: b => { const q = b.dataset.q; U.pop.querySelectorAll("input:not([disabled])").forEach(c => { const i = +c.value; c.checked = q === "all" || (q === "wd" && i < 5) || (q === "we" && i > 4); }); cpCount(); },
     docopy: () => { const d = +U.pop.dataset.d, to = [...U.pop.querySelectorAll("input:checked")].map(c => +c.value); snapshot(); to.forEach(i => { sc().days[i] = clone(sc().days[d]); }); closePop(); edit(); flash(to); toastUndo(`Copied ${SCH_DAYS[d]} to ${to.length} day${to.length > 1 ? "s" : ""}`); },
     undo: () => { if (U.undo) { draftOf().schedule = U.undo; U.undo = null; edit(); } $("#schToast")?.remove(); },
-    "cal-mode": b => { U.tapMode = b.dataset.m; renderOv(); },
-    "cal-prev": () => { if (--U.calM < 0) { U.calM = 11; U.calY--; } renderOv(); },
-    "cal-next": () => { if (++U.calM > 11) { U.calM = 0; U.calY++; } renderOv(); },
-    "cal-today": () => { U.calY = null; renderOv(); },
+    "cal-mode": b => { U.tapMode = b.dataset.m; ov(`.segc [data-m="${U.tapMode}"]`); },
+    "cal-prev": () => { if (--U.calM < 0) { U.calM = 11; U.calY--; } ov(); },
+    "cal-next": () => { if (++U.calM > 11) { U.calM = 0; U.calY++; } ov(); },
+    "cal-today": () => { U.calY = null; ov(); },
     "cal-day": (b, e) => {
       // Shift = range, Ctrl/⌘ = separate days, plain = one day; the Tap switch does the same on touch.
       const n = +b.dataset.n, mode = e.ctrlKey || e.metaKey ? "several" : e.shiftKey ? "range" : U.tapMode;
@@ -1337,14 +1376,14 @@ const sch = (() => {
       else if (U.pick.size === 1 && U.pick.has(n)) { U.pick = new Set(); U.anchor = null; }
       else { U.pick = new Set([n]); U.anchor = n; }
       const ex = exactOv(); if (ex >= 0) { U.ovP = sc().overrides[ex].p; U.ovLabel = sc().overrides[ex].label || ""; }
-      renderOv(); U.el.querySelector(`.cd[data-n="${n}"]`)?.focus({ preventScroll:true });
+      ov(`.cd[data-n="${n}"]`);
     },
     "cal-wd": (b, e) => {
       const w = +b.dataset.w, first = +b.dataset.first, len = +b.dataset.len, t = today(), ds = [];
       for (let n = first; n < first + len; n++) if (wdOf(n) === w && n >= t) ds.push(n);
       const all = ds.length && ds.every(n => U.pick.has(n));
       if (!(U.tapMode === "several" || e.ctrlKey || e.metaKey || e.shiftKey)) U.pick = new Set();
-      ds.forEach(n => all ? U.pick.delete(n) : U.pick.add(n)); U.anchor = ds[0] ?? U.anchor; renderOv();
+      ds.forEach(n => all ? U.pick.delete(n) : U.pick.add(n)); U.anchor = ds[0] ?? U.anchor; ov(`.wd[data-w="${w}"][data-first="${first}"]`);
     },
     pdel: b => {
       const pi = +b.dataset.p; if (sc().profiles[pi]?.locked) return;
@@ -1352,12 +1391,12 @@ const sch = (() => {
       if (usage(pi).any) deleteMenu(b, pi); else removeProfile(pi, null);
     },
     "pdel-ok": () => { const pi = +U.pop.dataset.p, to = +U.pop.querySelector("#sch-prep").value; removeProfile(pi, to); },
-    "ov-pick": b => { U.ovP = +b.dataset.p; renderOv(); U.el.querySelector(`.plist [data-p="${U.ovP}"]`)?.focus({ preventScroll:true }); },
-    "ov-clear": () => { U.pick = new Set(); U.anchor = null; U.ovLabel = ""; renderOv(); },
+    "ov-pick": b => { U.ovP = +b.dataset.p; ov(`.plist [data-p="${U.ovP}"]`); },
+    "ov-clear": () => { U.pick = new Set(); U.anchor = null; U.ovLabel = ""; ov(); },
     "ov-sel": b => {
       const o = sc().overrides[+b.dataset.k], a = keyDn(o.from), z = keyDn(o.to);
       U.pick = new Set(); for (let n = a; n <= z; n++) U.pick.add(n);
-      U.anchor = a; U.ovP = o.p; U.ovLabel = o.label || ""; U.calY = dnDate(a).getUTCFullYear(); U.calM = dnDate(a).getUTCMonth(); renderOv();
+      U.anchor = a; U.ovP = o.p; U.ovLabel = o.label || ""; U.calY = dnDate(a).getUTCFullYear(); U.calM = dnDate(a).getUTCMonth(); ov();
     },
     "ov-add": () => {
       snapshot(); const upd = exactOv() >= 0, r = runs(), txt = selTitle();
@@ -1409,7 +1448,7 @@ const sch = (() => {
   });
   root.addEventListener("input", e => {
     const x = e.target.dataset?.sx; if (!x || !sc()) return;
-    if (x === "color") { sc().modes[e.target.dataset.k].color = e.target.value; e.target.closest(".smode").style.setProperty("--c", e.target.value); keepScroll(() => { renderRows(); renderOv(); saveUi(); }); }
+    if (x === "color") { sc().modes[e.target.dataset.k].color = e.target.value; e.target.closest(".smode").style.setProperty("--c", e.target.value); hold(() => { renderRows(); renderOv(); saveUi(); }); }
     if (x === "ovlabel") U.ovLabel = e.target.value;
     // A profile name field grows with its name.
     if (x === "pname") e.target.style.setProperty("--n", e.target.value.length);
@@ -1514,11 +1553,15 @@ const sch = (() => {
 })();
 
 /* ---------- rendering ---------- */
+// Redraw everything. The page stays where it was and the control that had
+// focus gets it back; code that means to move the page calls toTop or scrollTo after.
 function render(){
-  const a = root.activeElement, fid = a && (a.id || null);
-  renderRail(); renderDetail(); renderSheet(); applyScreen();
-  $("#app").dataset.busy = S.busy ? "1" : "0";
-  if (fid && root.activeElement !== a) { const el = root.getElementById(fid); if (el) el.focus({ preventScroll:true }); }
+  const a = root.activeElement, sel = focusSel(a);
+  keepScroll(() => {
+    renderRail(); renderDetail(); renderSheet(); applyScreen();
+    $("#app").dataset.busy = S.busy ? "1" : "0";
+    if (sel && root.activeElement !== a && !(a && a.isConnected)) root.querySelector(sel)?.focus({ preventScroll:true });
+  });
 }
 
 function hl(text, q){
@@ -1563,8 +1606,10 @@ function renderDetail(){
   }
   const d = S.draft;
   if (tabOff(S.tab, d)) S.tab = "general";
-  head.innerHTML = `<div class="dtop">${backBtn}<div class="dtitle"><h2 id="dtitle" tabindex="-1">${esc(t.title)}</h2>
-      <p>${esc(areaName(t.area_id) || "No area")} · <span data-headact>${esc(actionText(t))}</span></p></div></div>
+  // Name and area are edited right in the title; they save with the save bar.
+  head.innerHTML = `<div class="dtop">${backBtn}<div class="dtitle"><h2 id="dtitle" tabindex="-1"><input class="tin" id="f-name" data-bind="name" value="${esc(d.name)}" autocomplete="off" maxlength="80" aria-label="Name" title="Rename"></h2>
+      <p class="tsub"><span class="tarea" title="Change area"><span id="areaTxt">${esc(areaName(d.area_id) || "No area")}</span>${areaSelect("f-area", "area", d.area_id, "", "Area")}</span><span>· <span data-headact>${esc(actionText(t))}</span></span></p>
+      <p class="hint" id="h-name"></p></div></div>
     <div class="dact">
       ${t.device_id ? `<button class="btn" data-act="open-device">${svg(P.open)}Device</button>` : ""}
       <button class="btn danger" data-act="delete">${svg(P.trash)}Delete</button></div>
@@ -1585,12 +1630,10 @@ function renderDetail(){
   // the draft, the focus and the hints without a redraw.
   const panels = {};
 
-  // General: status, name & area, master switch, devices.
-  let g = `<div class="sechead"><h3>Status</h3></div><div class="card"><div class="status" id="statusCard">${statusHtml(t)}</div></div>`;
-  g += `<div class="sechead"><h3>Name &amp; area</h3></div><div class="card"><div class="grid2">
-      <div class="field"><label class="l" for="f-name">Name</label><input class="in" id="f-name" data-bind="name" value="${esc(d.name)}" autocomplete="off"><p class="hint" id="h-name"></p></div>
-      <div class="field"><label class="l" for="f-area">Area</label>${areaSelect("f-area", "area", d.area_id)}</div>
-    </div></div>`;
+  // Status: the live state and controls, straight on the page (no card).
+  panels.status = `<div class="status plain" id="statusCard">${statusHtml(t)}</div>`;
+  // General: room owners, master switch, devices.
+  let g = "";
   // Room owners and Away: who uses the room, what happens when they are all out, and the away temperature.
   const people = ownerList(d);
   g += `<div class="sechead"><h3>Room owners</h3><span class="rsub">the people who use this room</span></div><div class="card">
@@ -1664,6 +1707,7 @@ function renderDetail(){
   foldable(body, "thermo");
   sch.mounted();
   updateDraftUi();
+  fitName();
 }
 
 // A tab bar; `off(id)` disables a tab.
@@ -1687,13 +1731,14 @@ function showTab(id, focus){
   $("#dbody").classList.toggle("wide", isWideBody());
   const btn = $("#tab-" + id);
   if (btn) { btn.scrollIntoView({ block:"nearest", inline:"nearest" }); if (focus) btn.focus(); }
-  $("#dscroll").scrollTop = 0;
+  toTop();
 }
 // The week schedule needs the full width; everything else reads better narrow.
 const isWideBody = () => (S.view === "settings" && S.stab !== "general") || (S.view === "thermo" && !!S.draft?.custom && S.tab === "schedule");
 // Which tab shows the field with error key `k`.
 function tabOfError(k){
-  if (k === "name" || k === "devices" || k === "master_entity" || k === "away_delay") return "general";
+  if (k === "name") return null; // in the title, on every tab
+  if (k === "devices" || k === "master_entity" || k === "away_delay") return "general";
   if (k in PARAMS) return "hysteresis";
   const i = INPUTS.find(x => x.key === k);
   return i?.measure ? i.group : "inputs";
@@ -1909,8 +1954,18 @@ const capFirst = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 function entityInput(id, key, value, optional){
   return `<input class="in mono" type="text" id="${esc(id)}" data-cands="${esc(key)}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="input" data-key="${esc(key)}" value="${esc(value)}" placeholder="${optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`;
 }
-function areaSelect(id, bind, value){
-  return `<select class="in" id="${esc(id)}" data-bind="${bind}"><option value="">No area</option>${S.data.areas.map(a => `<option value="${esc(a.area_id)}" ${a.area_id === value ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`;
+// The title's name field is exactly as wide as the name (plus room to type).
+let measureCtx = null;
+function fitName(){
+  const el = $("#f-name"); if (!el) return;
+  const cs = getComputedStyle(el);
+  measureCtx = measureCtx || document.createElement("canvas").getContext("2d");
+  measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const w = measureCtx.measureText(el.value || "").width;
+  el.style.width = Math.ceil(w + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 4) + "px";
+}
+function areaSelect(id, bind, value, cls = "in", label = ""){
+  return `<select${cls ? ` class="${cls}"` : ""} id="${esc(id)}" data-bind="${bind}"${label ? ` aria-label="${esc(label)}"` : ""}><option value="">No area</option>${S.data.areas.map(a => `<option value="${esc(a.area_id)}" ${a.area_id === value ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`;
 }
 function bandText(opts, target, hasAc){
   const dev = num(opts.deviation), tg = num(target), off = num(opts.cool_offset);
@@ -1933,6 +1988,7 @@ function updateDraftUi(){
     const h = $("#h-" + i.key); if (h) h.innerHTML = inputHint(i.key, d.text[i.key] || "", errs[i.key]);
     const inp = $("#in-" + i.key); if (inp) inp.setAttribute("aria-invalid", errs[i.key] ? "true" : "false");
   }
+  const fn = $("#f-name"); if (fn) fn.setAttribute("aria-invalid", errs.name ? "true" : "false");
   for (const k of ["deviation", "window_grace", "name"]) {
     const h = $("#h-" + k); if (h) h.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : "";
   }
@@ -2084,7 +2140,7 @@ function openFromUrl(){
   if (src ? src === "custom" : !!t.options.custom_schedule) { S.tab = "schedule"; selectThermo(t.entry_id); }
   else { S.stab = "schedule"; openSettings(); }
   unfoldSection("Week schedule");
-  requestAnimationFrame(() => $("#sch")?.scrollIntoView({ block:"start" }));
+  requestAnimationFrame(() => moveTo(() => $("#sch")?.scrollIntoView({ block:"start" })));
 }
 async function act(fn, ok, inSheet){
   if (S.busy) return false;
@@ -2162,7 +2218,7 @@ function selectThermo(id){
     S.sel = id; S.view = "thermo"; S.error = null;
   }
   if (!isWide()) S.screen = "detail";
-  render(); $("#dscroll").scrollTop = 0;
+  render(); toTop();
 }
 // Add or update a central profile (saved from a custom schedule) in Settings right away.
 // Unsaved edits on either screen are kept, and get the profile too.
@@ -2191,7 +2247,7 @@ function openSettings(){
   // Unsaved settings are kept when coming back from a thermostat.
   if (S.view !== "settings") { S.view = "settings"; S.error = null; if (S.data && !settingsDirty()) S.sdraft = newSettingsDraft(); }
   if (!isWide()) S.screen = "detail";
-  render(); $("#dscroll").scrollTop = 0;
+  render(); toTop();
 }
 function applyRail(){
   const open = wrap.dataset.rail !== "0", b = $("#railBtn"), label = open ? "Collapse list" : "Expand list";
@@ -2281,7 +2337,8 @@ const ACT = {
 };
 async function refreshStructure(){
   if (S.busy) return;
-  try { await load(); render(); } catch (_) { /* next action retries */ }
+  // Nothing changed elsewhere (the usual case): leave the page alone.
+  try { const before = canon(S.data); await load(); if (canon(S.data) !== before) render(); } catch (_) { /* next action retries */ }
 }
 root.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el || el.disabled) return;
@@ -2305,8 +2362,8 @@ function bind(el){
     case "awayflag": if (d) { d.options[key] = el.checked; updateDraftUi(); } break;
     case "awaydelay": if (d) { d.options.away_delay = v; updateDraftUi(); } break;
     case "awaytemp": if (d) { d.options.away_temperature = v === "away" ? "" : v; updateDraftUi(); } break;
-    case "name": if (d) { d.name = v; updateDraftUi(); } break;
-    case "area": if (d) { d.area_id = v; updateDraftUi(); } break;
+    case "name": if (d) { d.name = v; fitName(); updateDraftUi(); } break;
+    case "area": if (d) { d.area_id = v; const a = $("#areaTxt"); if (a) a.textContent = areaName(v) || "No area"; updateDraftUi(); } break;
     case "custom": if (d && d.custom !== el.checked) {
       // Start a new custom schedule as a copy of the global one.
       d.custom = el.checked; if (d.custom && !d.schedule && settings().schedule) d.schedule = withShared(settings().schedule);
@@ -2374,7 +2431,7 @@ const sugg = (() => {
       const vv = window.visualViewport, limit = vv ? vv.offsetTop + vv.height : window.innerHeight;
       const over = list.getBoundingClientRect().bottom - limit + 8;
       const sc = list.closest("#dscroll, .sbody, .scroll");
-      if (over > 0 && sc) sc.scrollTop += Math.min(over, Math.max(0, inp.getBoundingClientRect().top - 80));
+      if (over > 0 && sc) moveTo(() => { sc.scrollTop += Math.min(over, Math.max(0, inp.getBoundingClientRect().top - 80)); });
     });
   }
   function pick(i){
@@ -2443,6 +2500,7 @@ function measure(){
   const w = host.clientWidth >= 760 ? "1" : "0", flip = wrap.dataset.wide !== w;
   wrap.dataset.wide = w; applyScreen();
   if (flip && wrap.dataset.rail === "0" && started && !S.loading) renderRail();
+  if (flip) fitName();
 }
 return {
   onHass(){ if (!started) { started = true; initialLoad(); } else updateLive(); },
