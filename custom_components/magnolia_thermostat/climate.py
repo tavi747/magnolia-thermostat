@@ -8,7 +8,9 @@ hysteresis" blueprint:
   value. The last value is remembered across restarts.
 * The relay may only be on when the temperature is known, heating is allowed
   (see below), the thermostat is in Heat mode, the physical thermostat calls for
-  heat, and the window is closed (or was opened less than the grace time ago).
+  heat (when its request input is set), and the window is closed (or was opened
+  less than the grace time ago). The request input is optional: without it the
+  thermostat drives the relay directly, on the room sensor's heat demand.
 * The relay is switched only when its state is known and differs from the
   desired state, so a relay that is unavailable is left alone.
 * While the Override switch is off, the schedule sets the target temperature

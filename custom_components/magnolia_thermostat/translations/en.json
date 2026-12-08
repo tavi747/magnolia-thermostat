@@ -44,7 +44,7 @@
           "name": "Also used as the device and thermostat name.",
           "area": "The device is placed in this area when it is created.",
           "master_entity": "Heating runs only while it is on. Without it, the global settings decide: their master heat switch, else the outdoor temperature, else the manual season.",
-          "thermostat_request_entity": "On when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.",
+          "thermostat_request_entity": "On when the wall thermostat calls for heat. Without it, this thermostat drives the underfloor heating relay directly, by the room temperature.",
           "window_entity": "On when the window is open.",
           "presence_entity": "On when someone is in the room.",
           "deviation": "Distance from the target temperature to each threshold.",
@@ -120,7 +120,7 @@
         },
         "data_description": {
           "master_entity": "Heating runs only while it is on. Without it, the global settings decide: their master heat switch, else the outdoor temperature, else the manual season.",
-          "thermostat_request_entity": "On when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.",
+          "thermostat_request_entity": "On when the wall thermostat calls for heat. Without it, this thermostat drives the underfloor heating relay directly, by the room temperature.",
           "window_entity": "On when the window is open.",
           "presence_entity": "On when someone is in the room.",
           "deviation": "Distance from the target temperature to each threshold.",

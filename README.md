@@ -167,7 +167,7 @@ Each thermostat has these fields:
 | Room name | Name of the device and the thermostat. `Kitchen` gives `climate.kitchen`. |
 | Area | The area the device is placed in when it is created (optional). |
 | Master heating switch (optional) | An `input_boolean`: the thermostat heats only while it is on. Without it, Settings decide (see [Heating and cooling allowed](#heating-and-cooling-allowed)). |
-| Physical thermostat request (optional) | A `binary_sensor` that is on when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone. |
+| Physical thermostat request (optional) | A `binary_sensor` that is on when the wall thermostat calls for heat. When set, the relay runs only while the wall thermostat calls for heat **and** the room wants heat. Leave it empty and the thermostat drives the relay directly, by the room temperature and the deviation. |
 | Window sensor | A `binary_sensor` that is on when the window is open. |
 | Presence sensor (optional) | A `binary_sensor` that is on when someone is in the room. Shown on the device and the card; it does not affect control yet. |
 | Room temperature sensor | A temperature `sensor`. |

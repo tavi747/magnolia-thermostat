@@ -174,6 +174,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .rtxt{flex:1;min-width:0;display:flex;flex-direction:column}
 .rname{font-weight:600;font-size:16px}
 .rsub{font-size:13px;color:var(--text2)}
+.opt-tag{font-weight:400;font-size:13px;color:var(--text2)}
 
 /* status tab */
 .status{display:flex;flex-direction:column;gap:16px}
@@ -595,7 +596,7 @@ const PANEL_HTML = `
 // The inputs, in display order. Keys match the integration's options.
 const INPUTS = [
   { key:"master_entity", label:"Master switch", hint:"An input_boolean that switches this room's heating on and off.", icon:"power", optional:true, empty:"Follow Settings (leave empty)" },
-  { key:"thermostat_request_entity", label:"Thermostat request", hint:"binary_sensor that is on when the wall thermostat calls for heat. Without it, the underfloor heating follows the room temperature alone.", icon:"heat", optional:true },
+  { key:"thermostat_request_entity", label:"Thermostat request", hint:"binary_sensor that is on when the wall thermostat calls for heat. Without it, this thermostat drives the underfloor heating relay directly, by the room temperature.", icon:"heat", optional:true },
   { key:"window_entity", label:"Window sensor", hint:"binary_sensor that is on when the window is open.", icon:"window" },
   { key:"presence_entity", label:"Presence sensor", hint:"binary_sensor that is on when someone is in the room.", icon:"person", optional:true },
   { key:"temperature_entity", label:"Temperature sensor", hint:"Temperature sensor of the room.", icon:"thermo" },
@@ -1716,7 +1717,7 @@ function renderDetail(){
   const inputRow = i => {
     const lv = liveInput(t.options[i.key]);
     return `<li class="row" id="row-${i.key}"><div class="rtop"><span class="ico ${{ heat:"heat", snow:"cool" }[i.icon] || ""}">${svg(P[i.icon])}</span>
-        <span class="rtxt"><span class="rname lrow" style="margin:0"><label for="in-${esc(i.key)}">${esc(i.label)}</label>${helpBtn("in:" + i.key)}</span></span>
+        <span class="rtxt"><span class="rname lrow" style="margin:0"><label for="in-${esc(i.key)}">${esc(i.label)}${i.optional && !i.measure ? ` <span class="opt-tag">(optional)</span>` : ""}</label>${helpBtn("in:" + i.key)}</span></span>
         <span class="chip" data-live="${esc(i.key)}" data-st="${esc(lv.st)}">${esc(lv.text)}</span></div>
       ${entityInput("in-" + i.key, i.key, d.text[i.key] ?? "", i.optional && (i.empty || true))}<p class="hint" id="h-${i.key}"></p></li>`;
   };
@@ -2197,6 +2198,28 @@ function outdoorSvg(heatBelow, coolAbove){
     ${gap ? `<text x="${x(coolFrom)}" y="84" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${f1(coolFrom)} °C</text>` : ""}
     <text x="${R}" y="${H - 8}" font-size="12.5" text-anchor="end" ${sv("--text2")}>outdoor temperature →</text></svg>`;
 }
+// The underfloor heating's wiring: the inputs, the thermostat and the relay. With the
+// wall thermostat's request, both must want heat; without it, the thermostat decides alone.
+function requestFlowSvg(withRequest){
+  const id = withRequest ? "rqa" : "rqb", W = 420, H = 136;
+  const box = (x, y, w, h, c, op, dashed) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" ${dashed ? `style="fill:none;stroke:var(--text2)" stroke-dasharray="4 4"` : sv(c, `;opacity:${op}`)}/>`;
+  const txt = (x, y, t, c = "--text", w = 600, sz = 13) => `<text x="${x}" y="${y}" font-size="${sz}" font-weight="${w}" text-anchor="middle" ${sv(c)}>${t}</text>`;
+  const arrow = (x1, y1, x2, y2, lbl, ly) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:var(--text2)" stroke-width="1.6" marker-end="url(#${id})"/>`
+    + (lbl ? txt((x1 + x2) / 2, ly ?? (Math.min(y1, y2) - 5), lbl, "--text2", 400, 11.5) : "");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${withRequest
+      ? "The wall thermostat's request and the room sensor go to this thermostat, which switches the heating relay only while both want heat"
+      : "Only the room sensor goes to this thermostat, which switches the heating relay itself"}">
+    <defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--text2)"/></marker></defs>
+    ${withRequest ? box(4, 10, 112, 46, "--ct-heat", .22) : box(4, 10, 112, 46, "", 1, true)}
+    ${txt(60, 30, "Wall thermostat", withRequest ? "--text" : "--text2")}${txt(60, 46, withRequest ? "request sensor" : "not set", "--text2", 400, 12)}
+    ${box(4, 80, 112, 46, "--ct-soft2", 1)}${txt(60, 100, "Room sensor")}${txt(60, 116, "temperature", "--text2", 400, 12)}
+    ${box(142, 30, 114, 76, "--accent", .2)}${txt(199, 56, "This thermostat")}
+    ${withRequest ? txt(199, 74, "heats only while", "--text2", 400, 12) + txt(199, 89, "both want heat", "--text2", 400, 12)
+      : txt(199, 74, "decides alone,", "--text2", 400, 12) + txt(199, 89, "by the deviation", "--text2", 400, 12)}
+    ${box(300, 30, 116, 76, "--ct-heat", .55)}${txt(358, 56, "Heating relay", "--text")}${txt(358, 74, "underfloor", "--text", 400, 12)}${txt(358, 89, "heating", "--text", 400, 12)}
+    ${withRequest ? arrow(116, 38, 140, 52, "") : ""}${arrow(116, 98, 140, 84, "")}
+    ${arrow(256, 74, 298, 74, "on / off", 66)}</svg>`;
+}
 const fig = (svg, cap, extra = "") => `<div class="hfig">${svg}${extra}${cap ? `<p class="hcap">${cap}</p>` : ""}</div>`;
 const tip = (t, warn) => `<div class="htip${warn ? " warn" : ""}">${t}</div>`;
 // Each entry: title, and body(v) with v from helpVals() (deviation's slider value in v.try).
@@ -2244,6 +2267,21 @@ const HELP = {
       [{ t:10, l:"starts", a:"end" }, { t:24, l:"comfortable" }, { t:44, l:"may stop", c:"--ct-heat-text", a:"start" }]),
       "The room was warm enough after a short while, but the A/C runs on until its minimum run time is over.")}
     ${tip("Every stop waits for it, a window opening included. Keep it short: 1 – 3 minutes.", true)}` },
+  "in:thermostat_request_entity": { title:"Thermostat request", body: () => {
+    const set = !!(S.draft?.text?.thermostat_request_entity || "").trim();
+    return `
+    <p>A <i>binary_sensor</i> that is on while the room's wall thermostat calls for heat. It is <b>optional</b>, and only the underfloor heating relay uses it.</p>
+    <h4>With a request sensor${set ? " (now)" : ""}</h4>
+    ${fig(requestFlowSvg(true), "The wall thermostat and this thermostat must both want heat.")}
+    ${fig(timelineSvg([{ n:"Wall", bars:[[8, 62, "--ct-heat", "calling"]] }, { n:"Room", bars:[[30, 86, "--accent", "wants heat"]] }, { n:"Relay", bars:[[30, 62, "--ct-heat", "on"]] }],
+      [{ t:30, l:"both want heat", a:"end" }, { t:62, l:"wall satisfied", a:"start" }]),
+      "The relay runs only while both want heat: the wall thermostat acts as a second limit, such as a floor-temperature guard.")}
+    <h4>Without it${set ? "" : " (now)"}</h4>
+    ${fig(requestFlowSvg(false), "Leave the field empty and this thermostat drives the heating relay directly.")}
+    <ul><li>The relay turns on below <b>target − deviation</b> and off above <b>target + deviation</b>, by the room sensor alone.</li>
+      <li>The master switch, the window, the mode and the schedule still apply, as always.</li>
+      <li>The A/C never waits for the request, with or without it.</li></ul>
+    ${tip("Leave it empty when the relay is wired straight to the floor heating, with no wall thermostat in between, or when the wall thermostat should no longer have a say.")}`; } },
   away_delay: { title:"Turn Away on delay", body: v => `
     <p>When the <b>last</b> room owner leaves home, Away turns on after <b>${v.away ? f1(v.away) + " min" : "no delay"}</b>. 0 turns it on at once.</p>
     ${fig(timelineSvg([{ n:"Owner 1", bars:[[0, 20, "--ct-ok", "home"]] }, { n:"Owner 2", bars:[[0, 40, "--ct-ok", "home"]] }, { n:"Away", bars:v.away ? [[40, 64, "--text2", "delay", true], [64, 100, "--accent", "on"]] : [[40, 100, "--accent", "on"]] }],
