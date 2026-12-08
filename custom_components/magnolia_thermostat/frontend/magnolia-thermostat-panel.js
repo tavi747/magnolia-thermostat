@@ -137,11 +137,11 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sechead{display:flex;align-items:center;gap:10px;margin:18px 2px 8px;min-height:28px}
 .sechead:first-child{margin-top:4px}
 .sechead h3{margin:0;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text2)}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--ct-soft);color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
-.chip[data-st="on"]{background:rgba(46,139,87,.16);color:var(--ct-ok-text)}
-.chip[data-st="heating"]{background:color-mix(in srgb,var(--ct-heat) 18%,transparent);color:var(--ct-heat-text)}
-.chip[data-st="cooling"]{background:color-mix(in srgb,var(--ct-cool) 18%,transparent);color:var(--ct-cool-text)}
-.chip[data-st="unavailable"],.chip[data-st="unknown"],.chip[data-st="missing"]{background:rgba(201,138,11,.18);color:var(--ct-warn-text)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:13px;font-weight:600;background:color-mix(in srgb,var(--accent) 10%,var(--surface));color:var(--text2);font-variant-numeric:tabular-nums;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+.chip[data-st="on"]{background:color-mix(in srgb,#2e8b57 16%,var(--surface));color:var(--ct-ok-text)}
+.chip[data-st="heating"]{background:color-mix(in srgb,var(--ct-heat) 18%,var(--surface));color:var(--ct-heat-text)}
+.chip[data-st="cooling"]{background:color-mix(in srgb,var(--ct-cool) 18%,var(--surface));color:var(--ct-cool-text)}
+.chip[data-st="unavailable"],.chip[data-st="unknown"],.chip[data-st="missing"]{background:color-mix(in srgb,#c98a0b 18%,var(--surface));color:var(--ct-warn-text)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin:0 0 14px}
 .rows{list-style:none;margin:0 0 14px;padding:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden}
 .row{padding:12px 14px}
@@ -155,17 +155,63 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .rsub{font-size:13px;color:var(--text2)}
 
 /* status card */
-.status{display:grid;grid-template-columns:auto 1fr;gap:12px 22px;align-items:center}
+.status{display:flex;flex-direction:column;gap:16px}
+.status .cap{font-size:12.5px}
+.stop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 24px;align-items:start}
+.room .cap{margin-bottom:8px}
+.outside{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:13.5px;color:var(--text2)}
+.outside .i{width:15px;height:15px}
+.tgt{display:flex;flex-direction:column;gap:8px;text-align:center}
+.tgt .stepper{display:flex;justify-content:space-between;border:0;border-radius:12px;padding:4px;background:var(--ct-field)}
+.tgt .stepper .val{flex:1;font-size:20px;font-weight:600}
+.tgt .stepper .iconbtn{width:44px;height:44px}
+.tcap{font-size:13.5px;color:var(--text2)}
+.status .seg{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px;border:0;border-radius:0;overflow:visible}
+.status .seg button{flex-direction:column;justify-content:center;gap:6px;min-height:66px;padding:8px 4px;border:0;border-radius:12px;background:var(--ct-field)}
+.status .seg button+button{border-left:0}
+.status .seg button:not([aria-pressed="true"]):not([disabled]):hover{background:color-mix(in srgb,var(--accent) 12%,var(--ct-field))}
+.status .seg.locked button:not([aria-pressed="true"]){color:color-mix(in srgb,var(--text) 40%,var(--ct-field))}
+.sdiv{border:0;border-top:1px solid var(--line);margin:2px 0;width:100%}
+/* Away and Override rows: a switch with its title and state, and a value or action on the right. */
+.trow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;min-height:48px}
+.tgl{display:flex;align-items:center;gap:12px;min-width:0;padding:4px 0;border:0;background:none;text-align:left}
+.tgl .knob{position:relative;width:42px;height:24px;border-radius:12px;background:var(--line);flex:none;transition:background .15s}
+.tgl .knob::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
+.tgl[aria-checked="true"] .knob{background:var(--ct-warn)}
+.tgl.away[aria-checked="true"] .knob{background:var(--ct-away,#2BA89A)}
+.tgl[aria-checked="true"] .knob::after{transform:translateX(18px)}
+.tgl[disabled]{cursor:not-allowed;color:color-mix(in srgb,var(--text) 40%,var(--ct-field))}
+.ttxt{display:flex;flex-direction:column;min-width:0}
+.ttxt b{font-size:15.5px;white-space:nowrap}
+.ttxt small{font-size:13px;color:var(--text2);overflow-wrap:anywhere}
+.tstate{flex:none;font-size:14px;font-weight:600;color:var(--ct-away,#2BA89A)}
+.trow .apply{flex:none}
+.info{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:12px;background:var(--ct-field);font-size:14px;color:var(--text2)}
+.info .i{width:16px;height:16px;margin-top:2px}
+.info b{color:var(--text)}
+.info .sdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.info.warn{color:var(--ct-warn-text)}
+.diags{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.diag{min-width:0;padding:12px 14px;border-radius:12px;background:var(--ct-field)}
+.dn{display:flex;align-items:center;gap:6px;font-size:14px}
+.dn .i{width:16px;height:16px;color:var(--text2)}
+.dv{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:14px;font-weight:600;color:var(--text2);overflow-wrap:anywhere}
+.dv i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--text2)}
+.dv[data-st="on"]{color:var(--ct-ok-text)} .dv[data-st="on"] i{background:var(--ct-ok)}
+.dv[data-st="heating"]{color:var(--ct-heat-text)} .dv[data-st="heating"] i{background:var(--ct-heat)}
+.dv[data-st="cooling"]{color:var(--ct-cool-text)} .dv[data-st="cooling"] i{background:var(--ct-cool)}
+.dv[data-st="missing"]{color:var(--ct-warn-text)} .dv[data-st="missing"] i{background:var(--ct-warn)}
+@media (max-width:520px){.stop{grid-template-columns:1fr}.status .seg button{min-height:60px;font-size:13.5px}}
 .big{font-size:44px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .big small{font-size:18px;font-weight:600;color:var(--text2);margin-left:2px}
-.big+.cap{margin-top:6px}
 .cap{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text2)}
-.stepper{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:14px;padding:4px;background:var(--ct-field)}
-.stepper .val{min-width:84px;text-align:center;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
-.stepper .iconbtn{width:40px;height:40px}
+.stepper{display:inline-flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:14px;padding:4px;background:var(--ct-field)}
+.stepper .val{min-width:76px;text-align:center;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.stepper .iconbtn{width:30px;height:40px;border-radius:10px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.seg button{min-height:40px;padding:0 16px;border:0;background:transparent;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;gap:6px}
+.seg button{min-height:44px;padding:0 18px;border:0;background:var(--surface);color:var(--text2);font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;gap:6px}
 .seg button+button{border-left:1px solid var(--line)}
+.seg button:not([aria-pressed="true"]):not([disabled]):hover{background:color-mix(in srgb,var(--accent) 10%,var(--surface));color:var(--text)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--ct-on-accent)}
 .seg button[data-mode="heat"][aria-pressed="true"]{background:var(--ct-heat);color:#fff}
 .seg button[data-mode="cool"][aria-pressed="true"]{background:var(--ct-cool);color:#fff}
@@ -176,9 +222,6 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .subh{margin:20px 0 12px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;font-weight:700}
 .subfield{margin:12px 0 0 36px;max-width:240px}
 .subfield .in:disabled{opacity:.5}
-.ctrls{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
-.chips{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
-@media (max-width:520px){.status{grid-template-columns:1fr}}
 
 /* save bar */
 #saveRoot{display:contents}
@@ -246,20 +289,12 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 @keyframes pop{from{opacity:0;transform:translate(-50%,-48%) scale(.97)}to{opacity:1;transform:translate(-50%,-50%)}}
 
 /* ---------- Override switch, schedule line, custom schedule checkbox ---------- */
-.ovline{grid-column:1/-1;display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}
-.ovsw{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 14px 0 8px;border-radius:999px;border:1px solid var(--line);background:var(--ct-field);font-weight:600;font-size:15px}
-.ovsw .knob{position:relative;width:40px;height:24px;border-radius:12px;background:var(--line);flex:none;transition:background .15s}
-.ovsw .knob::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
-.ovsw[aria-checked="true"]{border-color:var(--ct-warn);color:var(--ct-warn-text)}
-.ovsw[aria-checked="true"] .knob{background:var(--ct-warn)}
-.ovsw[aria-checked="true"] .knob::after{transform:translateX(16px)}
-.ovsw[disabled]{opacity:.5;cursor:not-allowed}
-.ovsw.away[aria-checked="true"]{border-color:var(--ct-away,#2BA89A);color:var(--ct-away,#2BA89A)}
-.ovsw.away[aria-checked="true"] .knob{background:var(--ct-away,#2BA89A)}
-.schnow{display:inline-flex;align-items:center;gap:8px;font-size:14.5px;color:var(--text2);min-width:0}
-.schnow i{width:12px;height:12px;border-radius:50%;flex:none}
-.schnow b{color:var(--text)}
-.stepper.locked,.seg.locked{opacity:.5}
+.stepper.locked .val,.stepper.locked .iconbtn{color:color-mix(in srgb,var(--text) 40%,var(--ct-field))}
+.seg.locked button{color:color-mix(in srgb,var(--text) 40%,var(--surface))}
+.seg.locked button[aria-pressed="true"]{color:var(--surface);background:color-mix(in srgb,var(--accent) 50%,var(--surface))}
+.seg.locked button[data-mode="heat"][aria-pressed="true"]{background:color-mix(in srgb,var(--ct-heat) 50%,var(--surface))}
+.seg.locked button[data-mode="cool"][aria-pressed="true"]{background:color-mix(in srgb,var(--ct-cool) 50%,var(--surface))}
+.seg.locked button[data-mode="auto"][aria-pressed="true"]{background:linear-gradient(90deg,color-mix(in srgb,var(--ct-heat) 50%,var(--surface)),color-mix(in srgb,var(--ct-cool) 50%,var(--surface)))}
 .stepper.locked .iconbtn,.seg.locked button{cursor:not-allowed}
 .cbrow{display:flex;align-items:center;gap:14px;cursor:pointer}
 .cbrow input{width:22px;height:22px;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
@@ -627,7 +662,7 @@ const P = {
   open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   snow:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
   auto:'<path d="M12 3c1 3 4.5 4.5 4.5 9a4.5 4.5 0 0 1-4.5 4.5"/><path d="M12 16.5V21M9 19l3-2.5 3 2.5"/><path d="M7.5 9.5L12 12"/>',
-  x:'<path d="M6 6l12 12M18 6L6 18"/>', alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
 };
 
 /* ---------- state ---------- */
@@ -1819,44 +1854,57 @@ function statusHtml(t){
   const src = a.schedule_source === "custom" ? "Own schedule" : "Global schedule";
   // Away: nobody is in the room. Hidden while the room is off, unless it is away already.
   const awayEnt = t.entities.away, away = a.away === true, showAway = !!awayEnt && (away || mode !== "off");
-  const sched = ov
-    ? `<span class="rsub">Controlled by hand. Turn Override off to return to the schedule.</span>`
+  const owners = a.room_owners || [], home = a.owners_home || [];
+  const ownersText = !owners.length ? "" : home.length ? `Home: ${home.map(personName).join(", ")}` : `All room owners away${a.away_at && !away ? " · Away at " + fmtNext(a.away_at) : ""}`;
+  const ownersTip = owners.map(o => `${personName(o)}: ${personState(o).text}`).join("\n");
+  const back = owners.length && t.options.home_on_return !== false ? "a room owner is back" : "you turn Away off";
+  const dot = `<i class="sdot" style="background:${esc(a.schedule_color || "var(--text2)")}"></i>`;
+  const info = ov
+    ? "Controlled by hand. Turn Override off to return to the schedule."
     : away
-    ? `<span class="schnow"><i style="background:${esc(a.schedule_color || "var(--text2)")}"></i>Away: <b>${esc(a.schedule_mode || "Away")}</b> until ${a.room_owners?.length && t.options.home_on_return !== false ? "a room owner is back" : "you turn Away off"}</span>`
-    : `<span class="schnow"><i style="background:${esc(a.schedule_color || "var(--text2)")}"></i>${src}: <b>${esc(a.schedule_mode || "—")}</b>${a.next_switch ? " until " + esc(fmtNext(a.next_switch)) : ""}</span>`;
-  return `<div><div class="big">${fmtT(a.current_temperature)}<small>°C</small></div><div class="cap">Room temperature</div></div>
-    <div class="ctrls">
-      <div class="stepper${ov ? "" : " locked"}" role="group" aria-label="Target temperature">
-        <button class="iconbtn" data-act="target" data-delta="-1" aria-label="Lower target" ${lock}>${svg(P.minus)}</button>
-        <span class="val" aria-live="polite">${fmtT(target)} °C</span>
-        <button class="iconbtn" data-act="target" data-delta="1" aria-label="Raise target" ${lock}>${svg(P.plus)}</button></div>
-      <div class="seg${ov ? "" : " locked"}" role="group" aria-label="Mode">
-        ${modes.map(m => `<button data-act="mode" data-mode="${m}" aria-pressed="${mode === m}" ${lock}>${svg(P[{ auto:"auto", heat:"heat", cool:"snow", off:"power" }[m]])}${MODE_LABEL[m]}</button>`).join("")}</div>
+    ? `${dot}Away: <b>${esc(a.schedule_mode || "Away")}</b> until ${back}.`
+    : `${dot}${src}: <b>${esc(a.schedule_mode || "—")}</b>${a.next_switch ? " until " + esc(fmtNext(a.next_switch)) : ""}.`;
+  const setpoint = ov ? "Manual setpoint" : away ? "Away setpoint" : "Schedule setpoint";
+  const bad = s => ["unavailable","unknown"].includes(s.state);
+  const binSt = s => !s || bad(s) ? "missing" : s.state === "on" ? "on" : "off";
+  const acSt = !ac ? "" : bad(ac) ? "missing" : ({ heat:"heating", cool:"cooling", off:"off" }[ac.state] || "on");
+  const diag = (icon, name, text, stt) => `<div class="diag"><div class="dn">${svg(P[icon])}${esc(name)}</div><div class="dv" data-st="${stt}"><i></i>${esc(capFirst(text))}</div></div>`;
+  return `<div class="stop">
+      <div class="room"><div class="cap">Room temperature</div>
+        <div class="big">${fmtDeg(a.current_temperature)}<small>C</small></div>
+        ${a.outdoor_temperature != null ? `<div class="outside">${svg(P.thermo)}Outside: ${fmtT(a.outdoor_temperature)} °C</div>` : ""}</div>
+      <div class="tgt"><div class="cap">Target temperature</div>
+        <div class="stepper${ov ? "" : " locked"}" role="group" aria-label="Target temperature">
+          <button class="iconbtn" data-act="target" data-delta="-1" aria-label="Lower target" ${lock}>${svg(P.minus)}</button>
+          <span class="val" aria-live="polite">${fmtDeg(target)}</span>
+          <button class="iconbtn" data-act="target" data-delta="1" aria-label="Raise target" ${lock}>${svg(P.plus)}</button></div>
+        <div class="tcap">${setpoint}</div></div>
     </div>
-    <div class="ovline">
-      <button class="ovsw" data-act="override" role="switch" aria-checked="${ov}" ${ovEnt ? "" : "disabled"}><span class="knob" aria-hidden="true"></span>Override</button>
-      ${showAway ? `<button class="ovsw away" data-act="away" role="switch" aria-checked="${away}" title="${away ? "Turn off when someone is back, to resume the schedule" : "Turn on when nobody is in the room, to use the Away temperature until you turn it off"}"><span class="knob" aria-hidden="true"></span>Away</button>` : ""}
-      ${sched}
-      ${t.entities.apply_schedule ? `<button class="btn sm" style="margin-left:auto" data-act="apply-schedule" title="Turn Override and Away off and apply the current period now, including the A/C's mode, setpoint and fan">${svg(P.sync)}Apply schedule</button>` : ""}
-    </div>
-    ${masterOff ? `<p class="hint" style="grid-column:1/-1;margin:0">The master heating switch is off, so heating is kept off${t.options.ac_entity ? " (the A/C may still cool)" : ""}. Settings can still be changed.</p>` : ""}
-    <div class="chips">
-      <span class="chip" data-st="${{ Heating:"heating", Cooling:"cooling" }[act] || ""}">${esc(act)}</span>
-      <span class="chip" data-st="${demand?.state === "on" ? "on" : demand ? "" : "missing"}">Heat demand: ${esc(demand ? demand.state : "—")}</span>
-      ${cdemand ? `<span class="chip" data-st="${cdemand.state === "on" ? "on" : ""}">Cool demand: ${esc(cdemand.state)}</span>` : ""}
-      ${ac ? `<span class="chip" data-st="${{ heat:"heating", cool:"cooling" }[ac.state] || ""}">A/C: ${esc(acText)}</span>` : ""}
-      ${a.outdoor_temperature != null ? `<span class="chip">Outside: ${fmtT(a.outdoor_temperature)} °C</span>` : ""}
-      ${ownersChip(a)}
+    <div class="seg${ov ? "" : " locked"}" role="group" aria-label="Mode" style="--n:${modes.length}">
+      ${modes.map(m => `<button data-act="mode" data-mode="${m}" aria-pressed="${mode === m}" ${lock}>${svg(P[{ auto:"auto", heat:"heat", cool:"snow", off:"power" }[m]])}${MODE_LABEL[m]}</button>`).join("")}</div>
+    <hr class="sdiv">
+    ${showAway ? `<div class="trow">
+      <button class="tgl away" data-act="away" role="switch" aria-checked="${away}" title="${away ? "Turn off when someone is back, to resume the schedule" : "Turn on when nobody is in the room, to use the Away temperature until you turn it off"}"><span class="knob" aria-hidden="true"></span>
+        <span class="ttxt"><b>Away mode</b><small${ownersTip ? ` title="${esc(ownersTip)}"` : ""}>${esc(ownersText || (away ? "On" : "Off"))}</small></span></button>
+      ${away ? `<span class="tstate">Active</span>` : ""}</div>` : ""}
+    <div class="trow">
+      <button class="tgl" data-act="override" role="switch" aria-checked="${ov}" ${ovEnt ? "" : "disabled"}><span class="knob" aria-hidden="true"></span>
+        <span class="ttxt"><b>Manual override</b><small>${ov ? "Enabled" : "Disabled"}</small></span></button>
+      ${t.entities.apply_schedule ? `<button class="btn apply" data-act="apply-schedule" title="Turn Override and Away off and apply the current period now, including the A/C's mode, setpoint and fan">${svg(P.sync)}Apply schedule</button>` : ""}</div>
+    <div class="info">${svg(P.info)}<span>${info}</span></div>
+    ${masterOff ? `<div class="info warn">${svg(P.alert)}<span>The master heating switch is off, so heating is kept off${t.options.ac_entity ? " (the A/C may still cool)" : ""}. Settings can still be changed.</span></div>` : ""}
+    <hr class="sdiv">
+    <div class="cap">System diagnostics</div>
+    <div class="diags">
+      ${diag("thermo", "Activity", act, { Heating:"heating", Cooling:"cooling" }[act] || "off")}
+      ${diag("heat", "Heat demand", demand ? demand.state : "—", binSt(demand))}
+      ${cdemand ? diag("snow", "Cool demand", cdemand.state, binSt(cdemand)) : ""}
+      ${ac ? diag("fan", "Air conditioning", acText, acSt) : ""}
     </div>`;
 }
 
-// The room owners on the status card: who is home, or that all are out and when Away turns on.
-function ownersChip(a){
-  const owners = a.room_owners || [], home = a.owners_home || [];
-  if (!owners.length) return "";
-  const text = home.length ? `Home: ${home.map(personName).join(", ")}` : `All room owners away${a.away_at ? " · Away at " + fmtNext(a.away_at) : ""}`;
-  return `<span class="chip" data-st="${home.length ? "on" : ""}" title="${esc(owners.map(o => `${personName(o)}: ${personState(o).text}`).join("\n"))}">${esc(text)}</span>`;
-}
+const fmtDeg = v => fmtT(v) + "°";
+const capFirst = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
 function entityInput(id, key, value, optional){
   return `<input class="in mono" type="text" id="${esc(id)}" data-cands="${esc(key)}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="input" data-key="${esc(key)}" value="${esc(value)}" placeholder="${optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`;
@@ -2092,7 +2140,7 @@ function stepTarget(delta){
   const base = S.pending[t.entry_id] ?? num(c.attributes.temperature) ?? 22;
   const next = Math.min(TARGET.max, Math.max(TARGET.min, Math.round((base + delta * TARGET.step) * 10) / 10));
   S.pending[t.entry_id] = next;
-  const v = $("#statusCard .val"); if (v) v.textContent = `${fmtT(next)} °C`;
+  const v = $("#statusCard .val"); if (v) v.textContent = fmtDeg(next);
   const band = $("#bandHint"); if (band && S.draft) band.innerHTML = bandText(S.draft.options, next, !!(S.draft.text.ac_entity || "").trim());
   clearTimeout(targetTimers[t.entry_id]);
   const eid = t.entities.climate, id = t.entry_id;
