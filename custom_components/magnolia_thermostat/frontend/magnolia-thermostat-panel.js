@@ -850,6 +850,34 @@ function settingsChanges(d){
 const SCH_DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 const SCH_SWATCH = ["#F0883E","#E5534B","#D4A72C","#57AB5A","#2BA89A","#3D9BE9","#6E7BDB","#A371F7","#DB61A2","#9AA0A6"];
 const SCH_FIXED = ["active","sleep","away","off"];
+// Run a redraw without moving the page. iOS adjusts the scroll after a redraw
+// (for a focused control that was removed), so put it back on the next frames
+// too, unless the user scrolls in between or the code moves the page on purpose
+// (toTop, moveTo).
+let holdGen = 0;
+function keepScroll(fn){
+  const gen = ++holdGen;
+  const boxes = [...root.querySelectorAll("#dscroll, .sbody, .scroll")].map(el => [el, el.scrollTop]);
+  const put = () => boxes.forEach(([el, y]) => { if (el.isConnected && el.scrollTop !== y) el.scrollTop = y; });
+  fn(); put();
+  let user = false; const mark = () => { user = true; };
+  for (const ev of ["touchstart", "wheel"]) root.addEventListener(ev, mark, { once:true, passive:true });
+  const later = () => { if (!user && gen === holdGen) put(); };
+  requestAnimationFrame(() => { later(); requestAnimationFrame(later); });
+  setTimeout(() => { later(); for (const ev of ["touchstart", "wheel"]) root.removeEventListener(ev, mark); }, 350);
+}
+// Move the detail page on purpose: a pending keepScroll must not undo it.
+function moveTo(fn){ holdGen++; fn(); }
+function toTop(){ moveTo(() => { $("#dscroll").scrollTop = 0; }); }
+// A selector that finds the same control again after a redraw.
+const FOCUS_KEYS = ["act", "sa", "sx", "tab", "id", "delta", "mode", "k", "d", "day", "i", "v", "n", "p", "m", "w", "first", "key", "bind", "eid"];
+function focusSel(a){
+  if (!a || a === root.host) return null;
+  if (a.id) return "#" + CSS.escape(a.id);
+  const ds = a.dataset; if (!ds || !(ds.act || ds.sa || ds.sx || ds.bind)) return null;
+  return a.tagName.toLowerCase() + FOCUS_KEYS.filter(k => ds[k] != null).map(k => `[data-${k}="${CSS.escape(ds[k])}"]`).join("");
+}
+
 const sch = (() => {
   const U = { sel:null, pop:null, popA:null, popX:null, undo:null, undoT:0, drag:null, clickT:0, justDragged:false, folded:false, ovFolded:false,
     tapMode:"day", pick:new Set(), anchor:null, calY:null, calM:0, ovP:0, ovLabel:"", el:null };
@@ -908,29 +936,25 @@ const sch = (() => {
     const a = root.activeElement, keys = ["sa", "sx", "k", "d", "day", "i", "v"];
     const sel = a && a.dataset && (a.dataset.sa || a.dataset.sx) && !a.id
       ? a.tagName.toLowerCase() + keys.filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join("") : null;
-    keepScroll(() => {
+    hold(() => {
       renderAll(); saveUi();
       if (sel && !a.isConnected) U.el.querySelector(sel)?.focus({ preventScroll:true });
     });
   }
-  // Run a redraw without moving the page. iOS adjusts the scroll after the
-  // redraw (for the focused control that was removed), so put it back on the
-  // next frames too, unless the user scrolls in between.
-  function keepScroll(fn){
-    const boxes = [...root.querySelectorAll("#dscroll, .sbody, .scroll")].map(el => [el, el.scrollTop]);
-    const put = () => boxes.forEach(([el, y]) => { if (el.isConnected && el.scrollTop !== y) el.scrollTop = y; });
+  // The shared keepScroll; a focused handle or period is let go first (iOS
+  // scrolls to it otherwise).
+  function hold(fn){
     const a = root.activeElement; if (a && U.el && U.el.contains(a) && a.matches(".hdl,.sg")) a.blur();
-    fn(); put();
-    let user = false; const mark = () => { user = true; };
-    for (const ev of ["touchstart", "wheel"]) root.addEventListener(ev, mark, { once:true, passive:true });
-    const later = () => { if (!user) put(); };
-    requestAnimationFrame(() => { later(); requestAnimationFrame(later); });
-    setTimeout(() => { later(); for (const ev of ["touchstart", "wheel"]) root.removeEventListener(ev, mark); }, 350);
+    keepScroll(fn);
+  }
+  // Redraw the calendar and overrides in place; focus the control `sel` names.
+  function ov(sel){
+    hold(() => { renderOv(); if (sel) U.el.querySelector(sel)?.focus({ preventScroll:true }); });
   }
   // Rebuild the rows after a switch time moved; focus the handle again for the
   // keyboard, but not after a touch drag (iOS scrolls to the focused handle).
   function redrawAfterMove(d, i, refocus){
-    keepScroll(() => {
+    hold(() => {
       renderRows(); saveUi();
       if (refocus) $(`.sch .hdl[data-day="${d}"][data-i="${i}"]`)?.focus({ preventScroll:true });
     });
@@ -1320,10 +1344,10 @@ const sch = (() => {
     q: b => { const q = b.dataset.q; U.pop.querySelectorAll("input:not([disabled])").forEach(c => { const i = +c.value; c.checked = q === "all" || (q === "wd" && i < 5) || (q === "we" && i > 4); }); cpCount(); },
     docopy: () => { const d = +U.pop.dataset.d, to = [...U.pop.querySelectorAll("input:checked")].map(c => +c.value); snapshot(); to.forEach(i => { sc().days[i] = clone(sc().days[d]); }); closePop(); edit(); flash(to); toastUndo(`Copied ${SCH_DAYS[d]} to ${to.length} day${to.length > 1 ? "s" : ""}`); },
     undo: () => { if (U.undo) { draftOf().schedule = U.undo; U.undo = null; edit(); } $("#schToast")?.remove(); },
-    "cal-mode": b => { U.tapMode = b.dataset.m; renderOv(); },
-    "cal-prev": () => { if (--U.calM < 0) { U.calM = 11; U.calY--; } renderOv(); },
-    "cal-next": () => { if (++U.calM > 11) { U.calM = 0; U.calY++; } renderOv(); },
-    "cal-today": () => { U.calY = null; renderOv(); },
+    "cal-mode": b => { U.tapMode = b.dataset.m; ov(`.segc [data-m="${U.tapMode}"]`); },
+    "cal-prev": () => { if (--U.calM < 0) { U.calM = 11; U.calY--; } ov(); },
+    "cal-next": () => { if (++U.calM > 11) { U.calM = 0; U.calY++; } ov(); },
+    "cal-today": () => { U.calY = null; ov(); },
     "cal-day": (b, e) => {
       // Shift = range, Ctrl/⌘ = separate days, plain = one day; the Tap switch does the same on touch.
       const n = +b.dataset.n, mode = e.ctrlKey || e.metaKey ? "several" : e.shiftKey ? "range" : U.tapMode;
@@ -1337,14 +1361,14 @@ const sch = (() => {
       else if (U.pick.size === 1 && U.pick.has(n)) { U.pick = new Set(); U.anchor = null; }
       else { U.pick = new Set([n]); U.anchor = n; }
       const ex = exactOv(); if (ex >= 0) { U.ovP = sc().overrides[ex].p; U.ovLabel = sc().overrides[ex].label || ""; }
-      renderOv(); U.el.querySelector(`.cd[data-n="${n}"]`)?.focus({ preventScroll:true });
+      ov(`.cd[data-n="${n}"]`);
     },
     "cal-wd": (b, e) => {
       const w = +b.dataset.w, first = +b.dataset.first, len = +b.dataset.len, t = today(), ds = [];
       for (let n = first; n < first + len; n++) if (wdOf(n) === w && n >= t) ds.push(n);
       const all = ds.length && ds.every(n => U.pick.has(n));
       if (!(U.tapMode === "several" || e.ctrlKey || e.metaKey || e.shiftKey)) U.pick = new Set();
-      ds.forEach(n => all ? U.pick.delete(n) : U.pick.add(n)); U.anchor = ds[0] ?? U.anchor; renderOv();
+      ds.forEach(n => all ? U.pick.delete(n) : U.pick.add(n)); U.anchor = ds[0] ?? U.anchor; ov(`.wd[data-w="${w}"][data-first="${first}"]`);
     },
     pdel: b => {
       const pi = +b.dataset.p; if (sc().profiles[pi]?.locked) return;
@@ -1352,12 +1376,12 @@ const sch = (() => {
       if (usage(pi).any) deleteMenu(b, pi); else removeProfile(pi, null);
     },
     "pdel-ok": () => { const pi = +U.pop.dataset.p, to = +U.pop.querySelector("#sch-prep").value; removeProfile(pi, to); },
-    "ov-pick": b => { U.ovP = +b.dataset.p; renderOv(); U.el.querySelector(`.plist [data-p="${U.ovP}"]`)?.focus({ preventScroll:true }); },
-    "ov-clear": () => { U.pick = new Set(); U.anchor = null; U.ovLabel = ""; renderOv(); },
+    "ov-pick": b => { U.ovP = +b.dataset.p; ov(`.plist [data-p="${U.ovP}"]`); },
+    "ov-clear": () => { U.pick = new Set(); U.anchor = null; U.ovLabel = ""; ov(); },
     "ov-sel": b => {
       const o = sc().overrides[+b.dataset.k], a = keyDn(o.from), z = keyDn(o.to);
       U.pick = new Set(); for (let n = a; n <= z; n++) U.pick.add(n);
-      U.anchor = a; U.ovP = o.p; U.ovLabel = o.label || ""; U.calY = dnDate(a).getUTCFullYear(); U.calM = dnDate(a).getUTCMonth(); renderOv();
+      U.anchor = a; U.ovP = o.p; U.ovLabel = o.label || ""; U.calY = dnDate(a).getUTCFullYear(); U.calM = dnDate(a).getUTCMonth(); ov();
     },
     "ov-add": () => {
       snapshot(); const upd = exactOv() >= 0, r = runs(), txt = selTitle();
@@ -1409,7 +1433,7 @@ const sch = (() => {
   });
   root.addEventListener("input", e => {
     const x = e.target.dataset?.sx; if (!x || !sc()) return;
-    if (x === "color") { sc().modes[e.target.dataset.k].color = e.target.value; e.target.closest(".smode").style.setProperty("--c", e.target.value); keepScroll(() => { renderRows(); renderOv(); saveUi(); }); }
+    if (x === "color") { sc().modes[e.target.dataset.k].color = e.target.value; e.target.closest(".smode").style.setProperty("--c", e.target.value); hold(() => { renderRows(); renderOv(); saveUi(); }); }
     if (x === "ovlabel") U.ovLabel = e.target.value;
     // A profile name field grows with its name.
     if (x === "pname") e.target.style.setProperty("--n", e.target.value.length);
@@ -1514,11 +1538,15 @@ const sch = (() => {
 })();
 
 /* ---------- rendering ---------- */
+// Redraw everything. The page stays where it was and the control that had
+// focus gets it back; code that means to move the page calls toTop or scrollTo after.
 function render(){
-  const a = root.activeElement, fid = a && (a.id || null);
-  renderRail(); renderDetail(); renderSheet(); applyScreen();
-  $("#app").dataset.busy = S.busy ? "1" : "0";
-  if (fid && root.activeElement !== a) { const el = root.getElementById(fid); if (el) el.focus({ preventScroll:true }); }
+  const a = root.activeElement, sel = focusSel(a);
+  keepScroll(() => {
+    renderRail(); renderDetail(); renderSheet(); applyScreen();
+    $("#app").dataset.busy = S.busy ? "1" : "0";
+    if (sel && root.activeElement !== a && !(a && a.isConnected)) root.querySelector(sel)?.focus({ preventScroll:true });
+  });
 }
 
 function hl(text, q){
@@ -1687,7 +1715,7 @@ function showTab(id, focus){
   $("#dbody").classList.toggle("wide", isWideBody());
   const btn = $("#tab-" + id);
   if (btn) { btn.scrollIntoView({ block:"nearest", inline:"nearest" }); if (focus) btn.focus(); }
-  $("#dscroll").scrollTop = 0;
+  toTop();
 }
 // The week schedule needs the full width; everything else reads better narrow.
 const isWideBody = () => (S.view === "settings" && S.stab !== "general") || (S.view === "thermo" && !!S.draft?.custom && S.tab === "schedule");
@@ -2084,7 +2112,7 @@ function openFromUrl(){
   if (src ? src === "custom" : !!t.options.custom_schedule) { S.tab = "schedule"; selectThermo(t.entry_id); }
   else { S.stab = "schedule"; openSettings(); }
   unfoldSection("Week schedule");
-  requestAnimationFrame(() => $("#sch")?.scrollIntoView({ block:"start" }));
+  requestAnimationFrame(() => moveTo(() => $("#sch")?.scrollIntoView({ block:"start" })));
 }
 async function act(fn, ok, inSheet){
   if (S.busy) return false;
@@ -2162,7 +2190,7 @@ function selectThermo(id){
     S.sel = id; S.view = "thermo"; S.error = null;
   }
   if (!isWide()) S.screen = "detail";
-  render(); $("#dscroll").scrollTop = 0;
+  render(); toTop();
 }
 // Add or update a central profile (saved from a custom schedule) in Settings right away.
 // Unsaved edits on either screen are kept, and get the profile too.
@@ -2191,7 +2219,7 @@ function openSettings(){
   // Unsaved settings are kept when coming back from a thermostat.
   if (S.view !== "settings") { S.view = "settings"; S.error = null; if (S.data && !settingsDirty()) S.sdraft = newSettingsDraft(); }
   if (!isWide()) S.screen = "detail";
-  render(); $("#dscroll").scrollTop = 0;
+  render(); toTop();
 }
 function applyRail(){
   const open = wrap.dataset.rail !== "0", b = $("#railBtn"), label = open ? "Collapse list" : "Expand list";
@@ -2281,7 +2309,8 @@ const ACT = {
 };
 async function refreshStructure(){
   if (S.busy) return;
-  try { await load(); render(); } catch (_) { /* next action retries */ }
+  // Nothing changed elsewhere (the usual case): leave the page alone.
+  try { const before = canon(S.data); await load(); if (canon(S.data) !== before) render(); } catch (_) { /* next action retries */ }
 }
 root.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el || el.disabled) return;
@@ -2374,7 +2403,7 @@ const sugg = (() => {
       const vv = window.visualViewport, limit = vv ? vv.offsetTop + vv.height : window.innerHeight;
       const over = list.getBoundingClientRect().bottom - limit + 8;
       const sc = list.closest("#dscroll, .sbody, .scroll");
-      if (over > 0 && sc) sc.scrollTop += Math.min(over, Math.max(0, inp.getBoundingClientRect().top - 80));
+      if (over > 0 && sc) moveTo(() => { sc.scrollTop += Math.min(over, Math.max(0, inp.getBoundingClientRect().top - 80)); });
     });
   }
   function pick(i){
