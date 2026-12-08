@@ -129,7 +129,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .tab[data-err="1"] .terr{display:block}
 .tab[disabled]{opacity:.4;cursor:not-allowed;background:none;color:var(--text2)}
 .row.off{opacity:.55}
-.dwrap{max-width:760px;margin:0 auto;padding:16px calc(14px + var(--sr)) calc(24px + var(--sb)) calc(14px + var(--sl))}
+.dwrap{max-width:840px;margin:0 auto;padding:16px calc(14px + var(--sr)) calc(24px + var(--sb)) calc(14px + var(--sl))}
 .banner{position:sticky;top:8px;z-index:5;display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 8px 12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--ct-danger);border-left-width:5px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
 .banner .i{color:var(--ct-danger);margin-top:2px}
 .banner div{flex:1;min-width:0;font-size:14.5px;overflow-wrap:anywhere}
@@ -155,7 +155,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .rsub{font-size:13px;color:var(--text2)}
 
 /* status card */
-.status{display:grid;grid-template-columns:auto 1fr;gap:12px 22px;align-items:center}
+.status{display:flex;flex-direction:column;gap:12px}
+/* Top row: room temperature, target, mode and Apply schedule; wraps on narrow cards. */
+.strow{display:flex;align-items:center;flex-wrap:wrap;gap:14px 24px}
+.strow .apply{margin-left:auto}
 .big{font-size:44px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .big small{font-size:18px;font-weight:600;color:var(--text2);margin-left:2px}
 .big+.cap{margin-top:6px}
@@ -176,9 +179,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .subh{margin:20px 0 12px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;font-weight:700}
 .subfield{margin:12px 0 0 36px;max-width:240px}
 .subfield .in:disabled{opacity:.5}
-.ctrls{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.ctrls{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center}
 .chips{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
-@media (max-width:520px){.status{grid-template-columns:1fr}}
 
 /* save bar */
 #saveRoot{display:contents}
@@ -1824,7 +1826,7 @@ function statusHtml(t){
     : away
     ? `<span class="schnow"><i style="background:${esc(a.schedule_color || "var(--text2)")}"></i>Away: <b>${esc(a.schedule_mode || "Away")}</b> until ${a.room_owners?.length && t.options.home_on_return !== false ? "a room owner is back" : "you turn Away off"}</span>`
     : `<span class="schnow"><i style="background:${esc(a.schedule_color || "var(--text2)")}"></i>${src}: <b>${esc(a.schedule_mode || "—")}</b>${a.next_switch ? " until " + esc(fmtNext(a.next_switch)) : ""}</span>`;
-  return `<div><div class="big">${fmtT(a.current_temperature)}<small>°C</small></div><div class="cap">Room temperature</div></div>
+  return `<div class="strow"><div><div class="big">${fmtT(a.current_temperature)}<small>°C</small></div><div class="cap">Room temperature</div></div>
     <div class="ctrls">
       <div class="stepper${ov ? "" : " locked"}" role="group" aria-label="Target temperature">
         <button class="iconbtn" data-act="target" data-delta="-1" aria-label="Lower target" ${lock}>${svg(P.minus)}</button>
@@ -1833,11 +1835,12 @@ function statusHtml(t){
       <div class="seg${ov ? "" : " locked"}" role="group" aria-label="Mode">
         ${modes.map(m => `<button data-act="mode" data-mode="${m}" aria-pressed="${mode === m}" ${lock}>${svg(P[{ auto:"auto", heat:"heat", cool:"snow", off:"power" }[m]])}${MODE_LABEL[m]}</button>`).join("")}</div>
     </div>
+    ${t.entities.apply_schedule ? `<button class="btn apply" data-act="apply-schedule" title="Turn Override and Away off and apply the current period now, including the A/C's mode, setpoint and fan">${svg(P.sync)}Apply schedule</button>` : ""}
+    </div>
     <div class="ovline">
       <button class="ovsw" data-act="override" role="switch" aria-checked="${ov}" ${ovEnt ? "" : "disabled"}><span class="knob" aria-hidden="true"></span>Override</button>
       ${showAway ? `<button class="ovsw away" data-act="away" role="switch" aria-checked="${away}" title="${away ? "Turn off when someone is back, to resume the schedule" : "Turn on when nobody is in the room, to use the Away temperature until you turn it off"}"><span class="knob" aria-hidden="true"></span>Away</button>` : ""}
       ${sched}
-      ${t.entities.apply_schedule ? `<button class="btn sm" style="margin-left:auto" data-act="apply-schedule" title="Turn Override and Away off and apply the current period now, including the A/C's mode, setpoint and fan">${svg(P.sync)}Apply schedule</button>` : ""}
     </div>
     ${masterOff ? `<p class="hint" style="grid-column:1/-1;margin:0">The master heating switch is off, so heating is kept off${t.options.ac_entity ? " (the A/C may still cool)" : ""}. Settings can still be changed.</p>` : ""}
     <div class="chips">
