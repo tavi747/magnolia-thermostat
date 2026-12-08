@@ -1918,15 +1918,11 @@ function renderSettings(head, body, backBtn){
           <input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}"><p class="hint" id="sh-ac_cool_above"></p></div>
       </div></li>
     <li class="row">${rowHead("timer", "Pause between A/C commands", "ac_command_delay")}
-      <div class="grid2">
-        <div class="field"><label class="l" for="s-ac-delay">Pause (seconds, ${AC_DELAY.min}–${AC_DELAY.max})</label>
-          <input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}"><p class="hint" id="sh-ac_command_delay"></p></div>
-      </div></li>
+      <div class="field"><label class="l" for="s-ac-delay">Pause (seconds, ${AC_DELAY.min}–${AC_DELAY.max})</label>
+          <input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}"><p class="hint" id="sh-ac_command_delay"></p></div></li>
     <li class="row">${rowHead("sync", "Wait after a restart", "ac_startup_delay")}
-      <div class="grid2">
-        <div class="field"><label class="l" for="s-ac-startup">Wait (minutes, ${AC_STARTUP.min}–${AC_STARTUP.max})</label>
-          <input class="in" id="s-ac-startup" type="number" inputmode="numeric" step="1" min="${AC_STARTUP.min}" max="${AC_STARTUP.max}" data-bind="s.num" data-key="ac_startup_delay" value="${esc(d.ac_startup_delay)}"><p class="hint" id="sh-ac_startup_delay"></p></div>
-      </div></li></ul>`;
+      <div class="field"><label class="l" for="s-ac-startup">Wait (minutes, ${AC_STARTUP.min}–${AC_STARTUP.max})</label>
+          <input class="in" id="s-ac-startup" type="number" inputmode="numeric" step="1" min="${AC_STARTUP.min}" max="${AC_STARTUP.max}" data-bind="s.num" data-key="ac_startup_delay" value="${esc(d.ac_startup_delay)}"><p class="hint" id="sh-ac_startup_delay"></p></div></li></ul>`;
   // Weekly Schedule: temperatures and the week. Override Calendar. Profiles: the day profiles.
   panels.week = d.schedule ? sch.html() : "";
   panels.overrides = d.schedule ? sch.ovHtml() : "";
