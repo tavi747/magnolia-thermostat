@@ -154,8 +154,9 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .rname{font-weight:600;font-size:16px}
 .rsub{font-size:13px;color:var(--text2)}
 
-/* status card */
+/* status tab */
 .status{display:flex;flex-direction:column;gap:16px}
+.status.plain{padding:18px 2px 8px}
 .status .cap{font-size:12.5px}
 .stop{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 24px;align-items:start}
 .room .cap{margin-bottom:8px}
@@ -566,6 +567,7 @@ const MEASURE_GROUPS = [
 const measuresOf = g => INPUTS.filter(i => i.group === g);
 // The thermostat page's tabs. Measurement tabs use the INPUTS groups as their ids.
 const TABS = [
+  { id:"status", label:"Status" },
   { id:"general", label:"General" },
   { id:"inputs", label:"Inputs" },
   { id:"floor", label:"U/H Measurements", title:"Underfloor heating measurements" },
@@ -666,7 +668,7 @@ const P = {
 };
 
 /* ---------- state ---------- */
-const S = { data:null, loading:true, loadErr:null, sel:null, view:"thermo", tab:"general", stab:"general", sdraft:null, screen:"list", q:"", error:null, busy:false, draft:null, sheet:null, pending:{} };
+const S = { data:null, loading:true, loadErr:null, sel:null, view:"thermo", tab:"status", stab:"general", sdraft:null, screen:"list", q:"", error:null, busy:false, draft:null, sheet:null, pending:{} };
 const hass = () => host._hass;
 const st = id => (id && hass()?.states?.[id]) || null;
 const thermo = id => S.data?.thermostats.find(t => t.entry_id === id) || null;
@@ -1613,9 +1615,10 @@ function renderDetail(){
   // the draft, the focus and the hints without a redraw.
   const panels = {};
 
-  // General: status, name & area, master switch, devices.
-  let g = `<div class="sechead"><h3>Status</h3></div><div class="card"><div class="status" id="statusCard">${statusHtml(t)}</div></div>`;
-  g += `<div class="sechead"><h3>Name &amp; area</h3></div><div class="card"><div class="grid2">
+  // Status: the live state and controls, straight on the page (no card).
+  panels.status = `<div class="status plain" id="statusCard">${statusHtml(t)}</div>`;
+  // General: name & area, room owners, master switch, devices.
+  let g = `<div class="sechead"><h3>Name &amp; area</h3></div><div class="card"><div class="grid2">
       <div class="field"><label class="l" for="f-name">Name</label><input class="in" id="f-name" data-bind="name" value="${esc(d.name)}" autocomplete="off"><p class="hint" id="h-name"></p></div>
       <div class="field"><label class="l" for="f-area">Area</label>${areaSelect("f-area", "area", d.area_id)}</div>
     </div></div>`;
