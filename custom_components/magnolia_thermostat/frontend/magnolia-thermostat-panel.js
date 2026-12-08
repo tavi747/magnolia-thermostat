@@ -83,7 +83,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .brand .iconbtn{margin-left:-8px}
 .mark{width:32px;height:32px;border-radius:10px;background:var(--ct-heat);color:#fff;display:grid;place-items:center}
 .mark .i{width:18px;height:18px}
-.brand .settings{margin:0 -8px 0 auto;color:var(--text2)}
+.brand .settings{margin:0 0 0 auto;color:var(--text2)}
+.brand .settings,.brand .railbtn{color:var(--text2)}
+.brand .railbtn{margin:0 -8px 0 0}
+.brand .railbtn:hover{color:var(--text)}
 .brand .settings:hover{color:var(--text)}
 .brand .settings[aria-current="true"]{background:var(--ct-soft2);color:var(--accent)}
 .brand h1{margin:0;font-size:20px;line-height:1.2;letter-spacing:-.02em;font-weight:700}
@@ -214,6 +217,20 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 #wrap[data-wide="1"] .stage{display:grid;grid-template-columns:minmax(290px,340px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 #wrap[data-wide="1"] .screen{min-height:0;position:relative;inset:auto;transform:none!important;visibility:visible!important;box-shadow:none!important}
 #wrap[data-wide="1"] #railScreen{border-right:1px solid var(--line)}
+#wrap[data-wide="0"] .railbtn{display:none}
+#wrap[data-wide="1"] .stage{transition:grid-template-columns .25s var(--ease)}
+/* Collapsed rail: a strip of status dots; the list's own controls stay reachable. */
+#wrap[data-wide="1"][data-rail="0"] .stage{grid-template-columns:68px minmax(0,1fr)}
+#wrap[data-wide="1"][data-rail="0"] .rhead{padding:10px 12px 4px}
+#wrap[data-wide="1"][data-rail="0"] .brand{flex-direction:column;gap:4px;margin:0}
+#wrap[data-wide="1"][data-rail="0"] .brand .iconbtn{margin:0}
+#wrap[data-wide="1"][data-rail="0"] .railbtn{order:-1}
+#wrap[data-wide="1"][data-rail="0"] :is(.mark,.brand h1,.search,.sect,.dtxt,.dev .chev,.rfoot .lbl){display:none}
+#wrap[data-wide="1"][data-rail="0"] .devlist{margin:0 8px}
+#wrap[data-wide="1"][data-rail="0"] .dev{justify-content:center;min-height:48px;padding:8px 0}
+#wrap[data-wide="1"][data-rail="0"] .dev[aria-current="true"]::before{top:12px;bottom:12px}
+#wrap[data-wide="1"][data-rail="0"] .rfoot{padding:10px 8px calc(12px + var(--sb))}
+#wrap[data-wide="1"][data-rail="0"] .rfoot .btn{padding:0}
 #wrap[data-wide="1"] .back{display:none}
 #wrap[data-wide="1"] .dhead{padding:18px 28px 16px;display:flex;align-items:flex-start;gap:16px;justify-content:space-between;background:transparent}
 #wrap[data-wide="1"] .dtop{flex:1;min-width:0;padding-left:0}
@@ -445,7 +462,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 }`;
 
 const PANEL_HTML = `
-<div id="wrap" data-wide="0">
+<div id="wrap" data-wide="0" data-rail="1">
 <div class="app" id="app" data-busy="0">
   <div class="busybar" aria-hidden="true"></div>
   <main class="stage" id="stage" data-screen="list">
@@ -456,6 +473,7 @@ const PANEL_HTML = `
           <div class="mark"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/></svg></div>
           <h1>Thermostats<small>Magnolia Thermostat</small></h1>
           <button class="iconbtn settings" id="settingsBtn" data-act="settings" aria-label="Settings" title="Settings"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          <button class="iconbtn railbtn" id="railBtn" data-act="rail" aria-controls="railScreen" aria-expanded="true" aria-label="Collapse list" title="Collapse list"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/><path id="railChev" d="M16 9.5l-2.5 2.5 2.5 2.5"/></svg></button>
         </div>
         <div class="search">
           <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
@@ -464,8 +482,8 @@ const PANEL_HTML = `
         </div>
       </div>
       <div class="scroll"><div id="railList"></div></div>
-      <div class="rfoot"><button class="btn tonal" data-act="new">
-        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New thermostat</button></div>
+      <div class="rfoot"><button class="btn tonal" data-act="new" aria-label="New thermostat" title="New thermostat">
+        <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">New thermostat</span></button></div>
     </section>
     <section class="screen" id="detailScreen" aria-label="Details">
       <header class="dhead" id="dhead"></header>
@@ -583,6 +601,9 @@ function mount(host, root){
 const $ = (s, r=root) => r.querySelector(s);
 const wrap = $("#wrap");
 const isWide = () => wrap.dataset.wide === "1";
+const RAIL_KEY = "magnolia_thermostat.rail_collapsed";
+// The collapsed list only shows on wide screens; narrow screens keep the full list.
+const railCollapsed = () => isWide() && wrap.dataset.rail === "0";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api = (m, p, b) => host._hass.callApi(m, p, b);
 const errMsg = e => (e && e.body && e.body.message) || (e && e.message) || "Something went wrong";
@@ -1477,15 +1498,15 @@ function renderRail(){
   $("#settingsBtn").setAttribute("aria-current", S.view === "settings" ? "true" : "false");
   if (S.loading) { el.innerHTML = `<div style="padding:16px 14px">${'<div class="skel"></div>'.repeat(3)}</div>`; return; }
   if (S.loadErr) { el.innerHTML = `<div class="none">Could not load thermostats.<br>${esc(S.loadErr)}<br><br><button class="btn" data-act="retry">Retry</button></div>`; return; }
-  const q = S.q.trim().toLowerCase();
+  const mini = railCollapsed(), q = mini ? "" : S.q.trim().toLowerCase();
   const list = S.data.thermostats.filter(t => !q || t.title.toLowerCase().includes(q) || areaName(t.area_id).toLowerCase().includes(q));
   let h = `<h2 class="sect">Rooms</h2>`;
   if (!list.length) h += `<div class="none">${q ? "No thermostat matches &ldquo;" + esc(S.q) + "&rdquo;" : "No thermostats yet."}</div>`;
   else h += `<ul class="devlist" role="list">` + list.map(t => {
     const s = statusOf(t);
-    return `<li><button class="dev" data-act="select" data-id="${esc(t.entry_id)}" ${S.view === "thermo" && S.sel === t.entry_id ? 'aria-current="true"' : ""}>
+    return `<li><button class="dev" data-act="select" data-id="${esc(t.entry_id)}" ${mini ? `aria-label="${esc(t.title)}" title="${esc(t.title + " · " + railSub(t))}"` : ""} ${S.view === "thermo" && S.sel === t.entry_id ? 'aria-current="true"' : ""}>
       <span class="dot st-${s}" data-dot="${esc(t.entry_id)}" role="img" aria-label="${esc(statusLabel(s))}"></span>
-      <span class="dtxt"><span class="dname">${hl(t.title, S.q.trim())}</span><span class="dsub" data-railsub="${esc(t.entry_id)}">${esc(railSub(t))}</span></span>
+      <span class="dtxt"><span class="dname">${hl(t.title, q ? S.q.trim() : "")}</span><span class="dsub" data-railsub="${esc(t.entry_id)}">${esc(railSub(t))}</span></span>
       ${svg(P.chev, "chev")}</button></li>`;
   }).join("") + `</ul>`;
   el.innerHTML = h + `<div style="height:12px"></div>`;
@@ -2124,6 +2145,18 @@ function openSettings(){
   if (!isWide()) S.screen = "detail";
   render(); $("#dscroll").scrollTop = 0;
 }
+function applyRail(){
+  const open = wrap.dataset.rail !== "0", b = $("#railBtn"), label = open ? "Collapse list" : "Expand list";
+  b.setAttribute("aria-expanded", String(open)); b.setAttribute("aria-label", label); b.title = label;
+  $("#railChev").setAttribute("d", open ? "M16 9.5l-2.5 2.5 2.5 2.5" : "M13.5 9.5l2.5 2.5-2.5 2.5");
+}
+function setRail(open){
+  wrap.dataset.rail = open ? "1" : "0";
+  try { localStorage.setItem(RAIL_KEY, open ? "0" : "1"); } catch (_) { /* private mode */ }
+  applyRail(); renderRail();
+}
+try { if (localStorage.getItem(RAIL_KEY) === "1") wrap.dataset.rail = "0"; } catch (_) { /* private mode */ }
+applyRail();
 function goBack(){ if (S.screen !== "detail") return; S.screen = "list"; render(); }
 
 /* ---------- actions ---------- */
@@ -2132,6 +2165,7 @@ const ACT = {
   "back": goBack,
   "retry": initialLoad,
   "dismiss": () => { S.error = null; render(); },
+  "rail": () => setRail(wrap.dataset.rail === "0"),
   "menu": () => host.dispatchEvent(new Event("hass-toggle-menu", { bubbles:true, composed:true })),
   "settings": openSettings,
   "fold-sec": el => setSectionFold(el, el.getAttribute("aria-expanded") !== "false"),
@@ -2356,7 +2390,12 @@ function fitHeight(){
   const h = Math.round(innerHeight - Math.max(0, host.getBoundingClientRect().top));
   if (h > 200) { const v = h + "px"; if (host.style.height !== v) host.style.height = v; }
 }
-function measure(){ fitHeight(); wrap.dataset.wide = host.clientWidth >= 760 ? "1" : "0"; applyScreen(); }
+function measure(){
+  fitHeight();
+  const w = host.clientWidth >= 760 ? "1" : "0", flip = wrap.dataset.wide !== w;
+  wrap.dataset.wide = w; applyScreen();
+  if (flip && wrap.dataset.rail === "0" && started && !S.loading) renderRail();
+}
 return {
   onHass(){ if (!started) { started = true; initialLoad(); } else updateLive(); },
   // Home Assistant sets the route on every navigation to this panel.

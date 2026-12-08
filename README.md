@@ -249,7 +249,7 @@ All options can be set in the card's visual editor.
 
 ## Thermostats page
 
-The **Thermostats** page in the sidebar is visible to administrators. It lists every thermostat with its current state. For each one, you can:
+The **Thermostats** page in the sidebar is visible to administrators. It lists every thermostat with its current state. On a wide screen, the button at the top of the list collapses it to a strip of status dots (hover one for its room) and expands it again; the page remembers your choice. For each one, you can:
 
 - see the room temperature, change the target temperature, and switch between its modes (Auto, Heat, Cool, Off)
 - turn Override and [Away](#away) on or off, and apply the schedule
