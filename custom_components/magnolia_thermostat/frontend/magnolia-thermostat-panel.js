@@ -664,8 +664,6 @@ const PARAMS = {
   ac_restart_delay: { min:2, max:60, step:1, def:5 },
   ac_min_run: { min:1, max:5, step:1, def:2 },
 };
-const MIN_RUN_HINT = "Compressor protection: once started, the A/C runs at least this long before it is switched off.";
-const RESTART_HINT = "Compressor protection: after the A/C goes off (for example when a window opens), it is switched on again no sooner than this.";
 // Which devices the thermostat may use, and the input each one needs.
 const DEVICES = [
   { key:"floor_enabled", needs:"heater_entity", label:"Underfloor heating", hint:"Heat with the underfloor heating relay." },
@@ -723,6 +721,7 @@ const P = {
   open:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   snow:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
   auto:'<path d="M12 3c1 3 4.5 4.5 4.5 9a4.5 4.5 0 0 1-4.5 4.5"/><path d="M12 16.5V21M9 19l3-2.5 3 2.5"/><path d="M7.5 9.5L12 12"/>',
+  band:'<path d="M3 7.5h18M3 16.5h18" stroke-dasharray="2 2.5"/><path d="M3 13l4.5-5.5L12 16l4.5-8.5L21 13"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
   timer:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/>',
   cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/>',
@@ -1776,18 +1775,18 @@ function renderDetail(){
         : "Turn on when the room has underfloor heating and an A/C, and you have helpers that add up their power and energy."}</span></span></label></div>`;
   if (d.options.totals_enabled) panels.total += `<ul class="rows flat" role="list">${measuresOf("total").map(inputRow).join("")}</ul>`;
 
-  panels.hysteresis = `<div class="flat"><div class="grid2">
-      <div class="field">${helpLabel("p-deviation", "Deviation (°C)", "deviation")}
-        <input class="in" id="p-deviation" type="number" inputmode="decimal" data-bind="param" data-key="deviation" min="0.1" max="5" step="0.1" value="${esc(d.options.deviation)}"><p class="hint" id="h-deviation"></p></div>
-      <div class="field">${helpLabel("p-window_grace", "Window grace time (s)", "window_grace")}
-        <input class="in" id="p-window_grace" type="number" inputmode="numeric" data-bind="param" data-key="window_grace" min="0" max="3600" step="1" value="${esc(d.options.window_grace)}"><p class="hint" id="h-window_grace"></p></div>
-      <div class="field">${helpLabel("p-cool_offset", "Cooling offset (°C, A/C)", "cool_offset")}
-        <input class="in" id="p-cool_offset" type="number" inputmode="decimal" data-bind="param" data-key="cool_offset" min="0.5" max="10" step="0.1" value="${esc(d.options.cool_offset)}"><p class="hint" id="h-cool_offset">In Auto, the A/C cools to the target plus this offset.</p></div>
-      <div class="field">${helpLabel("p-ac_restart_delay", "A/C restart delay (min)", "ac_restart_delay")}
-        <input class="in" id="p-ac_restart_delay" type="number" inputmode="numeric" data-bind="param" data-key="ac_restart_delay" min="2" max="60" step="1" value="${esc(d.options.ac_restart_delay)}"><p class="hint" id="h-ac_restart_delay">${esc(RESTART_HINT)}</p></div>
-      <div class="field">${helpLabel("p-ac_min_run", "A/C minimum run time (min)", "ac_min_run")}
-        <input class="in" id="p-ac_min_run" type="number" inputmode="numeric" data-bind="param" data-key="ac_min_run" min="1" max="5" step="1" value="${esc(d.options.ac_min_run)}"><p class="hint" id="h-ac_min_run">${esc(MIN_RUN_HINT)}</p></div>
-    </div><p class="hint" id="bandHint" style="margin:0"></p></div>`;
+  // One row per parameter, like the other tabs: icon, name and ? bubble, then the field.
+  const paramRow = (key, icon, name, mode, help, cls = "") => {
+    const p = PARAMS[key];
+    return `<li class="row">${rowHead(icon, name, help, { cls, forId:"p-" + key })}
+      <input class="in" id="p-${key}" type="number" inputmode="${mode}" data-bind="param" data-key="${key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${esc(d.options[key])}"><p class="hint" id="h-${key}"></p></li>`;
+  };
+  panels.hysteresis = `<p class="hint lead" id="bandHint"></p><ul class="rows flat" role="list">
+    ${paramRow("deviation", "band", "Deviation (°C)", "decimal", "deviation", "heat")}
+    ${paramRow("window_grace", "window", "Window grace time (s)", "numeric", "window_grace")}
+    ${paramRow("cool_offset", "snow", "Cooling offset (°C, A/C)", "decimal", "cool_offset", "cool")}
+    ${paramRow("ac_restart_delay", "sync", "A/C restart delay (min)", "numeric", "ac_restart_delay")}
+    ${paramRow("ac_min_run", "timer", "A/C minimum run time (min)", "numeric", "ac_min_run")}</ul>`;
 
   // Weekly Schedule and Override Calendar: the global schedule, or this thermostat's own (which then takes precedence).
   panels.week = `<div class="sechead"><h3>Schedule</h3></div><div class="card"><label class="cbrow" for="f-custom">
@@ -2348,9 +2347,9 @@ function updateDraftUi(){
   for (const k of ["deviation", "window_grace", "name"]) {
     const h = $("#h-" + k); if (h) h.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : "";
   }
-  const mh = $("#h-ac_min_run"); if (mh) mh.innerHTML = errs.ac_min_run ? `<span class="bad">${esc(errs.ac_min_run)}</span>` : esc(MIN_RUN_HINT);
-  const rh = $("#h-ac_restart_delay"); if (rh) rh.innerHTML = errs.ac_restart_delay ? `<span class="bad">${esc(errs.ac_restart_delay)}</span>` : esc(RESTART_HINT);
-  const ch = $("#h-cool_offset"); if (ch) ch.innerHTML = errs.cool_offset ? `<span class="bad">${esc(errs.cool_offset)}</span>` : "In Auto, the A/C cools to the target plus this offset.";
+  const mh = $("#h-ac_min_run"); if (mh) mh.innerHTML = errs.ac_min_run ? `<span class="bad">${esc(errs.ac_min_run)}</span>` : "";
+  const rh = $("#h-ac_restart_delay"); if (rh) rh.innerHTML = errs.ac_restart_delay ? `<span class="bad">${esc(errs.ac_restart_delay)}</span>` : "";
+  const ch = $("#h-cool_offset"); if (ch) ch.innerHTML = errs.cool_offset ? `<span class="bad">${esc(errs.cool_offset)}</span>` : "";
   const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature, !!(d.text.ac_entity || "").trim());
   // The A/C input is active only while A/C heating or cooling is checked in Devices.
   const acUsed = acOn(d);
