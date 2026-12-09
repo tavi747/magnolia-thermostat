@@ -17,6 +17,9 @@ const STATES = {
   "person.ana": person("person.ana", "Ana", "home", ["device_tracker.ana_phone"]),
   "person.bob": person("person.bob", "Bob", "unknown", []),
   "person.cleo": person("person.cleo", "Cleo", "unknown", []),
+  "binary_sensor.window": { entity_id:"binary_sensor.window", state:"off", attributes:{ friendly_name:"Window" } },
+  "sensor.temp": { entity_id:"sensor.temp", state:"21.5", attributes:{ friendly_name:"Temperature", unit_of_measurement:"°C" } },
+  "switch.floor": { entity_id:"switch.floor", state:"on", attributes:{ friendly_name:"Floor" } },
 };
 const STATE = {
   thermostats: [{ entry_id:"t1", title:"Bedroom", loaded:true, area_id:null, device_id:null, entities:{},
@@ -101,6 +104,30 @@ test("once removed and saved, an owner without a tracker is no longer offered", 
     await root.locator("#tab-general").click();
     await root.locator('input[data-eid="person.ana"]').waitFor();
     assert.equal(await root.locator('input[data-eid="person.bob"]').count(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the person-only label stays off the Inputs rows", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport:{ width:1200, height:900 } });
+    await page.setContent("<!DOCTYPE html><html><body></body></html>");
+    await page.addScriptTag({ content: PANEL });
+    await page.evaluate(({ states, state }) => {
+      const el = document.createElement("magnolia-thermostat-panel");
+      document.body.appendChild(el);
+      el.hass = { states, themes:{}, callApi: async () => JSON.parse(JSON.stringify(state)), callService: async () => {} };
+    }, { states:STATES, state:STATE });
+    const root = page.locator("magnolia-thermostat-panel");
+    await root.locator("#tab-inputs").click();
+    const chip = key => root.locator(`[data-live="${key}"]`);
+    await chip("window_entity").waitFor();
+    assert.equal(await chip("window_entity").innerText(), "off");
+    assert.equal(await chip("temperature_entity").innerText(), "21.5 °C");
+    assert.equal(await chip("heater_entity").innerText(), "on");
+    assert.doesNotMatch(await root.locator("#tp-inputs").innerText(), /No tracker/);
   } finally {
     await browser.close();
   }

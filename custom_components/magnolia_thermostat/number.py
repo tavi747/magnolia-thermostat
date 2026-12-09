@@ -51,6 +51,7 @@ from .const import (
     signal_settings,
 )
 from .data import MagnoliaThermostatConfigEntry, remove_stale_entity
+from .devices import in_use
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -138,7 +139,7 @@ async def async_setup_entry(
     """Set up the parameter numbers for a thermostat."""
     entities = []
     for description in PARAMETERS:
-        if description.needs is None or entry.options.get(description.needs):
+        if description.needs is None or in_use(entry.options, description.needs):
             entities.append(ParameterNumber(entry, description))
         else:
             remove_stale_entity(hass, Platform.NUMBER, entry.entry_id, description.key)

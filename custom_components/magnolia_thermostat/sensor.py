@@ -30,6 +30,7 @@ from .const import (
     TOTAL_SENSOR_KEYS,
 )
 from .data import MagnoliaThermostatConfigEntry
+from .devices import in_use
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -101,12 +102,12 @@ async def async_setup_entry(
     entry: MagnoliaThermostatConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add a sensor for each measurement input that is configured."""
+    """Add a sensor for each measurement input that is configured and whose device is in use."""
     totals = bool(entry.options.get(CONF_TOTALS))
     configured = [
         d
         for d in MEASUREMENTS
-        if entry.options.get(d.option) and (totals or d.option not in TOTAL_SENSOR_KEYS)
+        if in_use(entry.options, d.option) and (totals or d.option not in TOTAL_SENSOR_KEYS)
     ]
 
     # Remove the sensors of inputs that were cleared, so they don't linger

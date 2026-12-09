@@ -214,6 +214,10 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .info b{color:var(--text)}
 .info .sdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 .info.warn{color:var(--ct-warn-text)}
+/* no device checked: the explanation, then the offer to delete the thermostat */
+.nodev{flex-direction:column;align-items:stretch;margin:12px 0 0}
+.nodev .ntop{display:flex;gap:10px;align-items:flex-start}
+.nodev .btn{align-self:flex-start;margin-left:26px}
 .diags{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .diag{min-width:0;padding:12px 14px;border-radius:12px;background:var(--ct-field)}
 .dn{display:flex;align-items:center;gap:6px;font-size:14px}
@@ -661,19 +665,26 @@ const SET_TABS = [
 ];
 // The A/C input is used only while A/C heating or A/C cooling is checked in Devices.
 const acOn = d => d.options.ac_heat_enabled !== false || d.options.ac_cool_enabled !== false;
+// Whether any room uses an A/C. Without one, the A/C-only Settings (master cool switch, the pause
+// between A/C commands, the wait after a restart, each temperature's fan and light) are hidden.
+const anyAc = data => (data?.thermostats || []).some(t => !!t.options.ac_entity && acOn(t));
 // Totals are used only while their checkbox is on.
 // So are the A/C input and the A/C measurements, which need A/C heating or cooling.
 const AC_KEYS = ["ac_entity", "ac_light_entity"];
+// The underfloor heating relay and the wall thermostat's request, which only the relay uses.
+const FLOOR_KEYS = ["heater_entity", "thermostat_request_entity"];
 const floorOn = d => d.options.floor_enabled !== false;
 const inactive = (i, d) => (i.group === "total" && !d.options.totals_enabled)
   || ((AC_KEYS.includes(i.key) || i.group === "ac") && !acOn(d))
-  || (i.group === "floor" && !floorOn(d));
-// Measurement tabs are disabled while their device is unchecked under Devices, and the
-// Override Calendar while Custom schedule is off. `back` is where a disabled current tab goes.
+  || ((FLOOR_KEYS.includes(i.key) || i.group === "floor") && !floorOn(d));
+// The A/C's own settings on the Hysteresis tab: hidden (and kept as saved) while the A/C is unchecked.
+const AC_PARAMS = ["cool_offset", "ac_restart_delay", "ac_min_run"];
+// Measurement tabs are hidden while their device is unchecked under Devices (`hide`), and the
+// Override Calendar is disabled while Custom schedule is off. `back` is where a disabled current tab goes.
 const AC_OFF = "Check A/C heating or A/C cooling under Devices, on the General tab, to use it.";
 const TAB_NEEDS = {
-  floor: { on:floorOn, why:"Check Underfloor heating under Devices, on the General tab, to use it." },
-  ac: { on:acOn, why:AC_OFF },
+  floor: { on:floorOn, hide:true, why:"Check Underfloor heating under Devices, on the General tab, to use it." },
+  ac: { on:acOn, hide:true, why:AC_OFF },
   overrides: { on:d => !!d.custom, back:"week", why:"This thermostat follows the global override calendar in Settings. Turn on Custom schedule on the Weekly Schedule tab to give it its own." },
 };
 const tabOff = (id, d) => !!d && !!TAB_NEEDS[id] && !TAB_NEEDS[id].on(d);
@@ -697,6 +708,9 @@ const DEVICES = [
 const trvOn = d => d.options.trv_enabled !== false;
 const TRV_OFF = "Check Radiator valves under Devices, on the General tab, to use them.";
 const TRV_SHOW = "Check to set up radiator valves on the Inputs tab and their offset on the Hysteresis tab.";
+// What checking a device shows, while it is unchecked and its settings are hidden.
+const FLOOR_SHOW = "Check to set up the underfloor heating relay on the Inputs tab, and its measurements.";
+const AC_SHOW = "Check to set up the A/C on the Inputs tab, its settings on the Hysteresis tab, and its measurements.";
 // The radiator valves of a draft, as they would be saved: filled in, each once.
 const trvList = d => [...new Set((d.trvs || []).map(v => (v || "").trim()).filter(Boolean))];
 // How the thermostat drives the A/C.
@@ -778,7 +792,8 @@ function climateOf(t){ return st(t?.entities?.climate); }
 function statusOf(t){
   const c = climateOf(t);
   if (!t.loaded || !c || c.state === "unavailable") return "warn";
-  if (INPUT_ROWS.some(i => { if (i.optional && !t.options[i.key]) return false; const s = st(t.options[i.key]); return !s || ["unavailable","unknown"].includes(s.state); })) return "warn";
+  // An input of an unchecked device (kept as saved, but not used) doesn't need attention.
+  if (INPUT_ROWS.some(i => { if ((i.optional && !t.options[i.key]) || inactive(i, t)) return false; const s = st(t.options[i.key]); return !s || ["unavailable","unknown"].includes(s.state); })) return "warn";
   if ((t.options.trv_entities || []).some(eid => { const s = st(eid); return !s || ["unavailable","unknown"].includes(s.state); })) return "warn";
   if (c.state === "off") return "off";
   return { heating:"heat", cooling:"cool" }[c.attributes.hvac_action] || "ok";
@@ -806,8 +821,6 @@ function liveInput(eid){
   if (!eid) return { text:"not set", st:"" };
   const s = st(eid);
   if (!s) return { text:"missing", st:"missing" };
-  // Nobody can tell where they are, so Away waits until a tracker is back or they are removed.
-  if (!hasTracker(s)) return { text:"No tracker · Away paused", st:"unknown" };
   const u = s.attributes.unit_of_measurement;
   return { text: u ? `${s.state} ${u}` : s.state, st: s.state };
 }
@@ -839,7 +852,7 @@ function draftErrors(d){
   const e = {};
   if (!d.name.trim()) e.name = "A name is required.";
   for (const i of INPUTS) { const err = !inactive(i, d) && inputError(i, d.text[i.key]); if (err) e[i.key] = err; }
-  for (const [k, p] of Object.entries(PARAMS)) { if (k === "trv_offset" && !trvOn(d)) continue; const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
+  for (const [k, p] of Object.entries(PARAMS)) { if ((k === "trv_offset" && !trvOn(d)) || (AC_PARAMS.includes(k) && !acOn(d))) continue; const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
   const delay = num(d.options.away_delay);
   if (d.options.away_on_leave && (delay === null || !Number.isInteger(delay) || delay < AWAY_DELAY.min || delay > AWAY_DELAY.max)) e.away_delay = `Whole minutes, between ${AWAY_DELAY.min} and ${AWAY_DELAY.max}.`;
   if (trvOn(d)) (d.trvs || []).forEach((raw, i) => { const err = trvError(d, i); if (err) e["trv_" + i] = err; });
@@ -870,7 +883,12 @@ function draftChanges(d, t){
   // Unchecked with a line to fix: keep the saved valves.
   const trvBad = !trvOn(d) && d.trvs.some((_, i) => trvError(d, i));
   if (!trvBad && canon(d.trvs.map(v => (v || "").trim())) !== canon(t.options.trv_entities || [])) opts.trv_entities = trvList(d);
-  for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v !== num(t.options[k] ?? p.def)) opts[k] = v; }
+  for (const [k, p] of Object.entries(PARAMS)) {
+    const v = num(d.options[k]);
+    // Hidden with the A/C unchecked, and invalid: keep the saved value.
+    if (AC_PARAMS.includes(k) && !acOn(d) && (v === null || v < p.min || v > p.max)) continue;
+    if (v !== num(t.options[k] ?? p.def)) opts[k] = v;
+  }
   for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
   if (d.options.ac_control !== (t.options.ac_control === "on_off" ? "on_off" : "setpoint")) opts.ac_control = d.options.ac_control;
   if (d.custom !== !!t.options.custom_schedule) opts.custom_schedule = d.custom;
@@ -1133,7 +1151,7 @@ const sch = (() => {
       <div class="mtop"><label class="sdot pick" title="Change color"><input type="color" value="${m.color}" data-sx="color" data-k="${k}" aria-label="${nm} color"></label>${fixed ? `<span class="mname">${nm}</span>` : `<input class="mname" id="sch-nm-${k}" data-sx="name" data-k="${k}" value="${nm}" maxlength="40" aria-label="Temperature name">`}${fixed ? "" : `<button class="mdel" data-sa="delmode" data-k="${k}" aria-label="Delete ${nm}" title="Delete">×</button>`}</div>
       ${m.temp == null ? `<div class="mtemp none"><b>No heating</b><small>Heating and A/C off</small></div>`
         : `<div class="mtemp"><button data-sa="temp" data-k="${k}" data-d="-0.5" aria-label="Lower ${nm}">−</button><div class="val"><b>${m.temp.toFixed(1)}</b><span>°C</span></div><button data-sa="temp" data-k="${k}" data-d="0.5" aria-label="Raise ${nm}">+</button></div>`}
-      <div class="opts">
+      <div class="opts" ${anyAc(S.data) ? "" : "hidden"}>
         ${m.temp == null ? `<label class="opt dis" title="Off has no A/C fan speed">${svg(P.fan)}<select disabled aria-label="${nm} A/C fan"><option>—</option></select></label>`
           : `<label class="opt" title="A/C fan speed in this temperature's periods">${svg(P.fan)}<select data-sx="fan" data-k="${k}" aria-label="${nm} A/C fan">${FAN_LEVELS.map(([v, l]) => opt(v, l)).join("")}</select></label>`}
         <label class="opt" title="A/C panel light at the start of this temperature's periods">${svg(P.bulb)}<select data-sx="light" data-k="${k}" aria-label="${nm} A/C panel light">${LIGHT_STATES.map(([v, l]) => opt(v, v ? l.replace("Light ", "").replace(/^./, x => x.toUpperCase()) : "Unchanged")).join("")}</select></label>
@@ -1822,6 +1840,8 @@ function renderDetail(){
       <input type="checkbox" id="dv-${dv.key}" data-bind="device" data-key="${dv.key}" ${d.options[dv.key] !== false ? "checked" : ""}>
       <span class="rtxt"><span class="rname">${esc(dv.label)}</span><span class="rsub" id="dvh-${dv.key}">${esc(dv.hint)}</span></span></label>`).join("")}
     <p class="hint" id="h-devices" style="margin:10px 0 0"></p>
+    <div class="info warn nodev" id="noDevices" role="status" hidden><div class="ntop">${svg(P.alert)}<span><b>No device is checked.</b> This thermostat can&rsquo;t heat or cool the room: check the underfloor heating, the A/C or the radiator valves above. If the room no longer needs it, delete the thermostat.</span></div>
+      <button type="button" class="btn danger" data-act="delete">${svg(P.trash)}Delete thermostat</button></div>
     <div class="field" style="margin:14px 0 0">${helpLabel("f-ac_control", "A/C control", "ac_control")}
       <select class="in" id="f-ac_control" data-bind="acctl">${AC_CONTROLS.map(([v, l]) => `<option value="${v}" ${d.options.ac_control === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       <p class="hint" id="h-ac_control"></p></div></div>`;
@@ -1910,7 +1930,7 @@ function trvLive(eid){
 
 // A tab bar; `off(id)` disables a tab.
 function tabBar(tabs, current, label, off){
-  return `<div class="tabs" role="tablist" aria-label="${esc(label)}">${tabs.map(tb => `<button class="tab" role="tab" id="tab-${tb.id}" data-act="tab" data-tab="${tb.id}" aria-controls="tp-${tb.id}" aria-selected="${current === tb.id}" tabindex="${current === tb.id ? 0 : -1}"${off(tb.id) ? ` disabled aria-disabled="true" title="${esc(TAB_NEEDS[tb.id].why)}"` : tb.title ? ` title="${esc(tb.title)}"` : ""}>${esc(tb.label)}<span class="terr" aria-hidden="true"></span></button>`).join("")}</div>`;
+  return `<div class="tabs" role="tablist" aria-label="${esc(label)}">${tabs.map(tb => `<button class="tab" role="tab" id="tab-${tb.id}" data-act="tab" data-tab="${tb.id}" aria-controls="tp-${tb.id}" aria-selected="${current === tb.id}" tabindex="${current === tb.id ? 0 : -1}"${off(tb.id) ? ` disabled aria-disabled="true"${TAB_NEEDS[tb.id].hide ? " hidden" : ""} title="${esc(TAB_NEEDS[tb.id].why)}"` : tb.title ? ` title="${esc(tb.title)}"` : ""}>${esc(tb.label)}<span class="terr" aria-hidden="true"></span></button>`).join("")}</div>`;
 }
 // The tabs of the page shown now, and which of them are disabled.
 const pageTabs = () => S.view === "settings" ? SET_TABS : TABS;
@@ -1995,12 +2015,13 @@ function renderSettings(head, body, backBtn){
   if (S.error) h += `<div class="banner" role="alert">${svg(P.alert)}<div><strong>That didn&rsquo;t work</strong>${esc(S.error)}</div><button class="iconbtn" data-act="dismiss" aria-label="Dismiss error">${svg(P.x)}</button></div>`;
   const entityField = (id, cands, bind, value, placeholder) => `<input class="in mono" type="text" id="${id}" data-cands="${cands}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="${bind}" value="${esc(value)}" placeholder="${placeholder}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`;
   const panels = {};
+  const noAc = anyAc(S.data) ? "" : "hidden";
   // General: the master switches and the A/C's outdoor limits.
   panels.general = `<div class="sechead"><h3>Master switches</h3></div><ul class="rows" role="list">
     <li class="row">${rowHead("heat", "Master heat switch", "master_heat", { cls:"heat", chip:"data-slive", forId:"s-master" })}
       ${entityField("s-master", "master_entity", "s.master", d.master, "Not used (leave empty)")}
       <p class="hint" id="sh-master"></p></li>
-    <li class="row">${rowHead("snow", "Master cool switch", "master_cool", { cls:"cool", chip:"data-clive", forId:"s-coolmaster" })}
+    <li class="row" ${noAc}>${rowHead("snow", "Master cool switch", "master_cool", { cls:"cool", chip:"data-clive", forId:"s-coolmaster" })}
       ${entityField("s-coolmaster", "cool_master_entity", "s.coolmaster", d.coolMaster, "Not used (leave empty)")}
       <p class="hint" id="sh-coolMaster"></p></li>
     <li class="row" id="s-season-row">${rowHead("power", "Season", "season")}
@@ -2025,10 +2046,10 @@ function renderSettings(head, body, backBtn){
     <li class="row">${rowHead("snow", "A/C cools when outside is above", "outdoor_limits", { cls:"cool" })}
       <div class="field"><label class="l" for="s-cool-above">Outside temperature (°C)</label>
           ${spin(`<input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}">`, "A/C cools above")}<p class="hint" id="sh-ac_cool_above"></p></div></li>
-    <li class="row">${rowHead("timer", "Pause between A/C commands", "ac_command_delay")}
+    <li class="row" ${noAc}>${rowHead("timer", "Pause between A/C commands", "ac_command_delay")}
       <div class="field"><label class="l" for="s-ac-delay">Pause (seconds, ${AC_DELAY.min}–${AC_DELAY.max})</label>
           ${spin(`<input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}">`, "Pause between A/C commands")}<p class="hint" id="sh-ac_command_delay"></p></div></li>
-    <li class="row">${rowHead("sync", "Wait after a restart", "ac_startup_delay")}
+    <li class="row" ${noAc}>${rowHead("sync", "Wait after a restart", "ac_startup_delay")}
       <div class="field"><label class="l" for="s-ac-startup">Wait (minutes, ${AC_STARTUP.min}–${AC_STARTUP.max})</label>
           ${spin(`<input class="in" id="s-ac-startup" type="number" inputmode="numeric" step="1" min="${AC_STARTUP.min}" max="${AC_STARTUP.max}" data-bind="s.num" data-key="ac_startup_delay" value="${esc(d.ac_startup_delay)}">`, "Wait after a restart")}<p class="hint" id="sh-ac_startup_delay"></p></div></li></ul>`;
   // Weekly Schedule: temperatures and the week. Override Calendar. Profiles: the day profiles.
@@ -2127,7 +2148,9 @@ function statusHtml(t){
   const heatOffWhy = masterOff || a.heat_allowed !== false || mode === "cool" || mode === "off" ? ""
     : { switch:"The master heat switch in Settings is off", outdoor:a.outdoor_average != null ? "The average outdoor temperature is too warm to heat (see the heating limit in Settings)" : "It is too warm outside to heat (see the heating limit in Settings)", season:"The season in Settings isn't Heating" }[a.heat_source] || "";
   const modes = ["auto", "heat", "cool", "off"].filter(m => (a.hvac_modes || ["heat", "off"]).includes(m));
-  const ac = st(a.ac_entity || t.options.ac_entity), fan = ac?.attributes?.fan_mode;
+  // The A/C counts only while A/C heating or cooling is checked under Devices; it may cool only with A/C cooling.
+  const acUsed = !!t.options.ac_entity && acOn(t), mayCool = acUsed && t.options.ac_cool_enabled !== false;
+  const ac = acUsed ? st(a.ac_entity || t.options.ac_entity) : null, fan = ac?.attributes?.fan_mode;
   const acText = !ac ? "" : ["unavailable","unknown"].includes(ac.state) ? ac.state : ac.state === "off" ? "off" + whenText("restarts", a.ac_resume_at) : `${ac.state}${fan ? " · fan " + fan : ""}${a.ac_owned ? "" : " (by hand)"}${whenText("stops", a.ac_stop_at)}`;
   // Override off: the schedule sets target and mode, and the controls are locked.
   const ovEnt = a.override_entity || t.entities.override, ov = a.override === true, lock = !ov ? "disabled" : "";
@@ -2178,14 +2201,14 @@ function statusHtml(t){
         <span class="ttxt"><b>Manual override</b><small>${ov ? "Enabled" : "Disabled"}</small></span></button>
       ${t.entities.apply_schedule ? `<button class="btn apply" data-act="apply-schedule" title="Turn Override and Away off and apply the current period now, including the A/C's mode, setpoint and fan">${svg(P.sync)}Apply schedule</button>` : ""}</div>
     <div class="info">${svg(P.info)}<span>${info}</span></div>
-    ${masterOff ? `<div class="info warn">${svg(P.alert)}<span>The master heating switch is off, so heating is kept off${t.options.ac_entity ? " (the A/C may still cool)" : ""}. Settings can still be changed.</span></div>` : ""}
-    ${heatOffWhy ? `<div class="info warn">${svg(P.alert)}<span>${esc(heatOffWhy)}, so heating is kept off${t.options.ac_entity && a.cool_allowed ? " (the A/C may still cool)" : ""}.</span></div>` : ""}
+    ${masterOff ? `<div class="info warn">${svg(P.alert)}<span>The master heating switch is off, so heating is kept off${mayCool ? " (the A/C may still cool)" : ""}. Settings can still be changed.</span></div>` : ""}
+    ${heatOffWhy ? `<div class="info warn">${svg(P.alert)}<span>${esc(heatOffWhy)}, so heating is kept off${mayCool && a.cool_allowed ? " (the A/C may still cool)" : ""}.</span></div>` : ""}
     <hr class="sdiv">
     <div class="cap">System diagnostics</div>
     <div class="diags">
       ${diag("thermo", "Activity", act, { Heating:"heating", Cooling:"cooling" }[act] || "off")}
       ${diag("heat", "Heat demand", demand ? demand.state : "—", binSt(demand))}
-      ${cdemand ? diag("snow", "Cool demand", cdemand.state, binSt(cdemand)) : ""}
+      ${cdemand && acUsed ? diag("snow", "Cool demand", cdemand.state, binSt(cdemand)) : ""}
       ${ac ? diag("fan", "Air conditioning", acText, acSt) : ""}
       ${trvs.length && t.options.trv_enabled !== false ? diag("radiator", "Radiator valves", trvText, trvSt) : ""}
     </div>`;
@@ -2634,13 +2657,16 @@ function updateDraftUi(){
       : tg !== null && off !== null ? `The valves heat to <b>${fmtT(tg + off)} °C</b> with the current target of ${fmtT(tg)} °C.` : "";
   }
   { const po = $("#p-trv_offset"); if (po) { po.disabled = !trvUsed; const r = po.closest(".row"); if (r) { r.hidden = !trvUsed; r.classList.toggle("off", !trvs.length); } } }
-  const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature, !!(d.text.ac_entity || "").trim());
-  // The A/C input is active only while A/C heating or cooling is checked in Devices.
-  const acUsed = acOn(d);
-  for (const k of AC_KEYS) {
-    const inp = $("#in-" + k); if (inp) { inp.disabled = !acUsed; $("#row-" + k)?.classList.toggle("off", !acUsed); }
-    const h = $("#h-" + k); if (h && !acUsed) h.textContent = AC_OFF;
+  const acUsed = acOn(d), floorUsed = floorOn(d);
+  const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature, acUsed && !!(d.text.ac_entity || "").trim());
+  // Unchecked under Devices: the A/C's and the underfloor heating's inputs and settings
+  // are hidden (and kept as saved). The A/C needs A/C heating or A/C cooling.
+  for (const [keys, used] of [[AC_KEYS, acUsed], [FLOOR_KEYS, floorUsed]]) for (const k of keys) {
+    const inp = $("#in-" + k); if (inp) inp.disabled = !used;
+    const r = $("#row-" + k); if (r) r.hidden = !used;
   }
+  for (const k of AC_PARAMS) { const po = $("#p-" + k); if (po) { po.disabled = !acUsed; const r = po.closest(".row"); if (r) r.hidden = !acUsed; } }
+  { const f = $("#f-ac_control")?.closest(".field"); if (f) f.hidden = !acUsed; }
   const acc = $("#f-ac_control"), hasAc = acUsed && !!(d.text.ac_entity || "").trim();
   if (acc) acc.disabled = !hasAc;
   const ach = $("#h-ac_control"); if (ach) ach.textContent = hasAc ? (AC_CONTROLS.find(c => c[0] === d.options.ac_control) || AC_CONTROLS[0])[2] : "Set the A/C on the Inputs tab to use it.";
@@ -2656,13 +2682,18 @@ function updateDraftUi(){
   // The temperatures follow the schedule in use, which may be edited on the Schedule tab.
   const at = $("#f-away_temperature"); if (at && root.activeElement !== at) { const html = awayTempOptions(d); if (at.dataset.html !== html) { at.innerHTML = html; at.dataset.html = html; } }
   const dh = $("#h-devices"); if (dh) dh.innerHTML = errs.devices ? `<span class="bad">${esc(errs.devices)}</span>` : "";
+  // No device checked: explain, and offer to delete the thermostat.
+  { const nd = $("#noDevices"); if (nd) nd.hidden = DEVICES.some(dv => d.options[dv.key] !== false); }
   for (const dv of DEVICES) {
     const cb = $("#dv-" + dv.key), has = dv.needs === TRV.key ? trvList(d).length > 0 : !!(d.text[dv.needs] || "").trim(); if (!cb) continue;
-    // The A/C and radiator valve checkboxes switch their inputs on, so they are never locked by them.
-    const isAc = dv.needs === "ac_entity", unlocks = isAc || dv.needs === TRV.key;
-    cb.disabled = !has && !unlocks;
+    // Each checkbox switches its inputs on, so it is never locked by them.
+    const isAc = dv.needs === "ac_entity", isTrv = dv.needs === TRV.key;
+    cb.disabled = false;
+    // Unchecked with its settings hidden: what checking it shows.
+    const hiddenNow = isAc ? !acUsed : isTrv ? !trvUsed : !floorUsed;
     const sub = $("#dvh-" + dv.key);
-    if (sub) sub.textContent = dv.needs === TRV.key && !cb.checked ? TRV_SHOW : has || (unlocks && !cb.checked) ? dv.hint : `Set the ${isAc ? "A/C" : dv.needs === TRV.key ? "radiator valves" : "underfloor heating relay"} on the Inputs tab to use it.`;
+    if (sub) sub.textContent = !cb.checked ? (hiddenNow ? (isAc ? AC_SHOW : isTrv ? TRV_SHOW : FLOOR_SHOW) : dv.hint)
+      : has ? dv.hint : `Set the ${isAc ? "A/C" : isTrv ? "radiator valves" : "underfloor heating relay"} on the Inputs tab to use it.`;
   }
   // A dot on each tab that holds a field to fix.
   const errTabs = new Set(Object.keys(errs).map(tabOfError));
@@ -2671,6 +2702,7 @@ function updateDraftUi(){
     b.dataset.err = errTabs.has(tb.id) ? "1" : "0";
     const off = tabOff(tb.id, d);
     b.disabled = off; b.setAttribute("aria-disabled", String(off));
+    b.hidden = off && !!TAB_NEEDS[tb.id].hide;
     if (off) b.title = TAB_NEEDS[tb.id].why; else if (tb.title) b.title = tb.title; else b.removeAttribute("title");
   }
   if (tabOff(S.tab, d)) showTab(tabBack(S.tab));
@@ -2698,7 +2730,8 @@ function renderSheet(){
     title = "New thermostat";
     const n = s.draft;
     body = `<div class="grid2"><div class="field"><label class="l" for="n-name">Room name</label><input class="in" id="n-name" data-bind="n.name" value="${esc(n.name)}" placeholder="e.g. Kitchen" autocomplete="off"></div>
-        <div class="field"><label class="l" for="n-area">Area</label>${areaSelect("n-area", "n.area", n.area_id)}</div></div>` +
+        <div class="field"><label class="l" for="n-area">Area</label>${areaSelect("n-area", "n.area", n.area_id)}</div></div>
+      <div class="info warn" id="n-devices" role="status" style="margin:0 0 16px" ${newHasDevice(n) ? "hidden" : ""}>${svg(P.alert)}<span><b>Choose at least one device.</b> An underfloor heating relay, an A/C or a radiator valve, below. Without one the thermostat has nothing to heat or cool with, so it can&rsquo;t be created.</span></div>` +
       NEW_INPUTS.map(i => `<div class="field"><label class="l" for="n-in-${i.key}">${esc(i.group === "floor" ? "Underfloor heating " + i.label.toLowerCase() : i.label)}${i.optional ? " (optional)" : ""}</label>
         <input class="in mono" type="text" id="n-in-${i.key}" data-cands="${i.key}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="n.input" data-key="${i.key}" value="${esc(n.text[i.key] || "")}" placeholder="${i.optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" spellcheck="false">
         <p class="hint" id="nh-${i.key}">${esc(i.hint)}</p></div>${i.key === "ac_light_entity" ? `<div class="field"><label class="l" for="n-in-${TRV.key}">Radiator valve (optional)</label>
@@ -2727,13 +2760,15 @@ function renderSheet(){
   if (!fresh) { const sc = $(".scrim"); if (sc) sc.style.animation = "none"; }
   if (fresh) setTimeout(() => { const f = (s.type !== "help" && r.querySelector("input.in")) || r.querySelector(".sheet"); f && f.focus({ preventScroll:true }); }, 30);
 }
+// A new thermostat needs a device to drive: an underfloor heating relay, an A/C or a radiator valve.
+const newHasDevice = n => ["heater_entity", "ac_entity", TRV.key].some(k => (n.text[k] || "").trim());
 function newReady(){
   const n = S.sheet?.draft; if (!n) return false;
   if (!n.name.trim()) return false;
   if (INPUTS.some(i => inputError(i, n.text[i.key]))) return false;
   const trv = (n.text[TRV.key] || "").trim();
   if (trv && (!isCandidate(TRV.key, trv) || trv === (n.text.ac_entity || "").trim())) return false;
-  if (!(n.text.heater_entity || "").trim() && !(n.text.ac_entity || "").trim() && !trv) return false;
+  if (!newHasDevice(n)) return false;
   return Object.entries(PARAMS).every(([k, p]) => { const v = num(n.options[k]); return v !== null && v >= p.min && v <= p.max; });
 }
 function updateNewUi(){
@@ -2744,6 +2779,8 @@ function updateNewUi(){
   }
   { const h = $("#nh-" + TRV.key), v = (n.text[TRV.key] || "").trim(), c = candidates(TRV.key).find(x => x.entity_id === v);
     if (h) h.innerHTML = c && v === (n.text.ac_entity || "").trim() ? `<span class="bad">This is the room&rsquo;s A/C.</span>` : c ? `<b>${esc(c.name)}</b>` : v ? `<span class="bad">Not a valid climate entity.</span>` : "A thermostatic radiator valve (climate entity). Add more valves on the thermostat&rsquo;s page."; }
+  // Without a device the thermostat would have nothing to heat or cool with, so it can't be created.
+  const nd = $("#n-devices"); if (nd) nd.hidden = newHasDevice(n);
   const go = $("#n-go"); if (go) go.disabled = !newReady() || S.busy;
   syncSpins();
 }
