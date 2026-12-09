@@ -39,6 +39,7 @@ from .const import (
     AWAY_SOURCE_MANUAL,
     AWAY_SOURCE_PRESENCE,
     CONF_AWAY_DELAY,
+    CONF_AWAY_ON_LEAVE,
     CONF_HOME_ON_RETURN,
     CONF_ROOM_OWNERS,
     DEFAULT_AWAY_DELAY,
@@ -187,7 +188,7 @@ class RoomOwners:
     def _schedule_away(self) -> None:
         """Turn Away on after the delay since the last owner left, if it should."""
         self._cancel_away()
-        if not (self._all_away and self._left_at):
+        if not (self._all_away and self._left_at and self._option(CONF_AWAY_ON_LEAVE, True)):
             return
         if self._entry.runtime_data.away:
             self._left_at = None  # on already: turning it off by hand lasts until they are back
