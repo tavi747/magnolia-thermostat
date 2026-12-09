@@ -1,6 +1,6 @@
 // Room owners picker: a saved owner who loses their last tracker stays visible,
 // checked and removable; people without a tracker are not offered otherwise.
-// Run: node --test tests/frontend   (needs Playwright with Chromium)
+// Run: node --test "tests/frontend/*.test.mjs"   (needs Playwright with Chromium)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
