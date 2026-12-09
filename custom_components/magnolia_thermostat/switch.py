@@ -2,8 +2,8 @@
 
 Override lets it be controlled by hand instead of by its schedule. Away tells
 it that nobody is in the room, so it uses its away temperature. The device
-switches turn the use of the underfloor relay, A/C heating and A/C cooling on or
-off; they are stored in the entry's options and apply at once.
+switches turn the use of the underfloor relay, A/C heating, A/C cooling and
+the radiator valves on or off; they are stored in the entry's options and apply at once.
 """
 
 from __future__ import annotations
@@ -26,6 +26,8 @@ from .const import (
     CONF_AC_HEAT_ENABLED,
     CONF_FLOOR_ENABLED,
     CONF_HEATER,
+    CONF_TRV_ENABLED,
+    CONF_TRVS,
     AWAY_SOURCE_MANUAL,
     DOMAIN,
     signal_settings,
@@ -39,6 +41,7 @@ DEVICE_SWITCHES: dict[str, str] = {
     CONF_FLOOR_ENABLED: CONF_HEATER,
     CONF_AC_HEAT_ENABLED: CONF_AC,
     CONF_AC_COOL_ENABLED: CONF_AC,
+    CONF_TRV_ENABLED: CONF_TRVS,
 }
 
 
@@ -96,7 +99,7 @@ class OverrideSwitch(SwitchEntity):
 
 
 class DeviceSwitch(SwitchEntity):
-    """On: the thermostat may use this device (underfloor relay, A/C heating or cooling)."""
+    """On: the thermostat may use this device (underfloor relay, A/C heating or cooling, radiator valves)."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False

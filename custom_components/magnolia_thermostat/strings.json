@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add a room thermostat",
-        "description": "Creates a virtual thermostat device that controls the room's underfloor heating relay, its A/C, or both.",
+        "description": "Creates a virtual thermostat device that controls the room's underfloor heating relay, its A/C, its radiator valves, or any of them together.",
         "data": {
           "name": "Room name",
           "area": "Area",
@@ -15,13 +15,16 @@
           "heater_entity": "Underfloor heating relay (optional)",
           "ac_entity": "A/C (optional)",
           "ac_light_entity": "A/C panel light (optional)",
+          "trv_entities": "Radiator valves (TRVs, optional)",
           "floor_enabled": "Use the underfloor heating",
           "ac_heat_enabled": "Use the A/C for heating",
           "ac_cool_enabled": "Use the A/C for cooling",
+          "trv_enabled": "Use the radiator valves",
           "ac_control": "A/C control",
           "deviation": "Allowed deviation",
           "window_grace": "Window grace time",
           "cool_offset": "Cooling offset",
+          "trv_offset": "Radiator valve offset",
           "ac_restart_delay": "A/C restart delay",
           "ac_min_run": "A/C minimum run time",
           "power_entity": "Underfloor heating: power sensor (optional)",
@@ -56,12 +59,15 @@
           "floor_enabled": "Turn off to heat this room with the A/C only.",
           "ac_heat_enabled": "Turn off to never heat with the A/C.",
           "ac_cool_enabled": "Turn off to never cool with the A/C.",
+          "trv_enabled": "Turn off to never heat with the radiator valves.",
           "cool_offset": "In Auto mode the A/C cools to the target plus this offset, so heating and cooling don't chase each other.",
           "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay.",
           "totals_enabled": "For a room with more than one heating device (e.g. underfloor heating and an A/C): choose your own helpers that add up their measurements below.",
           "ac_power_entity": "The A/C's measurements, shown on the thermostat's device page.",
           "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes.",
-          "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes."
+          "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes.",
+          "trv_entities": "Thermostatic radiator valves (climate entities) in this room. Each regulates itself: the thermostat sets it to heat, with the target plus the offset below, while the room may heat, and turns it off otherwise.",
+          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C."
         }
       },
       "hub": {
@@ -74,10 +80,13 @@
       "hub_already_configured": "The Thermostats panel is already set up."
     },
     "error": {
-      "no_device": "Choose an underfloor heating relay, an A/C, or both.",
+      "no_device": "Choose an underfloor heating relay, an A/C or a radiator valve.",
       "already_configured": "This heating relay is already controlled by another thermostat.",
       "ac_already_configured": "This A/C is already controlled by another thermostat.",
-      "own_thermostat": "The A/C can't be one of these thermostats. Choose the A/C's own climate entity."
+      "own_thermostat": "The A/C can't be one of these thermostats. Choose the A/C's own climate entity.",
+      "trv_own_thermostat": "A radiator valve can't be one of these thermostats. Choose the valve's own climate entity.",
+      "trv_is_ac": "A radiator valve can't also be the room's A/C.",
+      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C."
     }
   },
   "options": {
@@ -93,13 +102,16 @@
           "heater_entity": "Underfloor heating relay (optional)",
           "ac_entity": "A/C (optional)",
           "ac_light_entity": "A/C panel light (optional)",
+          "trv_entities": "Radiator valves (TRVs, optional)",
           "floor_enabled": "Use the underfloor heating",
           "ac_heat_enabled": "Use the A/C for heating",
           "ac_cool_enabled": "Use the A/C for cooling",
+          "trv_enabled": "Use the radiator valves",
           "ac_control": "A/C control",
           "deviation": "Allowed deviation",
           "window_grace": "Window grace time",
           "cool_offset": "Cooling offset",
+          "trv_offset": "Radiator valve offset",
           "ac_restart_delay": "A/C restart delay",
           "ac_min_run": "A/C minimum run time",
           "power_entity": "Underfloor heating: power sensor (optional)",
@@ -132,20 +144,26 @@
           "floor_enabled": "Turn off to heat this room with the A/C only.",
           "ac_heat_enabled": "Turn off to never heat with the A/C.",
           "ac_cool_enabled": "Turn off to never cool with the A/C.",
+          "trv_enabled": "Turn off to never heat with the radiator valves.",
           "cool_offset": "In Auto mode the A/C cools to the target plus this offset, so heating and cooling don't chase each other.",
           "ac_control": "A/C regulates itself (for inverter A/Cs): the A/C stays on and the thermostat only sets its mode, setpoint and fan. On/off: the room sensor switches the A/C on and off, like the underfloor relay.",
           "totals_enabled": "For a room with more than one heating device (e.g. underfloor heating and an A/C): choose your own helpers that add up their measurements below.",
           "ac_power_entity": "The A/C's measurements, shown on the thermostat's device page.",
           "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes.",
-          "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes."
+          "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes.",
+          "trv_entities": "Thermostatic radiator valves (climate entities) in this room. Each regulates itself: the thermostat sets it to heat, with the target plus the offset below, while the room may heat, and turns it off otherwise.",
+          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C."
         }
       }
     },
     "error": {
-      "no_device": "Choose an underfloor heating relay, an A/C, or both.",
+      "no_device": "Choose an underfloor heating relay, an A/C or a radiator valve.",
       "already_configured": "This heating relay is already controlled by another thermostat.",
       "ac_already_configured": "This A/C is already controlled by another thermostat.",
-      "own_thermostat": "The A/C can't be one of these thermostats. Choose the A/C's own climate entity."
+      "own_thermostat": "The A/C can't be one of these thermostats. Choose the A/C's own climate entity.",
+      "trv_own_thermostat": "A radiator valve can't be one of these thermostats. Choose the valve's own climate entity.",
+      "trv_is_ac": "A radiator valve can't also be the room's A/C.",
+      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C."
     }
   },
   "entity": {
@@ -187,6 +205,9 @@
       },
       "ac_min_run": {
         "name": "A/C minimum run time"
+      },
+      "trv_offset": {
+        "name": "Radiator valve offset"
       }
     },
     "switch": {
@@ -201,6 +222,9 @@
       },
       "ac_cool_enabled": {
         "name": "A/C cooling"
+      },
+      "trv_enabled": {
+        "name": "Radiator valves"
       },
       "away": {
         "name": "Away"
