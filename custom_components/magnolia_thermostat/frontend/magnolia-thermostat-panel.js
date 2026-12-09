@@ -246,7 +246,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .spin{display:flex;align-items:center;gap:8px}
 .spin .in{flex:1;min-width:0;-moz-appearance:textfield}
 .spin .in::-webkit-inner-spin-button,.spin .in::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-.spin .iconbtn{flex:none;background:var(--ct-field);border:1px solid var(--line)}
+.spin .iconbtn{flex:none;background:var(--ct-field);border:1px solid var(--line);touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .spin .iconbtn:disabled{opacity:.4;cursor:not-allowed}
 .spin .in:disabled{opacity:.5}
 
@@ -538,7 +538,9 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .schp .pfoot small{color:var(--text2);margin-right:auto;font-size:12px}
 .schp .pform{display:flex;gap:6px;padding:4px 6px 6px}
 .schp .in{min-height:40px;padding:8px 10px;border-radius:8px}
-.schp .nf{display:grid;grid-template-columns:minmax(0,1fr) 84px 40px;gap:6px;padding:4px 6px}
+.schp .nf{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:6px;padding:4px 6px}
+.schp .nf .spin{grid-column:1/-1}
+.schp .nf .spin .iconbtn{width:40px;height:40px}
 .schp .nf input[type=color]{width:40px;height:40px;border:1px solid var(--line);border-radius:8px;padding:0;background:none}
 .schp .nf .btn{grid-column:1/-1}
 .schp.schtoast{position:fixed;z-index:200;left:50%;transform:translateX(-50%);bottom:calc(96px + var(--sb));display:flex;align-items:center;gap:8px;padding:6px 6px 6px 16px;border-radius:14px;background:var(--text);color:var(--bg);font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:calc(100vw - 32px)}
@@ -711,6 +713,9 @@ const errMsg = e => (e && e.body && e.body.message) || (e && e.message) || "Some
 const num = v => { const x = Number(v); return Number.isFinite(x) ? x : null; };
 const fmtT = v => { const x = num(v); return x === null ? "—" : x.toFixed(1); };
 const svg = (p, c="") => `<svg class="i ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+// A number field with − and + buttons that step it by its own step, within its min and max.
+// `input` is the field's HTML; it keeps its data-bind, so a step reports like typing does.
+const spin = (input, label) => `<div class="spin" role="group" aria-label="${label}">${input}<button type="button" class="iconbtn" data-act="spin" data-delta="-1" aria-label="Decrease ${label}">${svg(P.minus)}</button><button type="button" class="iconbtn" data-act="spin" data-delta="1" aria-label="Increase ${label}">${svg(P.plus)}</button></div>`;
 const P = {
   thermo:'<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
   power:'<path d="M12 3v8"/><path d="M6.4 7.4a8 8 0 1 0 11.2 0"/>',
@@ -1388,9 +1393,9 @@ const sch = (() => {
   }
   function newModeForm(){
     const w = U.pop && U.pop.querySelector("#sch-nf"); if (!w) return;
-    w.innerHTML = `<form class="nf" id="sch-nfform"><input class="in" id="sch-nfname" placeholder="Name, e.g. Comfort" required maxlength="40" autocomplete="off"><input class="in" id="sch-nftemp" type="number" min="5" max="35" step="0.5" value="20" aria-label="Temperature °C"><input type="color" id="sch-nfcol" value="${unusedColor()}" aria-label="Color"><button class="btn primary sm" type="submit">Add and use here</button></form>`;
+    w.innerHTML = `<form class="nf" id="sch-nfform"><input class="in" id="sch-nfname" placeholder="Name, e.g. Comfort" required maxlength="40" autocomplete="off"><input type="color" id="sch-nfcol" value="${unusedColor()}" aria-label="Color">${spin(`<input class="in" id="sch-nftemp" type="number" inputmode="decimal" min="5" max="35" step="0.5" value="20" aria-label="Temperature °C">`, "Temperature °C")}<button class="btn primary sm" type="submit">Add and use here</button></form>`;
     U.pop.querySelector("[data-sa=newmode]").hidden = true;
-    place(); U.pop.querySelector("#sch-nfname").focus();
+    syncSpins(U.pop); place(); U.pop.querySelector("#sch-nfname").focus();
   }
   function profileMenu(btn, d){
     const full = unlocked() >= 30;
@@ -1656,7 +1661,7 @@ const sch = (() => {
 function render(){
   const a = root.activeElement, sel = focusSel(a);
   keepScroll(() => {
-    renderRail(); renderDetail(); renderSheet(); applyScreen();
+    renderRail(); renderDetail(); renderSheet(); applyScreen(); syncSpins();
     $("#app").dataset.busy = S.busy ? "1" : "0";
     if (sel && root.activeElement !== a && !(a && a.isConnected)) root.querySelector(sel)?.focus({ preventScroll:true });
   });
@@ -1785,7 +1790,7 @@ function renderDetail(){
   const paramRow = (key, icon, name, mode, help, cls = "") => {
     const p = PARAMS[key];
     return `<li class="row">${rowHead(icon, name, help, { cls, forId:"p-" + key })}
-      <input class="in" id="p-${key}" type="number" inputmode="${mode}" data-bind="param" data-key="${key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${esc(d.options[key])}"><p class="hint" id="h-${key}"></p></li>`;
+      ${spin(`<input class="in" id="p-${key}" type="number" inputmode="${mode}" data-bind="param" data-key="${key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${esc(d.options[key])}">`, esc(name))}<p class="hint" id="h-${key}"></p></li>`;
   };
   panels.hysteresis = `<p class="hint lead" id="bandHint"></p><ul class="rows flat" role="list">
     ${paramRow("deviation", "band", "Deviation (°C)", "decimal", "deviation", "heat")}
@@ -1921,16 +1926,16 @@ function renderSettings(head, body, backBtn){
       <p class="hint" id="sh-outdoorFallback"></p></li>
     <li class="row">${rowHead("heat", "A/C heats when outside is below", "outdoor_limits", { cls:"heat" })}
       <div class="field"><label class="l" for="s-heat-below">Outside temperature (°C)</label>
-          <input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}"><p class="hint" id="sh-ac_heat_below"></p></div></li>
+          ${spin(`<input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}">`, "A/C heats below")}<p class="hint" id="sh-ac_heat_below"></p></div></li>
     <li class="row">${rowHead("snow", "A/C cools when outside is above", "outdoor_limits", { cls:"cool" })}
       <div class="field"><label class="l" for="s-cool-above">Outside temperature (°C)</label>
-          <input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}"><p class="hint" id="sh-ac_cool_above"></p></div></li>
+          ${spin(`<input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}">`, "A/C cools above")}<p class="hint" id="sh-ac_cool_above"></p></div></li>
     <li class="row">${rowHead("timer", "Pause between A/C commands", "ac_command_delay")}
       <div class="field"><label class="l" for="s-ac-delay">Pause (seconds, ${AC_DELAY.min}–${AC_DELAY.max})</label>
-          <input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}"><p class="hint" id="sh-ac_command_delay"></p></div></li>
+          ${spin(`<input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}">`, "Pause between A/C commands")}<p class="hint" id="sh-ac_command_delay"></p></div></li>
     <li class="row">${rowHead("sync", "Wait after a restart", "ac_startup_delay")}
       <div class="field"><label class="l" for="s-ac-startup">Wait (minutes, ${AC_STARTUP.min}–${AC_STARTUP.max})</label>
-          <input class="in" id="s-ac-startup" type="number" inputmode="numeric" step="1" min="${AC_STARTUP.min}" max="${AC_STARTUP.max}" data-bind="s.num" data-key="ac_startup_delay" value="${esc(d.ac_startup_delay)}"><p class="hint" id="sh-ac_startup_delay"></p></div></li></ul>`;
+          ${spin(`<input class="in" id="s-ac-startup" type="number" inputmode="numeric" step="1" min="${AC_STARTUP.min}" max="${AC_STARTUP.max}" data-bind="s.num" data-key="ac_startup_delay" value="${esc(d.ac_startup_delay)}">`, "Wait after a restart")}<p class="hint" id="sh-ac_startup_delay"></p></div></li></ul>`;
   // Weekly Schedule: temperatures and the week. Override Calendar. Profiles: the day profiles.
   panels.week = d.schedule ? sch.html() : "";
   panels.overrides = d.schedule ? sch.ovHtml() : "";
@@ -1973,6 +1978,7 @@ function updateSettingsUi(){
     const sh = $("#sh-season");
     if (sh) sh.textContent = heat && cool ? "It decides heating and cooling." : heat ? "It decides heating, for thermostats without their own master switch. Cooling follows the master cool switch." : "It decides cooling. Heating follows the master heat switch."; }
   const gt = $("#tab-general"); if (gt) gt.dataset.err = err ? "1" : "0";
+  syncSpins();
   const sr = $("#saveRoot"); if (!sr) return;
   const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart" };
   const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
@@ -2434,6 +2440,7 @@ function updateDraftUi(){
   if (tabOff(S.tab, d)) showTab(tabBack(S.tab));
   const changes = draftChanges(d, t), n = Object.keys(changes).length + (changes.options ? Object.keys(changes.options).length - 1 : 0);
   const bad = Object.keys(errs).length > 0;
+  syncSpins();
   const sr = $("#saveRoot"); if (!sr) return;
   sr.innerHTML = n ? `<div class="savebar"><span>${bad ? "Fix the highlighted fields" : n === 1 ? "1 unsaved change" : n + " unsaved changes"}</span>
       <button class="btn ghost" data-act="discard">Discard</button><button class="btn primary" data-act="save" ${bad || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "";
@@ -2459,8 +2466,8 @@ function renderSheet(){
       NEW_INPUTS.map(i => `<div class="field"><label class="l" for="n-in-${i.key}">${esc(i.group === "floor" ? "Underfloor heating " + i.label.toLowerCase() : i.label)}${i.optional ? " (optional)" : ""}</label>
         <input class="in mono" type="text" id="n-in-${i.key}" data-cands="${i.key}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="n.input" data-key="${i.key}" value="${esc(n.text[i.key] || "")}" placeholder="${i.optional ? "Not used (leave empty)" : "domain.entity_id"}" autocomplete="off" autocapitalize="none" spellcheck="false">
         <p class="hint" id="nh-${i.key}">${esc(i.hint)}</p></div>`).join("") +
-      `<div class="grid2"><div class="field"><label class="l" for="n-dev">Deviation (°C)</label><input class="in" id="n-dev" type="number" step="0.1" min="0.1" max="5" data-bind="n.param" data-key="deviation" value="${esc(n.options.deviation)}"></div>
-        <div class="field"><label class="l" for="n-grace">Window grace time (s)</label><input class="in" id="n-grace" type="number" step="1" min="0" max="3600" data-bind="n.param" data-key="window_grace" value="${esc(n.options.window_grace)}"></div></div>
+      `<div class="grid2"><div class="field"><label class="l" for="n-dev">Deviation (°C)</label>${spin(`<input class="in" id="n-dev" type="number" step="0.1" min="0.1" max="5" data-bind="n.param" data-key="deviation" value="${esc(n.options.deviation)}">`, "Deviation (°C)")}</div>
+        <div class="field"><label class="l" for="n-grace">Window grace time (s)</label>${spin(`<input class="in" id="n-grace" type="number" step="1" min="0" max="3600" data-bind="n.param" data-key="window_grace" value="${esc(n.options.window_grace)}">`, "Window grace time (s)")}</div></div>
       <p class="hint" style="margin:0">Choose an underfloor heating relay, an A/C, or both. The thermostat starts in Off mode with a target of 22 °C. Which devices it uses, and the A/C&rsquo;s cooling offset, can be changed on its page.</p>`;
     foot = `<button class="btn" data-act="sheet-close">Cancel</button><button class="btn primary" id="n-go" data-act="do-new" ${newReady() && !S.busy ? "" : "disabled"}>${S.busy ? "Creating…" : "Create thermostat"}</button>`;
   } else if (s.type === "help") {
@@ -2496,6 +2503,7 @@ function updateNewUi(){
     if (h) h.innerHTML = c ? `<b>${esc(c.name)}</b>` : v ? `<span class="bad">Not a valid entity for this input.</span>` : esc(i.hint);
   }
   const go = $("#n-go"); if (go) go.disabled = !newReady() || S.busy;
+  syncSpins();
 }
 
 /* ---------- screens ---------- */
@@ -2755,12 +2763,52 @@ const ACT = {
     d.options.away_delay = inp.value = String(Math.min(AWAY_DELAY.max, Math.max(AWAY_DELAY.min, v)));
     updateDraftUi();
   },
+  "spin": el => stepSpin(el),
   "help": el => { const key = el.dataset.help; if (!helpOf(key)) return; markHelpSeen(key); el.classList.remove("new"); openSheet({ type:"help", key }); },
 };
 async function refreshStructure(){
   if (S.busy) return;
   // Nothing changed elsewhere (the usual case): leave the page alone.
   try { const before = canon(S.data); await load(); if (canon(S.data) !== before) render(); } catch (_) { /* next action retries */ }
+}
+// Spinners: one step per click, repeating while the button is held.
+function stepSpin(btn){
+  const inp = btn.closest(".spin")?.querySelector("input"); if (!inp || inp.disabled) return false;
+  const step = Number(inp.step) || 1, min = inp.min === "" ? -Infinity : Number(inp.min), max = inp.max === "" ? Infinity : Number(inp.max);
+  const dec = (String(inp.step).split(".")[1] || "").length, up = Number(btn.dataset.delta) > 0, v = num(inp.value);
+  // From empty, start at the nearest end; otherwise snap to the step grid, then move one step.
+  let n = v === null ? (up ? min : max) : (up ? Math.floor(v / step + 1e-9) + 1 : Math.ceil(v / step - 1e-9) - 1) * step;
+  if (!Number.isFinite(n)) n = 0;
+  n = Math.min(max, Math.max(min, n));
+  const out = n.toFixed(dec);
+  if (out === inp.value) return false;
+  inp.value = out;
+  inp.dispatchEvent(new Event("input", { bubbles:true }));
+  syncSpins(btn.closest(".spin"));
+  return true;
+}
+function syncSpins(scope = root){
+  for (const g of scope.querySelectorAll(".spin")) {
+    const inp = g.querySelector("input"), v = inp && num(inp.value); if (!inp) continue;
+    for (const b of g.querySelectorAll('[data-act="spin"]')) {
+      const up = Number(b.dataset.delta) > 0, lim = up ? inp.max : inp.min;
+      b.disabled = inp.disabled || (v !== null && lim !== "" && (up ? v >= Number(lim) : v <= Number(lim)));
+    }
+  }
+}
+{
+  let timer = 0, held = false;
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  root.addEventListener("pointerdown", e => {
+    const b = e.target.closest('[data-act="spin"]'); if (!b || b.disabled || e.button) return;
+    held = false; stop();
+    const tick = delay => { timer = setTimeout(() => { if (!b.disabled && stepSpin(b)) { held = true; tick(70); } else stop(); }, delay); };
+    tick(450);
+  });
+  for (const t of ["pointerup", "pointercancel"]) root.addEventListener(t, stop, true);
+  root.addEventListener("pointerleave", e => { if (e.target.matches?.('[data-act="spin"]')) stop(); }, true);
+  // A hold already stepped: the click that ends it adds nothing.
+  root.addEventListener("click", e => { if (held && e.target.closest('[data-act="spin"]')) { held = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 }
 root.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el || el.disabled) return;
@@ -2808,7 +2856,7 @@ function bind(el){
     } break;
   }
 }
-root.addEventListener("input", e => { if (e.target.dataset?.bind) bind(e.target); });
+root.addEventListener("input", e => { if (e.target.dataset?.bind) bind(e.target); const g = e.target.closest?.(".spin"); if (g) syncSpins(g); });
 $("#dscroll").addEventListener("scroll", sch.onScroll, { passive:true });
 root.addEventListener("change", e => { if (e.target.dataset?.bind) bind(e.target); });
 /* ---------- entity suggestions ---------- */
