@@ -30,6 +30,7 @@ from .const import (
     CONF_AC_HEAT_BELOW,
     CONF_AREA,
     CONF_AWAY_DELAY,
+    CONF_AWAY_ON_LEAVE,
     CONF_AWAY_TEMPERATURE,
     CONF_CUSTOM_SCHEDULE,
     CONF_COOL_MASTER,
@@ -42,7 +43,6 @@ from .const import (
     CONF_ROOM_OWNERS,
     CONF_SCHEDULE,
     AWAY_KEYS,
-    LEGACY_AWAY_ON_LEAVE,
     MAX_AWAY_DELAY,
     MAX_ROOM_OWNERS,
     SCHEDULE_KEYS,
@@ -373,10 +373,11 @@ class _ThermostatView(HomeAssistantView):
                     raise _BadRequest(f"{owner} has no tracking device")
         if owners:
             out[CONF_ROOM_OWNERS] = list(dict.fromkeys(owners))
-        value = raw.get(CONF_HOME_ON_RETURN, True)
-        if not isinstance(value, bool):
-            raise _BadRequest(f"'{CONF_HOME_ON_RETURN}' must be true or false")
-        out[CONF_HOME_ON_RETURN] = value
+        for key in (CONF_AWAY_ON_LEAVE, CONF_HOME_ON_RETURN):
+            value = raw.get(key, True)
+            if not isinstance(value, bool):
+                raise _BadRequest(f"'{key}' must be true or false")
+            out[key] = value
         delay = raw.get(CONF_AWAY_DELAY, 0)
         if isinstance(delay, bool) or not isinstance(delay, (int, float)) or delay != int(delay):
             raise _BadRequest("The away delay must be a whole number of minutes")
@@ -537,7 +538,6 @@ class ThermostatDetailView(_ThermostatView):
                 if not isinstance(raw, dict):
                     raise _BadRequest("'options' must be an object")
                 merged = {**entry.options, **raw}
-                merged.pop(LEGACY_AWAY_ON_LEAVE, None)  # a panel from before 0.6.47 may send it
                 # The schedule and room owner options are not part of the settings schema.
                 schedule_options = {k: merged.pop(k) for k in SCHEDULE_KEYS if k in merged}
                 away_options = {k: merged.pop(k) for k in AWAY_KEYS if k in merged}

@@ -15,7 +15,6 @@ from .const import (
     CONF_AWAY_TEMPERATURE,
     CONF_ENTRY_TYPE,
     CONF_SCHEDULE,
-    LEGACY_AWAY_ON_LEAVE,
     MAX_AWAY_DELAY,
     DOMAIN,
     ENTRY_TYPE_HUB,
@@ -99,17 +98,14 @@ async def async_setup_entry(
 
 @callback
 def _migrate_away(hass: HomeAssistant, entry: MagnoliaThermostatConfigEntry) -> None:
-    """Drop the old "Turn Away on" flag: the delay alone says when, 0 at once.
+    """Clamp an away delay over the maximum (30 minutes since 0.6.47) to it.
 
-    A room that had it off gets the delay 0; a delay over the new maximum is
-    clamped to it. Changes nothing once done.
+    "Turn Away on automatically" (away_on_leave) is kept as saved; a room
+    without it (any saved by 0.6.47 or 0.6.48) has it on, as before. Changes
+    nothing once done.
     """
     options = dict(entry.options)
     changed = False
-    if LEGACY_AWAY_ON_LEAVE in options:
-        if options.pop(LEGACY_AWAY_ON_LEAVE) is False:
-            options[CONF_AWAY_DELAY] = 0
-        changed = True
     delay = options.get(CONF_AWAY_DELAY)
     if isinstance(delay, (int, float)) and not isinstance(delay, bool) and delay > MAX_AWAY_DELAY:
         options[CONF_AWAY_DELAY] = MAX_AWAY_DELAY
