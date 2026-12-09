@@ -693,6 +693,10 @@ const DEVICES = [
   { key:"ac_cool_enabled", needs:"ac_entity", label:"A/C cooling", hint:"Cool with the A/C." },
   { key:"trv_enabled", needs:"trv_entities", label:"Radiator valves", hint:"Heat with the radiator valves." },
 ];
+// The radiator valves and their offset are used only while Radiator valves is checked in Devices.
+const trvOn = d => d.options.trv_enabled !== false;
+const TRV_OFF = "Check Radiator valves under Devices, on the General tab, to use them.";
+const TRV_SHOW = "Check to set up radiator valves on the Inputs tab and their offset on the Hysteresis tab.";
 // The radiator valves of a draft, as they would be saved: filled in, each once.
 const trvList = d => [...new Set((d.trvs || []).map(v => (v || "").trim()).filter(Boolean))];
 // How the thermostat drives the A/C.
@@ -832,11 +836,11 @@ function draftErrors(d){
   const e = {};
   if (!d.name.trim()) e.name = "A name is required.";
   for (const i of INPUTS) { const err = !inactive(i, d) && inputError(i, d.text[i.key]); if (err) e[i.key] = err; }
-  for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
+  for (const [k, p] of Object.entries(PARAMS)) { if (k === "trv_offset" && !trvOn(d)) continue; const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
   const delay = num(d.options.away_delay);
   if (d.options.away_on_leave && (delay === null || !Number.isInteger(delay) || delay < AWAY_DELAY.min || delay > AWAY_DELAY.max)) e.away_delay = `Whole minutes, between ${AWAY_DELAY.min} and ${AWAY_DELAY.max}.`;
-  (d.trvs || []).forEach((raw, i) => { const err = trvError(d, i); if (err) e["trv_" + i] = err; });
-  if (!(d.text.heater_entity || "").trim() && !(acOn(d) && (d.text.ac_entity || "").trim()) && !trvList(d).length) e.devices = "Choose an underfloor heating relay, an A/C or a radiator valve.";
+  if (trvOn(d)) (d.trvs || []).forEach((raw, i) => { const err = trvError(d, i); if (err) e["trv_" + i] = err; });
+  if (!(d.text.heater_entity || "").trim() && !(acOn(d) && (d.text.ac_entity || "").trim()) && !(trvOn(d) && trvList(d).length)) e.devices = "Choose an underfloor heating relay, an A/C or a radiator valve.";
   return e;
 }
 // A radiator valve line: a climate entity, listed once, that isn't the room's A/C.
@@ -860,7 +864,9 @@ function draftChanges(d, t){
   }
   if (d.options.totals_enabled !== !!t.options.totals_enabled) opts.totals_enabled = d.options.totals_enabled;
   // A line being filled in counts as a change, so the save bar points to it.
-  if (canon(d.trvs.map(v => (v || "").trim())) !== canon(t.options.trv_entities || [])) opts.trv_entities = trvList(d);
+  // Unchecked with a line to fix: keep the saved valves.
+  const trvBad = !trvOn(d) && d.trvs.some((_, i) => trvError(d, i));
+  if (!trvBad && canon(d.trvs.map(v => (v || "").trim())) !== canon(t.options.trv_entities || [])) opts.trv_entities = trvList(d);
   for (const [k, p] of Object.entries(PARAMS)) { const v = num(d.options[k]); if (v !== num(t.options[k] ?? p.def)) opts[k] = v; }
   for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
   if (d.options.ac_control !== (t.options.ac_control === "on_off" ? "on_off" : "setpoint")) opts.ac_control = d.options.ac_control;
@@ -2142,7 +2148,7 @@ function statusHtml(t){
       ${diag("heat", "Heat demand", demand ? demand.state : "—", binSt(demand))}
       ${cdemand ? diag("snow", "Cool demand", cdemand.state, binSt(cdemand)) : ""}
       ${ac ? diag("fan", "Air conditioning", acText, acSt) : ""}
-      ${trvs.length ? diag("radiator", "Radiator valves", trvText, trvSt) : ""}
+      ${trvs.length && t.options.trv_enabled !== false ? diag("radiator", "Radiator valves", trvText, trvSt) : ""}
     </div>`;
 }
 
@@ -2170,7 +2176,7 @@ function bandText(opts, target, hasAc){
   if (dev === null || tg === null) return "";
   let txt = `With the current target of ${tg.toFixed(1)} °C, heating starts at or below <b>${(tg - dev).toFixed(2)} °C</b> and stops at or above <b>${(tg + dev).toFixed(2)} °C</b>.`;
   const trvOff = num(opts.trv_offset);
-  if (S.draft && trvList(S.draft).length && trvOff !== null) txt += ` The radiator valves regulate themselves, to <b>${(tg + trvOff).toFixed(1)} °C</b> (target ${trvOff >= 0 ? "+" : "−"} ${Math.abs(trvOff).toFixed(1)} °C valve offset).`;
+  if (S.draft && trvOn(S.draft) && trvList(S.draft).length && trvOff !== null) txt += ` The radiator valves regulate themselves, to <b>${(tg + trvOff).toFixed(1)} °C</b> (target ${trvOff >= 0 ? "+" : "−"} ${Math.abs(trvOff).toFixed(1)} °C valve offset).`;
   if (hasAc && off !== null) { const ct = tg + off; txt += ` In Auto, the A/C cools from <b>${(ct + dev).toFixed(2)} °C</b> down to <b>${(ct - dev).toFixed(2)} °C</b>; in Cool, from ${(tg + dev).toFixed(2)} °C down to ${(tg - dev).toFixed(2)} °C.`; }
   return txt;
 }
@@ -2542,20 +2548,23 @@ function updateDraftUi(){
   const rh = $("#h-ac_restart_delay"); if (rh) rh.innerHTML = errs.ac_restart_delay ? `<span class="bad">${esc(errs.ac_restart_delay)}</span>` : "";
   const ch = $("#h-cool_offset"); if (ch) ch.innerHTML = errs.cool_offset ? `<span class="bad">${esc(errs.cool_offset)}</span>` : "";
   // Radiator valves: each line's name and live state, or what to fix.
-  const trvs = trvList(d), trvOn = d.options.trv_enabled !== false;
+  const trvs = trvList(d), trvUsed = trvOn(d);
+  for (const el of root.querySelectorAll('#row-trv_entities input, #row-trv_entities [data-act="trv-remove"]')) el.disabled = !trvUsed;
+  { const add = $('[data-act="trv-add"]'); if (add) add.disabled = !trvUsed || d.trvs.length >= TRV.max; }
   trvHints(d, errs);
   const tc = $("#trvChip");
-  if (tc) { tc.textContent = !trvs.length ? "not set" : !trvOn ? "not used" : trvs.length === 1 ? "1 valve" : `${trvs.length} valves`; tc.dataset.st = trvs.length && trvOn ? "on" : ""; }
-  const th = $("#h-" + TRV.key); if (th) th.textContent = !d.trvs.length ? TRV.hint : !trvOn ? "Not used: check Radiator valves under Devices, on the General tab." : d.trvs.length >= TRV.max ? `At most ${TRV.max} valves.` : "";
-  $("#row-" + TRV.key)?.classList.toggle("off", !!trvs.length && !trvOn);
+  if (tc) { tc.textContent = !trvUsed ? "not used" : !trvs.length ? "not set" : trvs.length === 1 ? "1 valve" : `${trvs.length} valves`; tc.dataset.st = trvs.length && trvUsed ? "on" : ""; }
+  const th = $("#h-" + TRV.key); if (th) th.textContent = !trvUsed ? TRV_OFF : !d.trvs.length ? TRV.hint : d.trvs.length >= TRV.max ? `At most ${TRV.max} valves.` : "";
+  // Unchecked under Devices: the valves and their offset are hidden (and kept as saved).
+  { const r = $("#row-" + TRV.key); if (r) r.hidden = !trvUsed; }
   // The valve offset matters only with valves.
   const toh = $("#h-trv_offset");
   if (toh) {
     const off = num(d.options.trv_offset), tg = num(climateOf(t)?.attributes?.temperature);
-    toh.innerHTML = errs.trv_offset ? `<span class="bad">${esc(errs.trv_offset)}</span>` : !trvs.length ? "Used only with radiator valves (set them on the Inputs tab)."
+    toh.innerHTML = errs.trv_offset ? `<span class="bad">${esc(errs.trv_offset)}</span>` : !trvUsed ? TRV_OFF : !trvs.length ? "Used only with radiator valves (set them on the Inputs tab)."
       : tg !== null && off !== null ? `The valves heat to <b>${fmtT(tg + off)} °C</b> with the current target of ${fmtT(tg)} °C.` : "";
   }
-  $("#p-trv_offset")?.closest(".row")?.classList.toggle("off", !trvs.length);
+  { const po = $("#p-trv_offset"); if (po) { po.disabled = !trvUsed; const r = po.closest(".row"); if (r) { r.hidden = !trvUsed; r.classList.toggle("off", !trvs.length); } } }
   const band = $("#bandHint"); if (band) band.innerHTML = bandText(d.options, climateOf(t)?.attributes?.temperature, !!(d.text.ac_entity || "").trim());
   // The A/C input is active only while A/C heating or cooling is checked in Devices.
   const acUsed = acOn(d);
@@ -2580,11 +2589,11 @@ function updateDraftUi(){
   const dh = $("#h-devices"); if (dh) dh.innerHTML = errs.devices ? `<span class="bad">${esc(errs.devices)}</span>` : "";
   for (const dv of DEVICES) {
     const cb = $("#dv-" + dv.key), has = dv.needs === TRV.key ? trvList(d).length > 0 : !!(d.text[dv.needs] || "").trim(); if (!cb) continue;
-    // The A/C checkboxes switch the A/C input on, so they are never locked by it.
-    const isAc = dv.needs === "ac_entity";
-    cb.disabled = !has && !isAc;
+    // The A/C and radiator valve checkboxes switch their inputs on, so they are never locked by them.
+    const isAc = dv.needs === "ac_entity", unlocks = isAc || dv.needs === TRV.key;
+    cb.disabled = !has && !unlocks;
     const sub = $("#dvh-" + dv.key);
-    if (sub) sub.textContent = has || (isAc && !cb.checked) ? dv.hint : `Set the ${isAc ? "A/C" : dv.needs === TRV.key ? "radiator valves" : "underfloor heating relay"} on the Inputs tab to use it.`;
+    if (sub) sub.textContent = dv.needs === TRV.key && !cb.checked ? TRV_SHOW : has || (unlocks && !cb.checked) ? dv.hint : `Set the ${isAc ? "A/C" : dv.needs === TRV.key ? "radiator valves" : "underfloor heating relay"} on the Inputs tab to use it.`;
   }
   // A dot on each tab that holds a field to fix.
   const errTabs = new Set(Object.keys(errs).map(tabOfError));

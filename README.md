@@ -282,7 +282,7 @@ The **Thermostats** page in the sidebar is visible to administrators. It lists e
 - see the room temperature, change the target temperature, and switch between its modes (Auto, Heat, Cool, Off)
 - turn Override and [Away](#away) on or off, and apply the schedule
 - choose which devices it uses (underfloor heating, A/C heating, A/C cooling, radiator valves), its cooling offset and its radiator valve offset
-- add and remove radiator valves on the Inputs tab, one line per valve, each with its live state
+- add and remove radiator valves on the Inputs tab, one line per valve, each with its live state (shown while Radiator valves is checked under Devices; unchecked, the valve list and offset are hidden and kept as saved)
 - see the live state of each input entity, and change which entity is used
 - change the deviation and window grace time, with a preview of the resulting thresholds
 - rename it, move it to another area, or delete it

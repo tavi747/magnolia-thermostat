@@ -96,6 +96,30 @@ test("valves can be added, checked, removed and saved", async () => {
   }
 });
 
+test("unchecking Radiator valves hides their settings and keeps the valves", async () => {
+  const { browser, page, root, errors } = await open();
+  try {
+    await root.locator("#tab-general").click();
+    const cb = root.locator("#dv-trv_enabled");
+    await cb.uncheck();
+    assert.match(await root.locator("#dvh-trv_enabled").innerText(), /Check to set up radiator valves/);
+    await shot(page, root.locator("#tp-general .card").last(), "trv-devices-off");
+    await root.locator("#tab-inputs").click();
+    assert.equal(await root.locator("#row-trv_entities").isHidden(), true);
+    await root.locator("#tab-hysteresis").click();
+    assert.equal(await root.locator('#tp-hysteresis .row:has(#p-trv_offset)').isHidden(), true);
+    // The only device is now unused: the thermostat asks for one.
+    await root.locator("#tab-general").click();
+    assert.match(await root.locator("#h-devices").innerText(), /radiator valve/);
+    await cb.check();
+    await root.locator("#tab-inputs").click();
+    assert.equal(await root.locator("#row-trv_entities").isVisible(), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("removing every valve leaves no device and asks for one", async () => {
   const { browser, root, errors } = await open();
   try {
@@ -103,7 +127,8 @@ test("removing every valve leaves no device and asks for one", async () => {
     await root.locator('[data-act="trv-remove"][data-i="0"]').click();
     await root.locator("#tab-general").click();
     assert.match(await root.locator("#h-devices").innerText(), /radiator valve/);
-    assert.equal(await root.locator("#dv-trv_enabled").isDisabled(), true);
+    // Like the A/C's, the checkbox stays usable: it shows or hides the valve settings.
+    assert.equal(await root.locator("#dv-trv_enabled").isDisabled(), false);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
