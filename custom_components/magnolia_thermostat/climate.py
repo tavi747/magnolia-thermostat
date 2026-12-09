@@ -80,6 +80,9 @@ that is set:
   colder outside than the heating limit, cooling while it is warmer than the
   cooling limit, each with OUTDOOR_HYSTERESIS so it doesn't flap at a limit.
   Before the first reading ever, heating is allowed and cooling isn't.
+  With "Use average temperature" on (hub settings), the average outdoor
+  temperature over the last days decides instead (see outdoor.py), while
+  there is one; the reading of the moment until then.
 * the global manual season: heating, cooling or off.
 """
 
@@ -163,6 +166,9 @@ from .const import (
     ATTR_OVERRIDE_ENTITY,
     ATTR_SCHEDULE_COLOR,
     ATTR_SCHEDULE_MODE,
+    ATTR_OUTDOOR_AVERAGE,
+    ATTR_OUTDOOR_AVERAGE_DAYS,
+    ATTR_OUTDOOR_AVERAGE_SINCE,
     ATTR_OUTDOOR_TEMPERATURE,
     ATTR_COOL_ALLOWED,
     ATTR_COOL_SOURCE,
@@ -198,6 +204,7 @@ from .const import (
     CONF_DEVIATION,
     CONF_FLOOR_ENABLED,
     CONF_OUTDOOR,
+    CONF_OUTDOOR_AVERAGE,
     CONF_OUTDOOR_FALLBACK,
     CONF_COOL_MASTER,
     CONF_DEFAULT_MASTER,
@@ -213,6 +220,7 @@ from .const import (
     DEFAULT_AC_COOL_ABOVE,
     DEFAULT_SEASON,
     OUTDOOR_HYSTERESIS,
+    SIGNAL_OUTDOOR_AVERAGE,
     SEASON_COOL,
     SEASON_HEAT,
     DEFAULT_AC_HEAT_BELOW,
@@ -238,6 +246,7 @@ from .const import (
 )
 from .away import RoomOwners
 from .data import MagnoliaThermostatConfigEntry, ac_hold_until, hub_entry, started_with_hass
+from .outdoor import outdoor_average
 from .schedule import away_mode, default_schedule, schedule_for, scheduled_mode
 
 _LOGGER = logging.getLogger(__name__)
@@ -527,6 +536,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self.async_on_remove(
             async_dispatcher_connect(self.hass, SIGNAL_SCHEDULE, self._async_global_changed)
         )
+        self.async_on_remove(
+            async_dispatcher_connect(self.hass, SIGNAL_OUTDOOR_AVERAGE, self._async_average_changed)
+        )
         self.async_on_remove(self._cancel_window_grace_timer)
         self.async_on_remove(self._stop_ac_wait)
         self.async_on_remove(self._stop_outdoor_tracking)
@@ -582,6 +594,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     async def _async_global_changed(self) -> None:
         """Apply new global settings: the schedule, the outdoor sensors and limits, the master switches and the season."""
         self._track_outdoor()
+        await self._async_control()
+
+    async def _async_average_changed(self) -> None:
+        """The average outdoor temperature changed: decide again with it."""
         await self._async_control()
 
     @callback
@@ -726,6 +742,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_FAN_LEVEL: self._fan_level,
                     ATTR_LIGHT: self._light,
                     ATTR_OUTDOOR_TEMPERATURE: self._outdoor_temperature,
+                    **self._average_attributes(),
                     ATTR_COOL_ALLOWED: self._cool_allowed()[0],
                     ATTR_COOL_SOURCE: self._cool_allowed()[1],
                 }
@@ -841,27 +858,29 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         One rule holds in every mode and also stops an A/C that already cools:
         below the heating limit it is heating weather, so the A/C never cools.
         """
-        if self._outdoor_temperature is None:
+        outdoor = self._outdoor_decides
+        if outdoor is None:
             return ac_mode != HVACMode.COOL or not self._outdoor_sensors()
-        if ac_mode == HVACMode.COOL and self._outdoor_temperature < self._heat_below:
+        if ac_mode == HVACMode.COOL and outdoor < self._heat_below:
             return False
         if self._attr_hvac_mode != HVACMode.AUTO:
             return True
         if self._ac_owned and ac_state is not None and ac_state.state == ac_mode:
             return True
         if ac_mode == HVACMode.HEAT:
-            return self._outdoor_temperature < self._heat_below
+            return outdoor < self._heat_below
         limit = float(self._hub_option(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE))
-        return self._outdoor_temperature > limit
+        return outdoor > limit
 
     def _cooling_forbidden(self) -> bool:
         """Cooling is never right now: heating weather outside (or no reading
         from the outdoor sensor yet), or cooling isn't allowed."""
         if not self._cool_allowed()[0]:
             return True
-        if self._outdoor_temperature is None:
+        outdoor = self._outdoor_decides
+        if outdoor is None:
             return bool(self._outdoor_sensors())
-        return self._outdoor_temperature < self._heat_below
+        return outdoor < self._heat_below
 
     def _season(self) -> str:
         return self._hub_option(CONF_SEASON, DEFAULT_SEASON)
@@ -886,7 +905,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     def _update_outdoor_allowed(self) -> None:
         """Heating below the heating limit and cooling above the cooling limit,
         each kept until the outdoor temperature is OUTDOOR_HYSTERESIS past it."""
-        outdoor = self._outdoor_temperature
+        outdoor = self._outdoor_decides
         if outdoor is None:
             self._outdoor_heat = self._outdoor_cool = None
             return
@@ -898,6 +917,31 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._outdoor_cool = outdoor > cool_above or (
             bool(self._outdoor_cool) and outdoor > cool_above - OUTDOOR_HYSTERESIS
         )
+
+    @property
+    def _outdoor_average(self) -> float | None:
+        """The average outdoor temperature, while "Use average temperature" is on and there is one."""
+        if not self._hub_option(CONF_OUTDOOR_AVERAGE, False):
+            return None
+        tracker = outdoor_average(self.hass)
+        return tracker.value if tracker is not None else None
+
+    @property
+    def _outdoor_decides(self) -> float | None:
+        """The outdoor temperature that decides: the average while it is used, else the reading."""
+        average = self._outdoor_average
+        return average if average is not None else self._outdoor_temperature
+
+    def _average_attributes(self) -> dict[str, Any]:
+        """The average outdoor temperature, its days and since when, while it is used."""
+        tracker = outdoor_average(self.hass) if self._hub_option(CONF_OUTDOOR_AVERAGE, False) else None
+        if tracker is None or not tracker.days:
+            return {ATTR_OUTDOOR_AVERAGE: None, ATTR_OUTDOOR_AVERAGE_DAYS: None, ATTR_OUTDOOR_AVERAGE_SINCE: None}
+        return {
+            ATTR_OUTDOOR_AVERAGE: tracker.value,
+            ATTR_OUTDOOR_AVERAGE_DAYS: tracker.days,
+            ATTR_OUTDOOR_AVERAGE_SINCE: tracker.since.isoformat() if tracker.since else None,
+        }
 
     @property
     def _heat_below(self) -> float:

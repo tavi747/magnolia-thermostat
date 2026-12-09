@@ -39,6 +39,8 @@ from .const import (
     CONF_HEATER,
     CONF_HOME_ON_RETURN,
     CONF_OUTDOOR,
+    CONF_OUTDOOR_AVERAGE,
+    CONF_OUTDOOR_AVERAGE_DAYS,
     CONF_OUTDOOR_FALLBACK,
     CONF_ROOM_OWNERS,
     CONF_SCHEDULE,
@@ -59,7 +61,10 @@ from .const import (
     SEASONS,
     DEFAULT_AC_HEAT_BELOW,
     DOMAIN,
+    DEFAULT_OUTDOOR_AVERAGE_DAYS,
+    MAX_OUTDOOR_AVERAGE_DAYS,
     MAX_OUTDOOR_LIMIT,
+    MIN_OUTDOOR_AVERAGE_DAYS,
     MIN_OUTDOOR_LIMIT,
     CONF_AC_COMMAND_DELAY,
     CONF_AC_STARTUP_DELAY,
@@ -494,6 +499,8 @@ class ThermostatStateView(_ThermostatView):
             CONF_SCHEDULE: normalize_profiles(options.get(CONF_SCHEDULE) or default_schedule()),
             CONF_OUTDOOR: options.get(CONF_OUTDOOR),
             CONF_OUTDOOR_FALLBACK: options.get(CONF_OUTDOOR_FALLBACK),
+            CONF_OUTDOOR_AVERAGE: bool(options.get(CONF_OUTDOOR_AVERAGE, False)),
+            CONF_OUTDOOR_AVERAGE_DAYS: options.get(CONF_OUTDOOR_AVERAGE_DAYS, DEFAULT_OUTDOOR_AVERAGE_DAYS),
             CONF_AC_HEAT_BELOW: options.get(CONF_AC_HEAT_BELOW, DEFAULT_AC_HEAT_BELOW),
             CONF_AC_COOL_ABOVE: options.get(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE),
             CONF_AC_COMMAND_DELAY: options.get(CONF_AC_COMMAND_DELAY, DEFAULT_AC_COMMAND_DELAY),
@@ -666,6 +673,19 @@ class SettingsView(_ThermostatView):
                     if not matches_device_class(state, "temperature"):
                         raise _BadRequest(f"{value} is not a temperature sensor")
                     options[key] = value
+            if CONF_OUTDOOR_AVERAGE in body:
+                if not isinstance(body[CONF_OUTDOOR_AVERAGE], bool):
+                    raise _BadRequest(f"'{CONF_OUTDOOR_AVERAGE}' must be true or false")
+                options[CONF_OUTDOOR_AVERAGE] = body[CONF_OUTDOOR_AVERAGE]
+            if CONF_OUTDOOR_AVERAGE_DAYS in body:
+                value = body[CONF_OUTDOOR_AVERAGE_DAYS]
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
+                    raise _BadRequest(f"'{CONF_OUTDOOR_AVERAGE_DAYS}' must be a whole number of days")
+                if not MIN_OUTDOOR_AVERAGE_DAYS <= value <= MAX_OUTDOOR_AVERAGE_DAYS:
+                    raise _BadRequest(
+                        f"'{CONF_OUTDOOR_AVERAGE_DAYS}' must be between {MIN_OUTDOOR_AVERAGE_DAYS} and {MAX_OUTDOOR_AVERAGE_DAYS} days"
+                    )
+                options[CONF_OUTDOOR_AVERAGE_DAYS] = int(value)
             for key in (CONF_AC_HEAT_BELOW, CONF_AC_COOL_ABOVE):
                 if key in body:
                     value = body[key]

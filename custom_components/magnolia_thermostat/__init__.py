@@ -7,6 +7,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
@@ -29,6 +30,7 @@ from .data import (
     thermostat_entries,
     track_startup,
 )
+from .outdoor import OutdoorAverageTracker
 from .schedule import default_schedule, merge_custom_modes, merge_custom_profiles, normalize_profiles
 from .panel import async_setup_panel
 
@@ -69,7 +71,17 @@ async def async_setup_entry(
     """Set up a thermostat from a config entry."""
     _merge_shared(hass)
     if is_hub(entry):
-        return True  # the panel is registered in async_setup
+        # The panel is registered in async_setup. The hub keeps the average
+        # outdoor temperature, once Home Assistant (and its recorder) runs.
+        tracker = OutdoorAverageTracker(hass)
+
+        @callback
+        def _start_average(_hass: HomeAssistant) -> None:
+            tracker.start()
+
+        entry.async_on_unload(async_at_started(hass, _start_average))
+        entry.async_on_unload(tracker.stop)
+        return True
 
     _migrate_away(hass, entry)
     entry.runtime_data = ThermostatRuntime(entity_options=entity_options(entry.options))

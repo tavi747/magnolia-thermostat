@@ -1,6 +1,9 @@
 {
   "domain": "magnolia_thermostat",
   "name": "Magnolia Thermostat",
+  "after_dependencies": [
+    "recorder"
+  ],
   "codeowners": [
     "@tavi747"
   ],

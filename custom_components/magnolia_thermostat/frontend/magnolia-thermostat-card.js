@@ -46,6 +46,8 @@
     ac: { label: "A/C", icon: "mdi:air-conditioner" },
     fan: { label: "A/C fan", icon: "mdi:fan" },
     outdoor: { label: "Outside", icon: "mdi:home-thermometer-outline" },
+    // The average outdoor temperature that decides heating and cooling, while it is on in Settings.
+    outdoor_average: { label: "Outside average", icon: "mdi:chart-bell-curve-cumulative" },
     mode: { label: "Mode", icon: "mdi:power" },
     thresholds: { label: "On / off at", icon: "mdi:arrow-expand-vertical" },
   };
@@ -1411,6 +1413,12 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         }
         case "outdoor":
           return { show: a.outdoor_temperature != null, id, value: temp(num(a.outdoor_temperature)) };
+        case "outdoor_average": {
+          // "21.0 °C / 3 days", under the label "Outside average".
+          const days = num(a.outdoor_average_days);
+          return { show: a.outdoor_average != null && days != null, id,
+            value: `${temp(num(a.outdoor_average))} / ${days} ${days === 1 ? "day" : "days"}` };
+        }
         case "thresholds": {
           const d = this._st("deviation");
           const t = this._targetValue();
