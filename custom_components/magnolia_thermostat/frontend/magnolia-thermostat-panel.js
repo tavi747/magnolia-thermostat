@@ -806,8 +806,6 @@ function liveInput(eid){
   if (!eid) return { text:"not set", st:"" };
   const s = st(eid);
   if (!s) return { text:"missing", st:"missing" };
-  // Nobody can tell where they are, so Away waits until a tracker is back or they are removed.
-  if (!hasTracker(s)) return { text:"No tracker · Away paused", st:"unknown" };
   const u = s.attributes.unit_of_measurement;
   return { text: u ? `${s.state} ${u}` : s.state, st: s.state };
 }
