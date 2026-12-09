@@ -249,7 +249,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .spin .iconbtn{flex:none;background:var(--ct-field);border:1px solid var(--line);touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .spin .iconbtn:disabled{opacity:.4;cursor:not-allowed}
 .spin .in:disabled{opacity:.5}
-.awaydelay{margin:14px 0 0 36px}
+.awaydelay{margin:14px 0 0}
 .awaydelay.off .rtop{opacity:.5}
 
 /* save bar */
