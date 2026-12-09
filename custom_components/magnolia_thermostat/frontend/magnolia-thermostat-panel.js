@@ -783,6 +783,8 @@ function liveInput(eid){
   if (!eid) return { text:"not set", st:"" };
   const s = st(eid);
   if (!s) return { text:"missing", st:"missing" };
+  // Nobody can tell where they are, so Away waits until a tracker is back or they are removed.
+  if (!hasTracker(s)) return { text:"No tracker · Away paused", st:"unknown" };
   const u = s.attributes.unit_of_measurement;
   return { text: u ? `${s.state} ${u}` : s.state, st: s.state };
 }
@@ -854,16 +856,23 @@ function awayTempOptions(d){
   const sel = awayTemp(d) || "away";
   return Object.entries(draftModes(d)).map(([id, m]) => `<option value="${esc(id)}" ${id === sel ? "selected" : ""}>${esc(m.name)}${m.temp == null ? " · heating off" : ` · ${fmtT(m.temp)} °C`}${id === "away" ? " (default)" : ""}</option>`).join("");
 }
-// The people that may own a room: every person entity with a tracking device, and saved owners that no longer exist.
+// The people that may own a room: every person entity with a tracking device,
+// and every saved owner, also one that lost its last tracker or no longer
+// exists, so it stays checked and can be removed. A person with no tracker is
+// never offered for a new assignment.
 function ownerList(d){
   const people = candidates("room_owners").map(c => ({ entity_id:c.entity_id, name:c.name }));
-  for (const eid of d.options.room_owners) if (!st(eid) && !people.some(p => p.entity_id === eid)) people.push({ entity_id:eid, name:eid });
+  for (const eid of d.options.room_owners) if (!people.some(p => p.entity_id === eid)) people.push({ entity_id:eid, name:personName(eid) });
   return people;
 }
+// Whether a person has a device that tells whether they are home.
+const hasTracker = s => Array.isArray(s?.attributes?.device_trackers) && s.attributes.device_trackers.length > 0;
 // A person's state: Home, Away, a zone's name, or why it is not known.
 function personState(eid){
   const s = st(eid);
   if (!s) return { text:"missing", st:"missing" };
+  // Nobody can tell where they are, so Away waits until a tracker is back or they are removed.
+  if (!hasTracker(s)) return { text:"No tracker · Away paused", st:"unknown" };
   if (s.state === "home") return { text:"Home", st:"on" };
   if (s.state === "not_home") return { text:"Away", st:"" };
   return { text:s.state, st:["unavailable","unknown"].includes(s.state) ? s.state : "" };

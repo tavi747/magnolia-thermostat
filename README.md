@@ -147,7 +147,7 @@ For example, Bedroom North is Active from 08:00 to 22:30. Its occupant leaves at
 
 #### Room owners
 
-On a thermostat's **General** tab, under **Room owners**, check the people (Home Assistant `person` entities) who use the room. Each shows whether they are home now. A person with no device tracker is not listed, since their home state cannot be followed. Then, **when all room owners are away**:
+On a thermostat's **General** tab, under **Room owners**, check the people (Home Assistant `person` entities) who use the room. Each shows whether they are home now. A person with no device tracker is not offered, since their home state cannot be followed. A room owner who loses their last tracker stays listed and checked, marked *No tracker · Away paused*: Away isn't turned on by itself until they have a tracker again or you uncheck them and save. Then, **when all room owners are away**:
 
 - **Turn on "Away" mode automatically** (on by default): Away turns on once the last of them has left home and the delay below is over. A person in another zone counts as away; one whose state is unknown or unavailable counts as neither, and nothing happens until it is known. If one of them comes back during the delay, Away stays off. Untick it for a room that should only go Away when you say so.
 - **Delay (minutes)** (0 to 30, with − and + buttons; only while the box above is ticked): 0 means no delay.
