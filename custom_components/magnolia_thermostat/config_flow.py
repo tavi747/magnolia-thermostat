@@ -51,6 +51,9 @@ from .const import (
     CONF_PRESENCE,
     CONF_SENSOR,
     CONF_THERMOSTAT_REQUEST,
+    CONF_TRV_ENABLED,
+    CONF_TRV_OFFSET,
+    CONF_TRVS,
     CONF_VOLTAGE,
     CONF_WINDOW,
     CONF_WINDOW_GRACE,
@@ -58,6 +61,7 @@ from .const import (
     DEFAULT_AC_RESTART_DELAY,
     DEFAULT_COOL_OFFSET,
     DEFAULT_DEVIATION,
+    DEFAULT_TRV_OFFSET,
     DEFAULT_WINDOW_GRACE,
     DOMAIN,
     ENTRY_TYPE_HUB,
@@ -67,11 +71,13 @@ from .const import (
     MAX_AC_RESTART_DELAY,
     MAX_COOL_OFFSET,
     MAX_DEVIATION,
+    MAX_TRV_OFFSET,
     MAX_WINDOW_GRACE,
     MIN_AC_MIN_RUN,
     MIN_AC_RESTART_DELAY,
     MIN_COOL_OFFSET,
     MIN_DEVIATION,
+    MIN_TRV_OFFSET,
     MIN_WINDOW_GRACE,
     AWAY_KEYS,
     SCHEDULE_KEYS,
@@ -130,9 +136,13 @@ def settings_schema() -> vol.Schema:
         vol.Optional(CONF_AC_LIGHT): selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["switch", "light"])
         ),
+        vol.Optional(CONF_TRVS): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="climate", multiple=True)
+        ),
         vol.Required(CONF_FLOOR_ENABLED, default=True): selector.BooleanSelector(),
         vol.Required(CONF_AC_HEAT_ENABLED, default=True): selector.BooleanSelector(),
         vol.Required(CONF_AC_COOL_ENABLED, default=True): selector.BooleanSelector(),
+        vol.Required(CONF_TRV_ENABLED, default=True): selector.BooleanSelector(),
         vol.Required(CONF_AC_CONTROL, default=AC_CONTROL_SETPOINT): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=list(AC_CONTROLS),
@@ -165,6 +175,15 @@ def settings_schema() -> vol.Schema:
                 min=MIN_COOL_OFFSET,
                 max=MAX_COOL_OFFSET,
                 step=0.1,
+                unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_TRV_OFFSET, default=DEFAULT_TRV_OFFSET): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_TRV_OFFSET,
+                max=MAX_TRV_OFFSET,
+                step=0.5,
                 unit_of_measurement=UnitOfTemperature.CELSIUS,
                 mode=selector.NumberSelectorMode.BOX,
             )
@@ -204,22 +223,34 @@ def device_errors(
 ) -> dict[str, str]:
     """Check the devices a thermostat drives; return form errors by field.
 
-    A thermostat needs a heating relay or an A/C. Each relay and each A/C may
-    have one thermostat only (two controllers would fight), and the A/C can't be
-    one of this integration's own thermostats.
+    A thermostat needs a heating relay, an A/C or a radiator valve. Each relay,
+    A/C and valve may have one thermostat only (two controllers would fight),
+    and none can be one of this integration's own thermostats. A valve can't
+    also be the room's A/C.
     """
-    if not options.get(CONF_HEATER) and not options.get(CONF_AC):
+    trvs = list(options.get(CONF_TRVS) or [])
+    if not options.get(CONF_HEATER) and not options.get(CONF_AC) and not trvs:
         return {"base": "no_device"}
     errors: dict[str, str] = {}
     ac = options.get(CONF_AC)
-    if ac and (reg := er.async_get(hass).async_get(ac)) is not None and reg.platform == DOMAIN:
+    ent_reg = er.async_get(hass)
+    if ac and (reg := ent_reg.async_get(ac)) is not None and reg.platform == DOMAIN:
         errors[CONF_AC] = "own_thermostat"
+    if any((reg := ent_reg.async_get(trv)) is not None and reg.platform == DOMAIN for trv in trvs):
+        errors[CONF_TRVS] = "trv_own_thermostat"
+    elif ac and ac in trvs:
+        errors[CONF_TRVS] = "trv_is_ac"
     for other in hass.config_entries.async_entries(DOMAIN):
         if other.entry_id == exclude_entry_id or is_hub(other):
             continue
         if options.get(CONF_HEATER) and other.options.get(CONF_HEATER) == options[CONF_HEATER]:
             errors[CONF_HEATER] = "already_configured"
         if ac and other.options.get(CONF_AC) == ac:
+            errors[CONF_AC] = "ac_already_configured"
+        taken = {other.options.get(CONF_AC), *(other.options.get(CONF_TRVS) or [])}
+        if CONF_TRVS not in errors and taken.intersection(trvs):
+            errors[CONF_TRVS] = "trv_already_configured"
+        if ac and ac in (other.options.get(CONF_TRVS) or []):
             errors[CONF_AC] = "ac_already_configured"
     return errors
 

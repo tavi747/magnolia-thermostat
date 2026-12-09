@@ -51,7 +51,9 @@ from .const import (
     CONF_PRESENCE,
     CONF_SENSOR,
     CONF_THERMOSTAT_REQUEST,
+    CONF_TRVS,
     CONF_WINDOW,
+    MAX_TRVS,
     DEFAULT_AC_COOL_ABOVE,
     DEFAULT_SEASON,
     SEASONS,
@@ -138,6 +140,11 @@ SETTINGS_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_COOL_MASTER: (("input_boolean",), None),
 }
 
+# Entities offered as radiator valves (a list, validated on its own).
+TRV_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
+    CONF_TRVS: (("climate",), None),
+}
+
 # Entities offered as room owners (a list, validated on its own).
 OWNER_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_ROOM_OWNERS: (("person",), None),
@@ -156,6 +163,9 @@ DEVICE_ERRORS = {
     "no_device": "Choose a heating relay, an A/C, or both",
     "own_thermostat": "The A/C can't be one of these thermostats",
     "ac_already_configured": "This A/C is already controlled by another thermostat",
+    "trv_own_thermostat": "A radiator valve can't be one of these thermostats",
+    "trv_is_ac": "A radiator valve can't also be the room's A/C",
+    "trv_already_configured": "A radiator valve is already controlled by another thermostat or used as its A/C",
 }
 
 
@@ -287,13 +297,15 @@ class _ThermostatView(HomeAssistantView):
     ) -> dict[str, Any]:
         """Validate a full set of options, as the config flow would.
 
-        An optional input given as "" or null is removed.
+        An optional input given as "" or null (or no radiator valves) is removed.
         """
         raw = {
             key: value
             for key, value in raw.items()
-            if not (key in (*OPTIONAL_INPUT_KEYS, *OPTIONAL_SENSOR_KEYS) and value in ("", None))
+            if not (key in (*OPTIONAL_INPUT_KEYS, *OPTIONAL_SENSOR_KEYS) and value in ("", None, []))
         }
+        if CONF_TRVS in raw:
+            raw[CONF_TRVS] = self._validate_trvs(raw[CONF_TRVS])
         try:
             options = settings_schema()(raw)
         except vol.Invalid as err:
@@ -321,6 +333,20 @@ class _ThermostatView(HomeAssistantView):
         if errors := device_errors(self.hass, options, exclude_entry_id):
             raise _BadRequest(DEVICE_ERRORS.get(next(iter(errors.values())), "Invalid devices"))
         return options
+
+    def _validate_trvs(self, value: Any) -> list[str]:
+        """Radiator valves: a list of existing climate entities, each once."""
+        if not isinstance(value, list) or not all(isinstance(e, str) for e in value):
+            raise _BadRequest(f"'{CONF_TRVS}' must be a list of entity ids")
+        trvs = list(dict.fromkeys(e.strip() for e in value if e.strip()))
+        if len(trvs) > MAX_TRVS:
+            raise _BadRequest(f"At most {MAX_TRVS} radiator valves are allowed")
+        for entity_id in trvs:
+            if entity_id.split(".", 1)[0] != "climate":
+                raise _BadRequest(f"{entity_id} must be a climate entity")
+            if self.hass.states.get(entity_id) is None:
+                raise _BadRequest(f"{entity_id} does not exist")
+        return trvs
 
     def _validate_schedule_options(self, raw: dict[str, Any]) -> dict[str, Any]:
         """Validate a thermostat's own schedule and whether it is used.
@@ -430,7 +456,7 @@ class ThermostatStateView(_ThermostatView):
             )
         thermostats.sort(key=lambda t: t["title"].lower())
 
-        filters = {**INPUT_FILTERS, **SETTINGS_FILTERS, **OWNER_FILTERS}
+        filters = {**INPUT_FILTERS, **TRV_FILTERS, **SETTINGS_FILTERS, **OWNER_FILTERS}
         candidates: dict[str, list[dict[str, str]]] = {key: [] for key in filters}
         for state in self.hass.states.async_all():
             reg = ent_reg.async_get(state.entity_id)

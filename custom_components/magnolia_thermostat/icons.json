@@ -57,6 +57,12 @@
           "off": "mdi:snowflake-off"
         }
       },
+      "trv_enabled": {
+        "default": "mdi:radiator",
+        "state": {
+          "off": "mdi:radiator-off"
+        }
+      },
       "away": {
         "default": "mdi:home-account",
         "state": {
@@ -81,6 +87,9 @@
       },
       "cool_offset": {
         "default": "mdi:snowflake-thermometer"
+      },
+      "trv_offset": {
+        "default": "mdi:radiator"
       }
     },
     "button": {

@@ -96,13 +96,25 @@ CONF_HEATER: Final = "heater_entity"  # underfloor heating relay (optional)
 CONF_AC: Final = "ac_entity"  # A/C climate entity, heats and cools (optional)
 # The A/C's panel light: a switch or light, set by the schedule (optional).
 CONF_AC_LIGHT: Final = "ac_light_entity"
+# Radiator valves (TRVs): climate entities that heat the room's radiators
+# (optional, several allowed). Each regulates itself: the thermostat sets its
+# mode (heat or off) and its setpoint, the target plus CONF_TRV_OFFSET.
+CONF_TRVS: Final = "trv_entities"
+MAX_TRVS: Final = 10
+# Added to the target for the valves' setpoint: a valve measures next to its
+# radiator, often warmer than the room. Applied live.
+CONF_TRV_OFFSET: Final = "trv_offset"
+DEFAULT_TRV_OFFSET: Final = 0.0
+MIN_TRV_OFFSET: Final = -5.0
+MAX_TRV_OFFSET: Final = 5.0
 CONF_DEVIATION: Final = "deviation"
 CONF_WINDOW_GRACE: Final = "window_grace"
 # Which devices the thermostat may use. Applied live, like the parameters.
 CONF_FLOOR_ENABLED: Final = "floor_enabled"
 CONF_AC_HEAT_ENABLED: Final = "ac_heat_enabled"
 CONF_AC_COOL_ENABLED: Final = "ac_cool_enabled"
-DEVICE_SWITCH_KEYS: Final = (CONF_FLOOR_ENABLED, CONF_AC_HEAT_ENABLED, CONF_AC_COOL_ENABLED)
+CONF_TRV_ENABLED: Final = "trv_enabled"
+DEVICE_SWITCH_KEYS: Final = (CONF_FLOOR_ENABLED, CONF_AC_HEAT_ENABLED, CONF_AC_COOL_ENABLED, CONF_TRV_ENABLED)
 # How the thermostat drives the A/C. "setpoint" (default): the A/C stays on
 # and regulates itself; the thermostat only sets its mode, setpoint and fan,
 # which suits inverter A/Cs. "on_off": the A/C is switched on and off by the
@@ -163,8 +175,9 @@ OPTIONAL_SENSOR_KEYS: Final = (
     *TOTAL_SENSOR_KEYS,
 )
 
-# Inputs that may be left out. A thermostat needs a heating relay or an A/C.
-OPTIONAL_INPUT_KEYS: Final = (CONF_MASTER, CONF_THERMOSTAT_REQUEST, CONF_PRESENCE, CONF_HEATER, CONF_AC, CONF_AC_LIGHT)
+# Inputs that may be left out. A thermostat needs a heating relay, an A/C or a
+# radiator valve.
+OPTIONAL_INPUT_KEYS: Final = (CONF_MASTER, CONF_THERMOSTAT_REQUEST, CONF_PRESENCE, CONF_HEATER, CONF_AC, CONF_AC_LIGHT, CONF_TRVS)
 
 # Options that name input entities. Changing one of them reloads the entry;
 # changing only a parameter (deviation, window grace) is applied live.
@@ -177,6 +190,7 @@ ENTITY_KEYS: Final = (
     CONF_HEATER,
     CONF_AC,
     CONF_AC_LIGHT,
+    CONF_TRVS,
     *OPTIONAL_SENSOR_KEYS,
     # Turning the totals on or off adds or removes their sensors.
     CONF_TOTALS,
@@ -242,6 +256,11 @@ ATTR_AC_STOP_AT: Final = "ac_stop_at"
 ATTR_FAN_LEVEL: Final = "fan_level"  # the fan level of the period in effect
 ATTR_LIGHT: Final = "ac_light"  # "on", "off" or None: the period's A/C panel light
 ATTR_COOL_TARGET: Final = "cool_target"
+# The radiator valves, whether the thermostat lets them heat now, and the
+# setpoint they get then.
+ATTR_TRV_ENTITIES: Final = "trv_entities"
+ATTR_TRV_HEAT: Final = "trv_heat"
+ATTR_TRV_SETPOINT: Final = "trv_setpoint"
 ATTR_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
 # False while heating, or cooling, may not run: the master switch is off, the
 # outdoor temperature doesn't call for it, or the manual season excludes it.

@@ -1,6 +1,7 @@
 """Configuration numbers for a thermostat's parameters.
 
-Hysteresis, cooling offset, and the A/C's restart delay and minimum run time.
+Hysteresis, cooling offset, the radiator valves' offset, and the A/C's restart
+delay and minimum run time.
 """
 
 from __future__ import annotations
@@ -25,7 +26,12 @@ from .const import (
     CONF_AC_RESTART_DELAY,
     CONF_COOL_OFFSET,
     CONF_DEVIATION,
+    CONF_TRV_OFFSET,
+    CONF_TRVS,
     CONF_WINDOW_GRACE,
+    DEFAULT_TRV_OFFSET,
+    MAX_TRV_OFFSET,
+    MIN_TRV_OFFSET,
     DEFAULT_AC_MIN_RUN,
     DEFAULT_AC_RESTART_DELAY,
     DEFAULT_COOL_OFFSET,
@@ -86,6 +92,16 @@ PARAMETERS: tuple[ParameterDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         default=DEFAULT_COOL_OFFSET,
         needs=CONF_AC,
+    ),
+    ParameterDescription(
+        key=CONF_TRV_OFFSET,
+        translation_key="trv_offset",
+        native_min_value=MIN_TRV_OFFSET,
+        native_max_value=MAX_TRV_OFFSET,
+        native_step=0.5,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        default=DEFAULT_TRV_OFFSET,
+        needs=CONF_TRVS,
     ),
     ParameterDescription(
         key=CONF_AC_RESTART_DELAY,

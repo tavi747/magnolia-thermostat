@@ -1,6 +1,6 @@
 # Magnolia Thermostat
 
-A Home Assistant custom integration that creates a virtual thermostat for each room. The thermostat drives the room's underfloor heating relay, its A/C, or both, based on a master switch, the physical thermostat, a window sensor, the room temperature and (for the A/C) the outdoor temperature.
+A Home Assistant custom integration that creates a virtual thermostat for each room. The thermostat drives the room's underfloor heating relay, its A/C, its radiator valves (TRVs), or any of them together, based on a master switch, the physical thermostat, a window sensor, the room temperature and (for the A/C) the outdoor temperature.
 
 Each room is set up from the UI and becomes its own **device**, so you can put it in an area and show it with the standard thermostat card.
 
@@ -74,7 +74,20 @@ After Home Assistant restarts, the A/C counts as having just started or stopped.
 
 **Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand, until the current schedule period ends. While the thermostat does have demand, and at the start of each period, it takes the A/C over: the A/C gets the period's mode, setpoint and fan, or, with On/off control, is switched off when the room needs nothing. (While Override is on, an A/C started by hand is not taken over.) To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off.
 
-## Installation
+## How it controls the radiator valves
+
+A room can have thermostatic radiator valves (TRVs): any valve Home Assistant shows as a `climate` entity (Zigbee, Z-Wave, Tado, Netatmo, ...), up to 10 per room. They work beside the underfloor heating and the A/C.
+
+**Each valve regulates itself**, with its own sensor. The thermostat only tells it what to do:
+
+- While the room **may heat** (Heat or Auto mode, heating allowed, window closed or within its grace time), each valve is set to **heat**, with the target plus the **radiator valve offset** as its setpoint (rounded to the valve's step and kept within its range).
+- Otherwise (Off or Cool mode, the master switch, the outdoor temperature or the season not allowing heating, an open window), each valve is turned **off**. A valve with no Off mode gets its lowest setpoint instead.
+- The valves don't wait for the physical thermostat's request or the room sensor. The schedule, Away and Override change the target, and the valves follow.
+
+**Valve offset.** A valve measures next to its hot radiator, so held at the room's target it closes too soon. The offset (from −5 to +5 °C, default 0) is added to the target for the valves' setpoint.
+
+**Changes on the valve.** A mode or setpoint is sent when it changes here and at the start of each schedule period, so a change made on the valve itself lasts until then. A command the valve doesn't report is sent again, like for the A/C. After a restart, only what differs is sent.
+
 
 ### HACS
 
@@ -173,9 +186,11 @@ Each thermostat has these fields:
 | Presence sensor (optional) | A `binary_sensor` that is on when someone is in the room. Shown on the device and the card; it does not affect control yet. |
 | Room temperature sensor | A temperature `sensor`. |
 | Underfloor heating relay (optional) | The `switch` or `light` that drives the underfloor heating. |
-| A/C (optional) | The `climate` entity of the room's A/C. A thermostat needs a relay, an A/C, or both. |
+| A/C (optional) | The `climate` entity of the room's A/C. A thermostat needs a relay, an A/C or a radiator valve. |
 | A/C panel light (optional) | A `switch` or `light` that turns the A/C's own panel light (display) on and off. Each schedule temperature turns it on, off, or leaves it as it is. Used while A/C heating or A/C cooling is on. |
-| Underfloor heating, A/C heating, A/C cooling | Which devices the thermostat may use. All on by default. |
+| Radiator valves (optional) | The `climate` entities of the room's thermostatic radiator valves, up to 10. On the Thermostats page, add one line per valve. See [How it controls the radiator valves](#how-it-controls-the-radiator-valves). |
+| Underfloor heating, A/C heating, A/C cooling, Radiator valves | Which devices the thermostat may use. All on by default. |
+| Radiator valve offset | Added to the target for the valves' setpoint. From −5 to +5 °C. Default 0 °C. |
 | Cooling offset | In Auto, the A/C cools to the target plus this. Default 2 °C. |
 | A/C restart delay | Compressor protection: the thermostat switches the A/C on no sooner than this after it last went off, for example when the window closes again. From 2 to 60 minutes. Default 5 min. |
 | A/C minimum run time | Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes. Default 2 min. |
@@ -198,14 +213,14 @@ Each room's device has these entities:
 
 | Entity | Purpose |
 |---|---|
-| `climate.<room>` | Mode (Auto, Heat, Cool or Off, as its devices allow), target temperature (5–35 °C, 0.1 steps), current temperature, and the current action (heating, cooling, idle or off). With an A/C it also has the attributes `ac_mode` (what it wants the A/C to do), `ac_owned`, `cool_target`, `fan_level`, `ac_light` (the period's panel light: `on`, `off` or none) and `outdoor_temperature`. |
+| `climate.<room>` | Mode (Auto, Heat, Cool or Off, as its devices allow), target temperature (5–35 °C, 0.1 steps), current temperature, and the current action (heating, cooling, idle or off). With an A/C it also has the attributes `ac_mode` (what it wants the A/C to do), `ac_owned`, `cool_target`, `fan_level`, `ac_light` (the period's panel light: `on`, `off` or none) and `outdoor_temperature`. With radiator valves: `trv_entities`, `trv_heat` (whether the valves may heat now) and `trv_setpoint`. |
 | Heat demand, Cool demand (binary sensors) | The hysteresis memories: on while the room needs heat, or cooling. Cool demand exists only with an A/C. |
 | Master switch, Thermostat request, Window, Presence, Underfloor heating relay (binary sensors) | Show the state of each input entity on the device page. The `source_entity` attribute names the entity each one shows. |
-| Underfloor heating, A/C heating, A/C cooling (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |
+| Underfloor heating, A/C heating, A/C cooling, Radiator valves (configuration switches) | Which devices the thermostat may use. They exist only for the devices that are set. |
 | A/C control (configuration select) | A/C regulates itself, or On/off by room sensor. Exists only with an A/C. |
 | Apply schedule (button) | Turns Override off and applies the current schedule period now, including the A/C's settings. |
 | Away (switch) | On while nobody is in the room: the thermostat uses its away temperature until it is turned off. The room owners can turn it on and off. See [Away](#away). |
-| Deviation, Window grace time, Cooling offset, A/C restart delay, A/C minimum run time (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. The A/C ones exist only with an A/C. |
+| Deviation, Window grace time, Cooling offset, Radiator valve offset, A/C restart delay, A/C minimum run time (configuration numbers) | The thermostat's parameters. Changes apply immediately, without reloading the thermostat. The A/C ones exist only with an A/C, the valve offset only with radiator valves. |
 | Underfloor, A/C and Total power, current, voltage, energy this month and energy today (sensors) | Show the optional measurement inputs, with the source's unit. They exist only for the inputs that are set. The energy sensors have no state class, so they don't appear a second time in the Energy dashboard: use the original sensors there. |
 
 ## Dashboard card
@@ -266,7 +281,8 @@ The **Thermostats** page in the sidebar is visible to administrators. It lists e
 
 - see the room temperature, change the target temperature, and switch between its modes (Auto, Heat, Cool, Off)
 - turn Override and [Away](#away) on or off, and apply the schedule
-- choose which devices it uses (underfloor heating, A/C heating, A/C cooling) and its cooling offset
+- choose which devices it uses (underfloor heating, A/C heating, A/C cooling, radiator valves), its cooling offset and its radiator valve offset
+- add and remove radiator valves on the Inputs tab, one line per valve, each with its live state
 - see the live state of each input entity, and change which entity is used
 - change the deviation and window grace time, with a preview of the resulting thresholds
 - rename it, move it to another area, or delete it

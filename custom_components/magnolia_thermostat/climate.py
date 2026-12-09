@@ -22,8 +22,21 @@ hysteresis" blueprint:
   the period in effect, until it is turned off. The room's owners, when it has
   some, turn Away on and off as they leave and come home.
 
-A room may also have an A/C (a climate entity), which can heat and cool. Each
-device (underfloor relay, A/C heating, A/C cooling) can be turned off on its own.
+A room may also have an A/C (a climate entity), which can heat and cool, and
+radiator valves (TRVs, climate entities). Each device (underfloor relay, A/C
+heating, A/C cooling, radiator valves) can be turned off on its own.
+
+* Radiator valves regulate themselves, with their own sensor: while the room
+  may heat (heating allowed, Heat or Auto mode, window closed or within its
+  grace time) each valve is set to heat, with the target plus the valve offset
+  as its setpoint. Otherwise it is turned off (or set to its lowest setpoint
+  when it has no Off mode). They don't wait for the physical thermostat's
+  request, nor for the room sensor: a valve measures for itself.
+* A valve gets a mode or setpoint only when it changes here, or at the start
+  of a schedule period, so a change made on the valve lasts until then. Like
+  for the A/C, a command the valve doesn't report is sent again, at most
+  AC_VERIFY_RETRIES times; after a restart only what differs is sent. Commands
+  to valves are not paced: they are local devices.
 
 * By default the A/C regulates itself (it suits inverter A/Cs): while it may
   run, it stays on and the thermostat only sets its mode (heat or cool), its
@@ -133,6 +146,7 @@ from homeassistant.helpers.start import async_at_started
 import homeassistant.util.dt as dt_util
 
 from .ac import ac_setpoint, as_number, pick_fan_mode
+from .trv import trv_command
 from .const import (
     ATTR_AC_ENTITY,
     ATTR_AC_MODE,
@@ -155,6 +169,13 @@ from .const import (
     ATTR_HEAT_ALLOWED,
     ATTR_HEAT_SOURCE,
     ATTR_SCHEDULE_SOURCE,
+    ATTR_TRV_ENTITIES,
+    ATTR_TRV_HEAT,
+    ATTR_TRV_SETPOINT,
+    CONF_TRV_ENABLED,
+    CONF_TRV_OFFSET,
+    CONF_TRVS,
+    DEFAULT_TRV_OFFSET,
     AC_CONTROL_ON_OFF,
     CONF_AC,
     CONF_AC_CONTROL,
@@ -282,6 +303,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._heater: str | None = options.get(CONF_HEATER) or None
         self._ac: str | None = options.get(CONF_AC) or None
         self._ac_light: str | None = options.get(CONF_AC_LIGHT) or None
+        self._trvs: list[str] = [e for e in (options.get(CONF_TRVS) or []) if e]
 
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
@@ -332,6 +354,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._outdoor_cool: bool | None = None
         # Follows the room owners; set up once the entity is added.
         self._room_owners: RoomOwners | None = None
+        # Radiator valves: whether they may heat now (None before the first
+        # evaluation), and per valve the mode and setpoint last sent and the
+        # commands awaiting confirmation.
+        self._trv_heat: bool | None = None
+        self._trv_sent: dict[str, dict[str, Any]] = {}
+        self._trv_verify: dict[str, dict[str, tuple[Any, datetime, int]]] = {}
 
     # ------------------------------------------------------------ parameters
 
@@ -369,6 +397,22 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         return self._heater is not None and bool(self._option(CONF_FLOOR_ENABLED, True))
 
     @property
+    def _trv_available(self) -> bool:
+        """Radiator valves are set and may be used."""
+        return bool(self._trvs) and bool(self._option(CONF_TRV_ENABLED, True))
+
+    @property
+    def _trv_offset(self) -> float:
+        try:
+            return float(self._option(CONF_TRV_OFFSET, DEFAULT_TRV_OFFSET))
+        except (TypeError, ValueError):
+            return DEFAULT_TRV_OFFSET
+
+    def _trv_setpoint(self) -> float:
+        """The setpoint the valves get while they heat: the target plus the valve offset."""
+        return round(self._target() + self._trv_offset, 2)
+
+    @property
     def _ac_heat_available(self) -> bool:
         return self._ac is not None and bool(self._option(CONF_AC_HEAT_ENABLED, True))
 
@@ -404,7 +448,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     @property
     def hvac_modes(self) -> list[HVACMode]:
         """Heat with a heating device, Cool with A/C cooling, Auto with both."""
-        heat = self._floor_available or self._ac_heat_available
+        heat = self._floor_available or self._ac_heat_available or self._trv_available
         cool = self._ac_cool_available
         modes: list[HVACMode] = []
         if heat and cool:
@@ -460,6 +504,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
         inputs = [self._window, self._sensor]
         inputs += [e for e in (self._master, self._thermostat_request, self._heater, self._ac) if e]
+        inputs += self._trvs
         self.async_on_remove(
             async_track_state_change_event(self.hass, inputs, self._async_input_changed)
         )
@@ -614,6 +659,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return HVACAction.OFF
         if self._heater and self._is_on(self._heater):
             return HVACAction.HEATING
+        if self._trv_heat and any(self._trv_heating(trv) for trv in self._trvs):
+            return HVACAction.HEATING
         if self._ac_owned and self._ac:
             ac_state = self.hass.states.get(self._ac)
             # An A/C that regulates itself reports whether it is heating or idle.
@@ -656,6 +703,14 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_OWNERS_HOME: self._room_owners.home(),
                     # While all owners are out and Away waits out its delay.
                     ATTR_AWAY_AT: None if away_at is None or self._entry.runtime_data.away else away_at.isoformat(),
+                }
+            )
+        if self._trvs:
+            attributes.update(
+                {
+                    ATTR_TRV_ENTITIES: list(self._trvs),
+                    ATTR_TRV_HEAT: bool(self._trv_heat),
+                    ATTR_TRV_SETPOINT: self._trv_setpoint() if self._trv_heat else None,
                 }
             )
         if self._ac:
@@ -737,6 +792,16 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         """Copy the room temperature from the sensor."""
         state = self.hass.states.get(self._sensor)
         self._attr_current_temperature = _as_float(state.state if state else None)
+
+    def _trv_heating(self, entity_id: str) -> bool:
+        """The valve reports it is heating (open), or, when it reports no action, that it is in a heating mode."""
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in (*_INACTIVE, HVACMode.OFF):
+            return False
+        action = state.attributes.get("hvac_action")
+        if action is not None:
+            return action == HVACAction.HEATING
+        return state.state in (HVACMode.HEAT, HVACMode.HEAT_COOL, HVACMode.AUTO)
 
     def _is_on(self, entity_id: str) -> bool:
         state = self.hass.states.get(entity_id)
@@ -909,6 +974,18 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 relay_on = self._floor_available and can_heat and request and self._heat_demand
                 await self._async_switch_relay(relay_on)
 
+            if self._trvs:
+                if self._period_started:
+                    # A new period: its setpoint goes to every valve again,
+                    # even one changed by hand.
+                    self._trv_sent = {}
+                    self._trv_verify = {}
+                # A valve measures for itself: it doesn't need the room sensor.
+                self._trv_heat = (
+                    self._trv_available and master_on and mode in _HEATING_MODES and window_ok
+                )
+                await self._async_drive_trvs(self._trv_heat)
+
             if self._ac and self._period_started:
                 self._take_over_ac(ac_state)
 
@@ -1058,6 +1135,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     async def _async_send_checked(
         self, key: str, value: Any, sent: Any, reported: Any, fresh: bool,
         domain: str, service: str, data: dict[str, Any], watch: bool = False,
+        *, device: str | None = None, verify: dict[str, tuple[Any, datetime, int]] | None = None,
+        paced: bool = True,
     ) -> bool:
         """Send a setting to the A/C when needed and check that it took. Return True when it counts as sent.
 
@@ -1065,38 +1144,44 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         change mode). With `watch`, a value the A/C already reports is not sent
         but checked later like a sent one. A value sent before is sent again while the A/C doesn't
         report it, after AC_VERIFY_AFTER and at most AC_VERIFY_RETRIES times.
+
+        By default for the A/C, with its pause between commands; a radiator
+        valve passes its own `device` name and `verify` memory, unpaced.
         """
         now = dt_util.utcnow()
-        pending = self._ac_verify.get(key)
+        device = device or self._ac
+        verify = self._ac_verify if verify is None else verify
+        pending = verify.get(key)
         if sent == value:
             if pending is None or pending[0] != value:
                 return True
             if reported == value:
-                del self._ac_verify[key]
+                del verify[key]
                 return True
             if now - pending[1] < AC_VERIFY_AFTER - AC_VERIFY_SLACK:
                 return True
             if pending[2] >= AC_VERIFY_RETRIES:
                 _LOGGER.warning(
                     "%s still reports %s %s instead of %s after %d retries; giving up until the next period",
-                    self._ac, key, reported, value, AC_VERIFY_RETRIES,
+                    device, key, reported, value, AC_VERIFY_RETRIES,
                 )
-                del self._ac_verify[key]
+                del verify[key]
                 return True
             tries = pending[2] + 1
             _LOGGER.info("%s reports %s %s instead of %s; sending it again (%d/%d)",
-                         self._ac, key, reported, value, tries, AC_VERIFY_RETRIES)
+                         device, key, reported, value, tries, AC_VERIFY_RETRIES)
         else:
             if not fresh and reported == value:
                 if watch:
-                    self._ac_verify[key] = (value, now, 0)
+                    verify[key] = (value, now, 0)
                 else:
-                    self._ac_verify.pop(key, None)
+                    verify.pop(key, None)
                 return True
             tries = 0
-        if not await self._async_ac_call(domain, service, data):
+        call = self._async_ac_call if paced else self._async_call
+        if not await call(domain, service, data):
             return False
-        self._ac_verify[key] = (value, dt_util.utcnow(), tries)
+        verify[key] = (value, dt_util.utcnow(), tries)
         return True
 
     def _ac_reported(self) -> dict[str, Any]:
@@ -1120,6 +1205,42 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         ):
             service = SERVICE_TURN_ON if on else SERVICE_TURN_OFF
             await self._async_call(HA_DOMAIN, service, {ATTR_ENTITY_ID: self._heater})
+
+    async def _async_drive_trvs(self, heat: bool) -> None:
+        """Set each radiator valve to heat to the setpoint, or off.
+
+        A valve that is unavailable is left alone and retried at the next evaluation.
+        """
+        for trv in self._trvs:
+            state = self.hass.states.get(trv)
+            if state is None or state.state in _INACTIVE:
+                continue
+            mode, setpoint = trv_command(heat, self._trv_setpoint(), dict(state.attributes))
+            sent = self._trv_sent.setdefault(trv, {})
+            verify = self._trv_verify.setdefault(trv, {})
+            entity = {ATTR_ENTITY_ID: trv}
+            # The mode first: some valves restore their own setpoint for it.
+            fresh = state.state != mode and sent.get("mode") != mode
+            if not await self._async_send_checked(
+                "mode", mode, sent.get("mode"), state.state, False,
+                CLIMATE_DOMAIN, SERVICE_SET_HVAC_MODE, {**entity, ATTR_HVAC_MODE: mode},
+                device=trv, verify=verify, paced=False,
+            ):
+                continue
+            sent["mode"] = mode
+            if fresh:
+                sent.pop(ATTR_TEMPERATURE, None)
+            if setpoint is None:
+                verify.pop(ATTR_TEMPERATURE, None)
+                continue
+            current = self.hass.states.get(trv)
+            reported = as_number(current.attributes.get(ATTR_TEMPERATURE)) if current else None
+            if await self._async_send_checked(
+                ATTR_TEMPERATURE, setpoint, sent.get(ATTR_TEMPERATURE), reported, False,
+                CLIMATE_DOMAIN, SERVICE_SET_TEMPERATURE, {**entity, ATTR_TEMPERATURE: setpoint},
+                fresh, device=trv, verify=verify, paced=False,
+            ):
+                sent[ATTR_TEMPERATURE] = setpoint
 
     async def _async_drive_light(self) -> None:
         """Set the A/C's panel light to the period's state, once.
