@@ -4,6 +4,8 @@ A Home Assistant custom integration that creates a virtual thermostat for each r
 
 Each room is set up from the UI and becomes its own **device**, so you can put it in an area and show it with the standard thermostat card.
 
+<img src="docs/images/panel-status.png" alt="The Thermostats page: the rooms on the left, the living room's status on the right">
+
 ## How it controls the relay
 
 The relay is turned **on** only when all of these are true:
@@ -23,6 +25,8 @@ The relay is turned **on** only when all of these are true:
 - it turns off when the temperature is at or above `target + deviation`
 - in between, it keeps its last value
 
+<img src="docs/images/help-deviation.png" alt="The help for the deviation: the room temperature swinging between the two thresholds" width="420">
+
 The last value is saved and restored when Home Assistant restarts.
 
 The relay is switched only when its current state is `on` or `off` and differs from the desired state. A relay that is unavailable is left alone.
@@ -38,6 +42,8 @@ A thermostat can also drive an A/C: any Home Assistant `climate` entity that hea
 - **A/C cooling**: cool with the A/C.
 
 For example, to heat the living room with the A/C only, turn off **Underfloor heating** for it.
+
+<img src="docs/images/panel-devices.png" alt="The Devices section of a thermostat: Underfloor heating, A/C heating, A/C cooling, Radiator valves and A/C control" width="560">
 
 The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** when it can cool, and **Auto** when it can do both. When the schedule turns a thermostat on, it uses Auto if it has it, else Heat (or Cool).
 
@@ -56,6 +62,8 @@ The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** w
 - it starts **cooling** only while it is warmer outside than **A/C cools when outside is above** (default 18 °C)
 
 Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. One rule is absolute: while it is colder outside than the heating limit, there is no cool demand and the A/C never cools, in any mode, and an A/C that is cooling is stopped. A **fallback outdoor sensor** (**Settings → A/C**, optional; for example a temperature sensor from a weather service) is used while the outdoor sensor has no reading. While neither has one (for example right after a restart), the last reading is used: it is kept across restarts. With no reading at all, the A/C may heat but never cools. Without an outdoor sensor, the room temperature alone decides. With no heating or cooling demand, an A/C that regulates itself starts in heat (it idles above the target); it starts cooling only on a cool demand. If an A/C goes to cool on its own (some do, for example after a restart) or by hand while cooling isn't allowed (colder outside than the heating limit, no outdoor reading yet, or the master cool switch off), the thermostat switches it back to heat when the room may be heated, or off otherwise, after its minimum run time; a mode the A/C leaves again is sent again at once. The underfloor heating doesn't look at the outdoor temperature, except to know whether heating is allowed when it has no master switch (see [Heating and cooling allowed](#heating-and-cooling-allowed)).
+
+<img src="docs/images/help-outdoor-limits.png" alt="The help for the outdoor limits: when the A/C may heat and when it may cool" width="420">
 
 **Average outdoor temperature.** With **Use average temperature** ticked (**Settings → A/C**), the outdoor limits are compared with the average outdoor temperature over the last **Number of days to record** (1–30, default 3) instead of the reading of the moment, so a warm winter afternoon doesn't switch the A/C to cooling. The own outdoor sensor counts first, and the weather service (the fallback sensor) while it has no reading; time with neither is left out. Each reading counts for as long as it lasted. The average starts from Home Assistant's recorder history, so it is right at once, also after a restart; the recorder keeps 10 days by default (`purge_keep_days`), and a longer average fills in as days pass. Until there is any reading, the reading of the moment decides. The average shows on each A/C room's status page and as the card field `outdoor_average` ("6.4 °C / 3 days").
 
@@ -89,6 +97,8 @@ A room can have thermostatic radiator valves (TRVs): any valve Home Assistant sh
 **Valve offset.** A valve measures next to its hot radiator, so held at the room's target it closes too soon. The offset (from −5 to +5 °C, default 0) is added to the target for the valves' setpoint.
 
 **Changes on the valve.** A mode or setpoint is sent when it changes here and at the start of each schedule period, so a change made on the valve itself lasts until then. A command the valve doesn't report is sent again, like for the A/C. After a restart, only what differs is sent.
+
+<img src="docs/images/panel-valves.png" alt="Two radiator valves on the Inputs tab, each with its live state" width="560">
 
 
 ### HACS
@@ -126,6 +136,8 @@ The gear button at the top of the **Thermostats** page opens **Settings**, which
 
 On **General**, the **master heat switch** is the `input_boolean` of every thermostat that has none of its own: they heat only while it is on. The **master cool switch** is one `input_boolean` for all thermostats: while it is off (or unavailable), no A/C cools, and an A/C that is cooling stops. Both are optional.
 
+<img src="docs/images/settings-general.png" alt="Settings, General tab: the master switches and the outdoor sensors">
+
 ### Heating and cooling allowed
 
 Whether heating, and cooling, may run at all is decided by the first of these that is set:
@@ -144,7 +156,15 @@ The **Weekly Schedule** and **Override Calendar** tabs hold the heating schedule
 - **Week schedule**: a 24-hour bar per weekday. Drag a handle to move a switch time (15-minute steps), click a period to change its temperature, double-click it to split it. Double-click a handle (or press Delete on it) to remove that switch: pick whether the joined period keeps the left or the right temperature. Each day's **Profile** menu applies a saved day profile or saves the day as one; **Copy to** copies the day to other days.
 - **Override Calendar** (its own tab): pick dates in the calendar (click for one day, Shift-click for a range, Ctrl-click for separate days) and choose the profile they follow instead of the week, for holidays or trips.
 
+<img src="docs/images/settings-temperatures.png" alt="The temperatures: Active, Sleep, Away, Off and a custom Eco, each with its A/C fan and light">
+
+<img src="docs/images/settings-week.png" alt="The week schedule: one 24-hour bar per weekday">
+
+<img src="docs/images/settings-overrides.png" alt="The Override Calendar with Christmas, New Year and a ski trip marked">
+
 The **Manage day profiles** tab lists the day profiles. Edit each one like a day of the week, rename it, or delete it, and add new ones as a copy of a profile or a weekday (up to 30). Weekdays that show a profile change along with it. Deleting a profile that a weekday or an override uses, including an override in a thermostat's custom schedule, asks which profile they should use instead. **All day off** is always Off all day and can't be removed (it can be renamed), so there is always a profile to fall back to; schedules saved before it existed get it automatically.
+
+<img src="docs/images/settings-profiles.png" alt="The Manage day profiles tab">
 
 Every thermostat follows the schedule: at each switch time it takes that period's temperature (and its A/C fan speed), and an **Off** period turns it off. While Override is on, the A/C still uses the fan speed of the current period. A thermostat with **Custom schedule** turned on (on its page, on the **Weekly Schedule** tab) follows its own week and overrides instead, edited the same way. While Custom schedule is off, the thermostat's **Override Calendar** tab is greyed out: it follows the global override calendar in **Settings**. Its own week and overrides stay saved, but are not used until Custom schedule is turned on again. A custom schedule holds only the schedule: temperatures and day profiles are shared, and come from **Settings**. On a thermostat the temperatures are shown but not edited, with a link to **Settings**; a temperature made with **New temperature…** in a period's menu, or a day saved as a profile, is saved to **Settings** right away. Deleting a temperature in **Settings** turns its periods Off, in custom schedules too. Custom schedules from older versions keep working: their own temperatures and profiles are moved to **Settings** once. One that matches a temperature or profile already there is merged with it; any other is added, with the room's name when its name is taken (for example *Active (Bedroom)* for a different Active temperature), so each room keeps doing what it did. When a saved schedule change alters the period that is active now (its temperature, target, fan or panel light), each thermostat following that schedule applies it at once as if the period had just started, so the A/C gets the new setpoint, fan and light; Override is left as it is.
 
@@ -167,6 +187,8 @@ On a thermostat's **General** tab, under **Room owners**, check the people (Home
 - **Turn on "Away" mode automatically** (on by default): Away turns on once the last of them has left home and the delay below is over. A person in another zone counts as away; one whose state is unknown or unavailable counts as neither, and nothing happens until it is known. If one of them comes back during the delay, Away stays off. Untick it for a room that should only go Away when you say so.
 - **Delay (minutes)** (0 to 30, with − and + buttons; only while the box above is ticked): 0 means no delay.
 - **Turn Away off when one of them is back** (on by default): the schedule resumes, however Away was turned on.
+
+<img src="docs/images/panel-room-owners.png" alt="Room owners on a thermostat's General tab, with the Away settings" width="560">
 
 Rooms keep their setting when updating: those saved by 0.6.47 or 0.6.48, which had no checkbox, have it ticked, and a delay longer than 30 minutes becomes 30. The ? next to the delay shows both on timelines.
 
@@ -234,6 +256,10 @@ type: custom:magnolia-thermostat-card
 entity: climate.bathroom
 ```
 
+<img src="docs/images/card-graphical.png" alt="The card for a living room that is heating with the underfloor heating" width="420"> <img src="docs/images/card-window.png" alt="The card for a bathroom with the window open" width="350">
+
+<img src="docs/images/card-icons.png" alt="The card's icon view: underfloor heating and A/C heating, window closed" width="420">
+
 The card shows:
 
 - **Status**: *Heating* while the relay or the A/C heats, *Cooling* while the A/C cools. Otherwise *Idle*, *Off*, *Master off* or *Relay unavailable*.
@@ -290,6 +316,8 @@ The **Thermostats** page in the sidebar is visible to administrators. It lists e
 - rename it, move it to another area, or delete it
 
 You can also create new thermostats there.
+
+<img src="docs/images/panel-hysteresis.png" alt="A thermostat's Hysteresis tab, with a preview of the thresholds">
 
 Changing an input entity reloads that thermostat. The heat demand and the target temperature are kept.
 
