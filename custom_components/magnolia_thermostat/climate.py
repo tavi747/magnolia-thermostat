@@ -729,7 +729,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_TRV_SETPOINT: self._trv_setpoint() if self._trv_heat else None,
                 }
             )
-        if self._ac:
+        # The A/C's state only while A/C heating or cooling is checked under Devices:
+        # unchecked, the dashboard card treats the room as having no A/C.
+        if self._ac and (self._ac_heat_available or self._ac_cool_available):
             attributes.update(
                 {
                     ATTR_COOL_DEMAND: self._cool_demand,

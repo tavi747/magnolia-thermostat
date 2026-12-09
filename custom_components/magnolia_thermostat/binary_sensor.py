@@ -29,6 +29,7 @@ from .const import (
     signal_state,
 )
 from .data import MagnoliaThermostatConfigEntry, remove_stale_entity
+from .devices import in_use
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -74,16 +75,17 @@ async def async_setup_entry(
     """Set up the binary sensors for a thermostat.
 
     The relay, request and presence inputs are optional: their mirrors exist only when set.
-    The cool demand sensor exists only with an A/C.
+    The cool demand sensor exists only with an A/C. The underfloor heating's and the
+    A/C's entities are left out while that device is unchecked under Devices.
     """
     entities: list[BinarySensorEntity] = []
     for description in MIRRORS:
-        if entry.options.get(description.option):
+        if in_use(entry.options, description.option):
             entities.append(MirrorBinarySensor(entry, description))
         else:
             remove_stale_entity(hass, Platform.BINARY_SENSOR, entry.entry_id, description.key)
     entities.append(DemandBinarySensor(entry, "heat_demand"))
-    if entry.options.get(CONF_AC):
+    if in_use(entry.options, CONF_AC):
         entities.append(DemandBinarySensor(entry, "cool_demand"))
     else:
         remove_stale_entity(hass, Platform.BINARY_SENSOR, entry.entry_id, "cool_demand")

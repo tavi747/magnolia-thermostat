@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.helpers import entity_registry as er
 
 from .const import CONF_ENTRY_TYPE, DOMAIN, ENTITY_KEYS, ENTRY_TYPE_HUB
+from .devices import device_flags
 
 # hass.data key: when Home Assistant finished starting. None while it starts;
 # missing when the integration was set up after start (no hold then).
@@ -100,8 +101,14 @@ def hub_entry(hass: HomeAssistant) -> ConfigEntry | None:
 
 
 def entity_options(options: dict[str, Any]) -> dict[str, Any]:
-    """Return only the options that name input entities."""
-    return {key: options.get(key) for key in ENTITY_KEYS}
+    """Return the options that decide which entities exist: changing one reloads the entry.
+
+    These are the input entities, and whether the underfloor heating and the A/C are in use.
+    """
+    return {
+        **{key: options.get(key) for key in ENTITY_KEYS},
+        **device_flags(options),
+    }
 
 
 def remove_stale_entity(hass: HomeAssistant, platform: str, entry_id: str, key: str) -> None:

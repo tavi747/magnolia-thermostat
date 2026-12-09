@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import AC_CONTROL_SETPOINT, AC_CONTROLS, CONF_AC, CONF_AC_CONTROL, DOMAIN, signal_settings
 from .data import MagnoliaThermostatConfigEntry, remove_stale_entity
+from .devices import in_use
 
 
 async def async_setup_entry(
@@ -19,7 +20,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Add the A/C control select when the thermostat has an A/C."""
-    if entry.options.get(CONF_AC):
+    if in_use(entry.options, CONF_AC):
         async_add_entities([AcControlSelect(entry)])
     else:
         remove_stale_entity(hass, Platform.SELECT, entry.entry_id, CONF_AC_CONTROL)
