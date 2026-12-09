@@ -712,6 +712,8 @@ const MODE_LABEL = { auto:"Auto", heat:"Heat", cool:"Cool", off:"Off" };
 // Room owners: how long all of them must be away before Away turns on, in minutes.
 const AWAY_DELAY = { min:0, max:30 };
 const OUTDOOR = { min:-30, max:45 };
+// The average outdoor temperature: over how many days.
+const OUT_AVG = { min:1, max:30, def:3 };
 // Pause between commands to an A/C, in seconds (0: none).
 const AC_DELAY = { min:0, max:20, def:10 };
 // Wait after a Home Assistant restart before any A/C command, in minutes (0: none).
@@ -757,6 +759,7 @@ const P = {
   band:'<path d="M3 7.5h18M3 16.5h18" stroke-dasharray="2 2.5"/><path d="M3 13l4.5-5.5L12 16l4.5-8.5L21 13"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
   timer:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/>',
+  avg:'<path d="M2.5 12c1.6-6 3.2-6 4.75 0s3.15 6 4.75 0 3.15-6 4.75 0 3.15 6 4.75 0"/><path d="M2.5 12h19" stroke-width="2.6"/>',
   cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
 };
@@ -928,10 +931,10 @@ const newProfileId = () => "p" + Date.now().toString(36) + Math.floor(Math.rando
 const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x);
 function newSettingsDraft(){
   const s = settings();
-  return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", outdoorFallback: s.outdoor_fallback_entity || "", season: s.season || "heat", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def, ac_startup_delay: s.ac_startup_delay ?? AC_STARTUP.def,
+  return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", outdoorFallback: s.outdoor_fallback_entity || "", season: s.season || "heat", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, outdoor_average: !!s.outdoor_average, outdoor_average_days: s.outdoor_average_days ?? OUT_AVG.def, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def, ac_startup_delay: s.ac_startup_delay ?? AC_STARTUP.def,
     schedule: s.schedule ? clone(s.schedule) : null, replacements:{} };
 }
-// Errors by field: master, coolMaster, outdoor, outdoorFallback, ac_heat_below, ac_cool_above, ac_command_delay, ac_startup_delay.
+// Errors by field: master, coolMaster, outdoor, outdoorFallback, ac_heat_below, ac_cool_above, outdoor_average_days, ac_command_delay, ac_startup_delay.
 function settingsErrors(d){
   const e = {}, bad = "Not a valid entity for this input.";
   const m = d.master.trim(); if (m && !isCandidate("master_entity", m)) e.master = bad;
@@ -939,6 +942,7 @@ function settingsErrors(d){
   const o = d.outdoor.trim(); if (o && !isCandidate("outdoor_entity", o)) e.outdoor = bad;
   const of = d.outdoorFallback.trim(); if (of && !isCandidate("outdoor_fallback_entity", of)) e.outdoorFallback = bad;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const v = num(d[k]); if (v === null || v < OUTDOOR.min || v > OUTDOOR.max) e[k] = `Between ${OUTDOOR.min} and ${OUTDOOR.max}.`; }
+  if (d.outdoor_average) { const v = num(d.outdoor_average_days); if (v === null || !Number.isInteger(v) || v < OUT_AVG.min || v > OUT_AVG.max) e.outdoor_average_days = `A whole number of days from ${OUT_AVG.min} to ${OUT_AVG.max}.`; }
   { const v = num(d.ac_command_delay); if (v === null || !Number.isInteger(v) || v < AC_DELAY.min || v > AC_DELAY.max) e.ac_command_delay = `A whole number from ${AC_DELAY.min} to ${AC_DELAY.max}.`; }
   { const v = num(d.ac_startup_delay); if (v === null || !Number.isInteger(v) || v < AC_STARTUP.min || v > AC_STARTUP.max) e.ac_startup_delay = `A whole number from ${AC_STARTUP.min} to ${AC_STARTUP.max}.`; }
   return e;
@@ -952,6 +956,8 @@ function settingsChanges(d){
   const o = d.outdoor.trim(); if (o !== (s.outdoor_entity || "")) out.outdoor_entity = o || null;
   const of = d.outdoorFallback.trim(); if (of !== (s.outdoor_fallback_entity || "")) out.outdoor_fallback_entity = of || null;
   for (const k of ["ac_heat_below", "ac_cool_above"]) { const x = num(d[k]); if (x !== null && x !== num(s[k])) out[k] = x; }
+  if (d.outdoor_average !== !!s.outdoor_average) out.outdoor_average = d.outdoor_average;
+  if (d.outdoor_average) { const x = num(d.outdoor_average_days); if (x !== null && x !== num(s.outdoor_average_days ?? OUT_AVG.def)) out.outdoor_average_days = x; }
   { const x = num(d.ac_command_delay); if (x !== null && x !== num(s.ac_command_delay ?? AC_DELAY.def)) out.ac_command_delay = x; }
   { const x = num(d.ac_startup_delay); if (x !== null && x !== num(s.ac_startup_delay ?? AC_STARTUP.def)) out.ac_startup_delay = x; }
   if (d.schedule && canon(d.schedule) !== canon(settings().schedule)) {
@@ -2008,6 +2014,11 @@ function renderSettings(head, body, backBtn){
       <div class="subrow">${rowHead("cloud", "Weather service temperature", "outdoor_fallback", { chip:"data-oflive", forId:"s-outdoor-fb" })}</div>
       ${entityField("s-outdoor-fb", "outdoor_fallback_entity", "s.outdoorfb", d.outdoorFallback, "Not used (leave empty)")}
       <p class="hint" id="sh-outdoorFallback"></p></li>
+    <li class="row" id="s-avg-row">${rowHead("avg", "Average outdoor temperature", "outdoor_average", { chip:"data-avglive", forId:"s-avg" })}
+      <label class="cbrow" for="s-avg" style="margin-top:12px"><input type="checkbox" id="s-avg" data-bind="s.avg" ${d.outdoor_average ? "checked" : ""}>
+        <span class="rtxt"><span class="rname">Use average temperature</span><span class="rsub">Heating and cooling follow the average over the last days, not the reading of the moment.</span></span></label>
+      <div class="field awaydelay" id="s-avg-days-row"><label class="l" for="s-avg-days">Number of days to record (${OUT_AVG.min}–${OUT_AVG.max})</label>
+          ${spin(`<input class="in" id="s-avg-days" type="number" inputmode="numeric" step="1" min="${OUT_AVG.min}" max="${OUT_AVG.max}" data-bind="s.num" data-key="outdoor_average_days" value="${esc(d.outdoor_average_days)}">`, "Number of days to record")}<p class="hint" id="sh-outdoor_average_days"></p></div></li>
     <li class="row">${rowHead("heat", "A/C heats when outside is below", "outdoor_limits", { cls:"heat" })}
       <div class="field"><label class="l" for="s-heat-below">Outside temperature (°C)</label>
           ${spin(`<input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}">`, "A/C heats below")}<p class="hint" id="sh-ac_heat_below"></p></div></li>
@@ -2056,6 +2067,18 @@ function updateSettingsUi(){
   const ochip = root.querySelector("[data-olive]");
   if (ochip) { const lv = liveInput(errs.outdoor ? null : o || null); ochip.textContent = lv.text; ochip.dataset.st = lv.st; }
   for (const k of ["ac_heat_below", "ac_cool_above", "ac_command_delay", "ac_startup_delay"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
+  // The average needs an outdoor sensor; its days need "Use average temperature".
+  { const sensor = !!(o || d.outdoorFallback.trim()), on = sensor && d.outdoor_average;
+    const cb = $("#s-avg"); if (cb) cb.disabled = !sensor;
+    $("#s-avg-days-row")?.classList.toggle("off", !on);
+    const din = $("#s-avg-days"); if (din) { din.disabled = !on; din.setAttribute("aria-invalid", errs.outdoor_average_days ? "true" : "false"); }
+    const dh = $("#sh-outdoor_average_days");
+    if (dh) dh.innerHTML = errs.outdoor_average_days ? `<span class="bad">${esc(errs.outdoor_average_days)}</span>`
+      : !sensor ? "Set an outdoor sensor above to use it."
+      : !d.outdoor_average ? "Off: the reading of the moment decides."
+      : `The own sensor first, the weather service while it has no reading. Home Assistant keeps ${RECORDER_DAYS} days of history by default; a longer average fills in as days pass.`;
+    const chip = root.querySelector("[data-avglive]");
+    if (chip) { const av = outdoorAvg(); chip.hidden = !av; chip.textContent = av ? avgText(av) : ""; chip.dataset.st = "on"; } }
   // The season decides only what no master switch and no outdoor sensor decides.
   { const outdoorSet = !!(o || d.outdoorFallback.trim()), heat = !v, cool = !cm, row = $("#s-season-row");
     if (row) row.hidden = outdoorSet || (!heat && !cool);
@@ -2064,7 +2087,7 @@ function updateSettingsUi(){
   const gt = $("#tab-general"); if (gt) gt.dataset.err = err ? "1" : "0";
   syncSpins();
   const sr = $("#saveRoot"); if (!sr) return;
-  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart" };
+  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", outdoor_average:"average temperature", outdoor_average_days:"days to record", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart" };
   const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
   sr.innerHTML = what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
       <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "";
@@ -2075,6 +2098,21 @@ function fmtNext(iso){
   const d = new Date(iso); if (isNaN(d)) return "";
   const time = d.toLocaleTimeString(undefined, { hour:"2-digit", minute:"2-digit" });
   return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString(undefined, { weekday:"short" }) + " " + time;
+}
+// Home Assistant's recorder keeps this many days of history unless set otherwise.
+const RECORDER_DAYS = 10;
+// The average outdoor temperature from a thermostat's attributes: "Avg 4.3 °C / 3 days",
+// with how much history it has while that is less than the days asked.
+function avgText(a, long){
+  const days = a.outdoor_average_days, since = a.outdoor_average_since ? new Date(a.outdoor_average_since) : null;
+  const have = since && !isNaN(since) ? (Date.now() - since) / 86400000 : null;
+  const short = have !== null && days && have < days - 0.1 ? (long ? ` (${f1(Math.round(have * 10) / 10)} days of history so far)` : "*") : "";
+  return `Avg ${fmtT(a.outdoor_average)} °C / ${days} ${days === 1 ? "day" : "days"}${short}`;
+}
+// The average outdoor temperature as the thermostats see it (the same for all), or null.
+function outdoorAvg(){
+  for (const t of S.data?.thermostats || []) { const a = climateOf(t)?.attributes; if (a && a.outdoor_average != null) return a; }
+  return null;
 }
 function statusHtml(t){
   const c = climateOf(t);
@@ -2087,7 +2125,7 @@ function statusHtml(t){
   const masterOff = st(t.options.master_entity)?.state === "off";
   // Without its own master switch, Settings decide whether it may heat.
   const heatOffWhy = masterOff || a.heat_allowed !== false || mode === "cool" || mode === "off" ? ""
-    : { switch:"The master heat switch in Settings is off", outdoor:"It is too warm outside to heat (see the heating limit in Settings)", season:"The season in Settings isn't Heating" }[a.heat_source] || "";
+    : { switch:"The master heat switch in Settings is off", outdoor:a.outdoor_average != null ? "The average outdoor temperature is too warm to heat (see the heating limit in Settings)" : "It is too warm outside to heat (see the heating limit in Settings)", season:"The season in Settings isn't Heating" }[a.heat_source] || "";
   const modes = ["auto", "heat", "cool", "off"].filter(m => (a.hvac_modes || ["heat", "off"]).includes(m));
   const ac = st(a.ac_entity || t.options.ac_entity), fan = ac?.attributes?.fan_mode;
   const acText = !ac ? "" : ["unavailable","unknown"].includes(ac.state) ? ac.state : ac.state === "off" ? "off" + whenText("restarts", a.ac_resume_at) : `${ac.state}${fan ? " · fan " + fan : ""}${a.ac_owned ? "" : " (by hand)"}${whenText("stops", a.ac_stop_at)}`;
@@ -2119,7 +2157,8 @@ function statusHtml(t){
   return `<div class="stop">
       <div class="room"><div class="cap">Room temperature</div>
         <div class="big">${fmtDeg(a.current_temperature)}<small>C</small></div>
-        ${a.outdoor_temperature != null ? `<div class="outside">${svg(P.thermo)}Outside: ${fmtT(a.outdoor_temperature)} °C</div>` : ""}</div>
+        ${a.outdoor_temperature != null ? `<div class="outside">${svg(P.thermo)}Outside: ${fmtT(a.outdoor_temperature)} °C</div>` : ""}
+        ${a.outdoor_average != null ? `<div class="outside" title="Heating and cooling follow this average (Settings)">${svg(P.avg)}${esc(avgText(a, true))}</div>` : ""}</div>
       <div class="tgt"><div class="cap">Target temperature</div>
         <div class="stepper${ov ? "" : " locked"}" role="group" aria-label="Target temperature">
           <button class="iconbtn" data-act="target" data-delta="-1" aria-label="Lower target" ${lock}>${svg(P.minus)}</button>
@@ -2222,7 +2261,7 @@ function helpVals(){
     dev: pick(o.deviation, PARAMS.deviation.def), grace: pick(o.window_grace, PARAMS.window_grace.def),
     off: pick(o.cool_offset, PARAMS.cool_offset.def), restart: pick(o.ac_restart_delay, PARAMS.ac_restart_delay.def),
     minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
-    heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
+    avgDays: pick(s.outdoor_average_days ?? settings().outdoor_average_days, OUT_AVG.def), heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
     cmdDelay: pick(s.ac_command_delay ?? settings().ac_command_delay, AC_DELAY.def), startup: pick(s.ac_startup_delay ?? settings().ac_startup_delay, AC_STARTUP.def),
   };
 }
@@ -2300,6 +2339,26 @@ function outdoorSvg(heatBelow, coolAbove){
     <text x="${x(heatBelow)}" y="84" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${f1(heatBelow)} °C</text>
     ${gap ? `<text x="${x(coolFrom)}" y="84" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${f1(coolFrom)} °C</text>` : ""}
     <text x="${R}" y="${H - 8}" font-size="12.5" text-anchor="end" ${sv("--text2")}>outdoor temperature →</text></svg>`;
+}
+// The average outdoor temperature: days of warm afternoons and cold nights, and their flat average.
+function avgSvg(days, heatBelow, coolAbove){
+  const coolFrom = Math.max(heatBelow, coolAbove), n = Math.min(Math.max(Math.round(days), 1), 7), one = coolFrom - heatBelow < 1.5;
+  const avg = heatBelow - 3, amp = Math.max(coolFrom - avg + 2.5, 6), vmin = avg - amp - 1, vmax = avg + amp + 1;
+  // The curve on the right, the labels in the left margin.
+  const W = 420, H = 214, L = 96, R = W - 8, T = 12, B = 176, y = v => T + (vmax - v) / (vmax - vmin) * (B - T);
+  const pts = [];
+  for (let i = 0; i <= 240; i++) { const t = i / 240 * n; pts.push(`${(L + i / 240 * (R - L)).toFixed(1)},${y(avg - amp * Math.cos((t - 0.1) * 2 * Math.PI)).toFixed(1)}`); }
+  const line = (v, c) => `<path d="M${L} ${y(v).toFixed(1)}H${R}" style="stroke:var(${c});stroke-width:1.6;fill:none" stroke-dasharray="5 4"/>`;
+  const label = (v, c, text, dy = 4) => `<text x="${L - 8}" y="${(y(v) + dy).toFixed(1)}" font-size="12" font-weight="600" text-anchor="end" ${sv(c)}>${text}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Outdoor temperature over ${n} days with its average below the heating limit">
+    ${one ? line(heatBelow, "--ct-heat") : line(coolFrom, "--ct-cool") + line(heatBelow, "--ct-heat")}
+    ${one ? label(heatBelow, "--ct-heat-text", `limit ${f1(heatBelow)} °C`)
+      : label(coolFrom, "--ct-cool-text", `cools ${f1(coolFrom)} °C`, -2) + label(heatBelow, "--ct-heat-text", `heats ${f1(heatBelow)} °C`, 11)}
+    <polyline points="${pts.join(" ")}" style="fill:none;stroke:var(--text2);stroke-width:1.6"/>
+    <path d="M${L} ${y(avg).toFixed(1)}H${R}" style="stroke:var(--accent);stroke-width:3.5;fill:none"/>
+    ${label(avg, "--accent", `average ${f1(avg)} °C`)}
+    ${Array.from({ length:n }, (_, i) => `<text x="${(L + (i + 0.5) / n * (R - L)).toFixed(1)}" y="${H - 20}" font-size="12" text-anchor="middle" ${sv("--text2")}>day ${i + 1}</text>`).join("")}
+    <text x="${R}" y="${H - 2}" font-size="12.5" text-anchor="end" ${sv("--text2")}>${n < days ? `last ${n} of ${f1(days)} days` : "time"} →</text></svg>`;
 }
 // The underfloor heating's wiring: the inputs, the thermostat and the relay. With the
 // wall thermostat's request, both must want heat; without it, the thermostat decides alone.
@@ -2515,6 +2574,16 @@ const HELP = {
       <li>A <i>weather.…</i> entity can't be picked directly. Make a template sensor from it: <code>{{ state_attr('weather.home', 'temperature') }}</code>, with device class <i>temperature</i> and unit °C.</li></ul>
     ${tip("Weather services update every 10 to 60 minutes and measure in the open, not on your wall, so they can be a degree or two off. That's fine for a stand-in.")}
     <p class="hint">Without it, the last reading of the outdoor sensor is used while it has none.</p>` },
+  outdoor_average: { title:"Average outdoor temperature", body: v => `
+    <p>A sunny winter afternoon can warm the outdoor sensor past the cooling limit for an hour or two. With <b>Use average temperature</b>, heating and cooling follow the average of the last <b>${f1(v.avgDays)} ${v.avgDays === 1 ? "day" : "days"}</b> instead, so the A/C switches between heating and cooling only when the weather really turns.</p>
+    ${fig(avgSvg(v.avgDays, v.heatBelow, v.coolAbove), `The afternoons pass ${f1(Math.max(v.heatBelow, v.coolAbove))} °C, but the average stays below ${f1(v.heatBelow)} °C: the A/C keeps heating.`)}
+    <ul><li><b>Number of days to record</b>: how far back the average reaches, ${OUT_AVG.min} to ${OUT_AVG.max} days. More days: steadier, but slower to follow a change of season.</li>
+      <li>The own outdoor sensor counts first. While it has no reading, the weather service stands in; time with neither is left out.</li>
+      <li>Each reading counts for as long as it lasted, so a sensor that reports often in the afternoon doesn't outweigh the night.</li>
+      <li>It starts from Home Assistant's history, so it is right at once, also after a restart.</li>
+      <li>The limits and their 0.5 °C margin stay as they are; the average takes the place of the reading.</li></ul>
+    ${tip(`Home Assistant keeps ${RECORDER_DAYS} days of history by default (the recorder's <code>purge_keep_days</code>). For a longer average, the days beyond fill in as they pass; until then the status shows how many days it has.`)}
+    <p>The average shows on each A/C room's status, and the dashboard card can show it too (field <i>Outside average</i>).</p>` },
   outdoor_limits: { title:"Outdoor limits for the A/C", body: v => `
     <p>In <b>Auto</b>, the outdoor temperature decides whether the A/C may <b>start</b> heating or cooling, so it doesn't cool on a mild winter afternoon or heat on a cool summer morning.</p>
     ${fig(outdoorSvg(v.heatBelow, v.coolAbove), `Heats below ${f1(v.heatBelow)} °C, cools above ${f1(Math.max(v.heatBelow, v.coolAbove))} °C.` + (v.coolAbove < v.heatBelow ? ` The cooling limit (${f1(v.coolAbove)} °C) is below the heating limit, so cooling waits for ${f1(v.heatBelow)} °C.` : ""))}
@@ -3034,6 +3103,7 @@ function bind(el){
     case "s.outdoor": if (S.sdraft) { S.sdraft.outdoor = v; updateSettingsUi(); } break;
     case "s.outdoorfb": if (S.sdraft) { S.sdraft.outdoorFallback = v; updateSettingsUi(); } break;
     case "s.num": if (S.sdraft) { S.sdraft[key] = v; updateSettingsUi(); } break;
+    case "s.avg": if (S.sdraft) { S.sdraft.outdoor_average = el.checked; updateSettingsUi(); } break;
     case "n.name": if (n) { n.name = v; updateNewUi(); } break;
     case "n.area": if (n) { n.area_id = v; updateNewUi(); } break;
     case "n.input": if (n) { n.text[key] = v; updateNewUi(); } break;

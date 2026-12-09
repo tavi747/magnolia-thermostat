@@ -39,6 +39,13 @@ CONF_OUTDOOR: Final = "outdoor_entity"
 # A second outdoor sensor (for example from a weather service), used while the
 # first has no reading.
 CONF_OUTDOOR_FALLBACK: Final = "outdoor_fallback_entity"
+# Hub settings: decide from the average outdoor temperature over the last
+# days instead of the reading of the moment (see outdoor.py).
+CONF_OUTDOOR_AVERAGE: Final = "outdoor_average"
+CONF_OUTDOOR_AVERAGE_DAYS: Final = "outdoor_average_days"
+DEFAULT_OUTDOOR_AVERAGE_DAYS: Final = 3
+MIN_OUTDOOR_AVERAGE_DAYS: Final = 1
+MAX_OUTDOOR_AVERAGE_DAYS: Final = 30
 CONF_AC_HEAT_BELOW: Final = "ac_heat_below"
 CONF_AC_COOL_ABOVE: Final = "ac_cool_above"
 # Hub setting: seconds to wait between two commands sent to an A/C (0: none).
@@ -262,6 +269,12 @@ ATTR_TRV_ENTITIES: Final = "trv_entities"
 ATTR_TRV_HEAT: Final = "trv_heat"
 ATTR_TRV_SETPOINT: Final = "trv_setpoint"
 ATTR_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
+# While "Use average temperature" is on: the average outdoor temperature that
+# decides, over how many days, and since when there is history (ISO time; later
+# than the days ask while the recorder doesn't keep that much).
+ATTR_OUTDOOR_AVERAGE: Final = "outdoor_average"
+ATTR_OUTDOOR_AVERAGE_DAYS: Final = "outdoor_average_days"
+ATTR_OUTDOOR_AVERAGE_SINCE: Final = "outdoor_average_since"
 # False while heating, or cooling, may not run: the master switch is off, the
 # outdoor temperature doesn't call for it, or the manual season excludes it.
 ATTR_HEAT_ALLOWED: Final = "heat_allowed"
@@ -302,6 +315,10 @@ CARD_ELEMENT: Final = "magnolia-thermostat-card"
 
 # The global settings changed: the schedule, the outdoor sensor or its limits.
 SIGNAL_SCHEDULE: Final = f"{DOMAIN}_schedule"
+
+
+# The average outdoor temperature changed (see outdoor.py).
+SIGNAL_OUTDOOR_AVERAGE: Final = f"{DOMAIN}_outdoor_average"
 
 
 def signal_settings(entry_id: str) -> str:
