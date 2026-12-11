@@ -84,6 +84,12 @@
     ac_power_threshold: 50,
   };
 
+  // A tapped On/Off or Override shows at once. Without the thermostat's
+  // confirmation within CONFIRM_MS (or CONFIRM_GRACE_MS after the call
+  // returned), the button goes back to the thermostat's real state.
+  const CONFIRM_MS = 8000;
+  const CONFIRM_GRACE_MS = 1500;
+
   const num = (v) => {
     const n = parseFloat(v);
     return Number.isFinite(n) ? n : null;
@@ -180,6 +186,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .ctl button ha-icon{--mdc-icon-size:22px}
 .ctl .mode.on{background:var(--ct-heat);color:#fff}
 .ctl .ovr.on{background:var(--warning-color,#ffa726);color:#fff}
+/* Tapped, waiting for the thermostat to confirm. */
+.ctl button.pending{opacity:.8}
 .ctl .apply.busy ha-icon{animation:ct-spin .8s linear}
 .ctl .away.on{background:var(--ct-away);color:#fff}
 /* All room owners are out but Away is off: outlined, and pulsing while it waits out its delay. */
@@ -735,6 +743,11 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
   // ------------------------------------------------------------------ card
 
   class MagnoliaThermostatCard extends HTMLElement {
+    constructor() {
+      super();
+      this._opt = {}; // On/Off and Override taps waiting for the thermostat to confirm them
+    }
+
     static getConfigElement() {
       return document.createElement(EDITOR_TAG);
     }
@@ -784,6 +797,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       if (this._scene) this._scene.destroy();
       this._scene = null;
       clearTimeout(this._sendTimer);
+      for (const key of Object.keys(this._opt)) this._settle(key, false);
     }
 
     // --------------------------------------------------------- entities
@@ -1004,15 +1018,18 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 
       // controls
       el.ctl.classList.toggle("hidden", !c.show_controls);
-      const heatMode = isKnown(st) && st.state !== "off";
+      const heatMode = this._shown("mode", isKnown(st) && st.state !== "off");
       el.mode.classList.toggle("on", !!heatMode);
+      el.mode.classList.toggle("pending", !!this._opt.mode);
       el.mode.setAttribute("aria-pressed", heatMode ? "true" : "false");
       // Following the schedule (Override off): target and mode are locked.
       const sa = (st && st.attributes) || {};
       const hasOverride = !!sa.override_entity, locked = this._locked();
       el.ovr.classList.toggle("hidden", !hasOverride);
-      el.ovr.classList.toggle("on", sa.override === true);
-      el.ovr.setAttribute("aria-checked", sa.override === true ? "true" : "false");
+      const overrideOn = this._shown("override", sa.override === true);
+      el.ovr.classList.toggle("on", overrideOn);
+      el.ovr.classList.toggle("pending", !!this._opt.override);
+      el.ovr.setAttribute("aria-checked", overrideOn ? "true" : "false");
       el.ovr.disabled = !available || !hasOverride;
       const applyId = this._roles().apply_schedule;
       el.apply.classList.toggle("hidden", !applyId || c.show_apply === false);
@@ -1456,7 +1473,44 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     // True while the thermostat follows its schedule (Override off).
     _locked() {
       const st = this._hass && this._hass.states[this._config.entity];
-      return !!st && !!st.attributes.override_entity && st.attributes.override !== true;
+      return !!st && !!st.attributes.override_entity && !this._shown("override", st.attributes.override === true);
+    }
+
+    // On/Off and Override answer a tap at once: the button shows what was
+    // asked (`want`) while the thermostat switches its devices. Once the
+    // thermostat reports it, its own state shows again. If it doesn't report
+    // it in time, or the call fails, the button goes back to the real state.
+    _shown(key, actual) {
+      const p = this._opt[key];
+      if (!p) return actual;
+      if (p.want === actual) this._settle(key, false);
+      return p.want;
+    }
+
+    _expect(key, want, call, what) {
+      this._settle(key, false);
+      const p = { want };
+      p.timer = setTimeout(() => this._settle(key), CONFIRM_MS);
+      this._opt[key] = p;
+      this._render();
+      call.then(
+        // The thermostat reports the change before the call returns: a short
+        // grace for that report to arrive, then the real state.
+        () => { if (this._opt[key] === p) { clearTimeout(p.timer); p.timer = setTimeout(() => this._settle(key), CONFIRM_GRACE_MS); } },
+        (err) => {
+          if (this._opt[key] === p) this._settle(key);
+          this._fire("hass-notification", { message: `Could not change ${what}: ${(err && err.message) || err}` });
+        },
+      );
+    }
+
+    // Stop showing the asked state (and redraw with the real one).
+    _settle(key, render = true) {
+      const p = this._opt[key];
+      if (!p) return;
+      clearTimeout(p.timer);
+      delete this._opt[key];
+      if (render) this._render();
     }
 
     // "Active · until 17:00" (or "Tue 06:30" when the change is on another day).
@@ -1515,8 +1569,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const st = this._hass.states[this._config.entity];
       const id = st && st.attributes.override_entity;
       if (!id) return;
-      this._hass.callService("switch", st.attributes.override === true ? "turn_off" : "turn_on", { entity_id: id })
-        .catch((err) => this._fire("hass-notification", { message: `Could not change Override: ${err.message || err}` }));
+      const on = !this._shown("override", st.attributes.override === true);
+      this._expect("override", on, this._hass.callService("switch", on ? "turn_on" : "turn_off", { entity_id: id }), "Override");
     }
 
     _nudge(dir) {
@@ -1551,11 +1605,12 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     _toggleMode() {
       const st = this._hass.states[this._config.entity];
       if (!isKnown(st)) return;
-      this._hass.callService("climate", "set_hvac_mode", {
+      const on = !this._shown("mode", st.state !== "off");
+      this._expect("mode", on, this._hass.callService("climate", "set_hvac_mode", {
         entity_id: this._config.entity,
         // On: the first mode the thermostat offers (Auto when it can heat and cool).
-        hvac_mode: st.state !== "off" ? "off" : (st.attributes.hvac_modes || ["heat"]).find((m) => m !== "off") || "heat",
-      });
+        hvac_mode: on ? (st.attributes.hvac_modes || ["heat"]).find((m) => m !== "off") || "heat" : "off",
+      }), "the thermostat");
     }
 
     _fire(type, detail) {
