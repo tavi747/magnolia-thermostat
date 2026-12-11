@@ -589,6 +589,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._schedule_window_grace_timer()
         if self._room_owners is not None:
             self._room_owners.start()
+        # Show a new Override at once, before the devices are switched.
+        self.async_write_ha_state()
         await self._async_control()
 
     async def _async_global_changed(self) -> None:
@@ -646,6 +648,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             raise HomeAssistantError(f"Unsupported HVAC mode: {hvac_mode}")
         self._require_override()
         self._attr_hvac_mode = hvac_mode
+        # Show the new mode at once: the devices are switched after, and the
+        # A/C may take a while (its commands are paced).
+        self.async_write_ha_state()
         await self._async_control()
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
@@ -656,6 +661,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if (mode := kwargs.get(ATTR_HVAC_MODE)) is not None and mode in self.hvac_modes:
             self._attr_hvac_mode = HVACMode(mode)
         self._attr_target_temperature = float(temperature)
+        self.async_write_ha_state()
         await self._async_control()
 
     async def async_turn_on(self) -> None:
