@@ -392,7 +392,7 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .rochip small{color:var(--text2);font:13px var(--mono);margin-left:2px}
 .sch .rofoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--text2);font-size:13px}
 :is(.sch,.schp) .sdot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none;background:var(--c)}
-.sch .modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.sch .modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .sch .smode{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:14px;min-width:0;
   background:linear-gradient(180deg,color-mix(in srgb,var(--c) 10%,var(--surface)) 0,var(--surface) 70px);
   border:1px solid color-mix(in srgb,var(--c) 26%,var(--line))}
@@ -420,6 +420,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .opt .i{width:15px;height:15px;flex:none;pointer-events:none}
 .sch .opt select{position:absolute;inset:0;width:100%;height:100%;min-width:0;border:0;border-radius:inherit;background:none;color:var(--text);font:500 13px var(--sans);appearance:none;-webkit-appearance:none;cursor:pointer;outline:none;padding:0 24px 0 29px;text-overflow:ellipsis}
 .sch .opt::after{content:"";margin-left:auto;pointer-events:none;width:6px;height:6px;border-right:1.5px solid var(--text2);border-bottom:1.5px solid var(--text2);transform:rotate(45deg) translateY(-2px);flex:none}
+/* The open list is drawn by the browser: give it the card's colors, or light text lands on a white list. */
+#wrap select option,#wrap select optgroup{background:var(--surface);color:var(--text)}
 .sch .opt:focus-within{border-color:var(--accent)}
 .sch .opt.dis{opacity:.45}
 .sch .opt.dis select{cursor:default}
@@ -433,6 +435,19 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .pnm{display:block;font:600 16px var(--sans);color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:2px 4px;margin-left:-5px;width:calc((var(--n, 12) + 2) * 1ch + 10px);min-width:100%;max-width:calc(100% + 5px);box-sizing:border-box}
 .sch .pnm:hover,.sch .pnm:focus{border-color:var(--line);background:var(--ct-field)}
 .sch .pbadges{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.sch .plist{display:flex;flex-direction:column;gap:10px}
+.sch .plist > .scale{position:sticky;top:0;z-index:4;height:26px;margin:0 15px -4px;background:var(--surface)}
+.sch .day.pcard{display:flex;flex-direction:column;gap:6px;padding:10px 14px 12px;border-radius:14px;border:1px solid var(--line);background:color-mix(in srgb,var(--text) 2.5%,var(--surface));transition:border-color .15s}
+.sch .day.pcard:hover,.sch .day.pcard:focus-within{border-color:color-mix(in srgb,var(--text) 22%,var(--line))}
+.sch .day.pcard.locked{background:none;border-style:dashed}
+.sch .phead{display:flex;align-items:center;gap:10px;min-height:34px}
+.sch .phead .sdn{flex:0 1 auto;min-width:0;padding:0}
+.sch .phead .pnm{font-size:15.5px}
+.sch .pmeta{flex:1;min-width:0;color:var(--text2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sch .pmeta.idle{opacity:.7}
+.sch .pcard .tl{margin:0}
+.sch .pcard .bar{height:42px}
+.sch .pcard .hdl{height:50px}
 .sch .inuse{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--accent);background:var(--ct-soft2);border-radius:999px;padding:3px 10px;white-space:nowrap;cursor:help}
 .sch .inuse::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .sch .inuse:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -1318,7 +1333,7 @@ const sch = (() => {
   function profilesHtml(){
     return `<div class="sch" id="sch-prof">
     <div class="sechead"><h3>Day profiles</h3><span class="rsub">plans for a whole day: apply them to weekdays, or use them in overrides</span></div>
-    <div class="card"><div class="week" id="sch-plist"></div>
+    <div class="card"><div class="plist" id="sch-plist"></div>
       <p class="hint">Edit a profile like a day of the week: drag a handle, click a period to change its temperature, double-click it to split it, double-click a handle to join two periods. Weekdays that show a profile change with it. ${esc(sc()?.profiles.find(p => p.locked)?.name || "All day off")} is always Off and can't be removed.</p></div>
     <div class="sechead"><h3>Add a profile</h3></div>
     <div class="card"><form class="padd" id="sch-addprof">
@@ -1339,6 +1354,13 @@ const sch = (() => {
       text: [days.length ? days.map(i => SCH_DAYS[i]).join(", ") : "", ovs ? `${ovs} override${ovs > 1 ? "s" : ""}` : "",
         rooms.length ? `overrides of ${rooms.join(", ")}` : ""].filter(Boolean).join(" · ") };
   }
+  // A profile's uses in a few words: "Mon–Fri · 2 overrides · Bedroom".
+  function usageShort(u){
+    const runs = []; for (const i of u.days) { const r = runs[runs.length - 1]; if (r && i === r[1] + 1) r[1] = i; else runs.push([i, i]); }
+    const d = n => SCH_DAYS[n].slice(0, 3);
+    const days = runs.map(([a, b]) => a === b ? d(a) : b === a + 1 ? `${d(a)}, ${d(b)}` : `${d(a)}–${d(b)}`).join(", ");
+    return [days, u.ovs ? `${u.ovs} override${u.ovs > 1 ? "s" : ""}` : "", u.rooms.join(", ")].filter(Boolean).join(" · ");
+  }
   // The In use badge's tooltip: one line per kind of use.
   function usageTip(u){
     return [u.days.length ? `Weekdays: ${u.days.map(i => SCH_DAYS[i]).join(", ")}` : "",
@@ -1349,10 +1371,13 @@ const sch = (() => {
     const el = $("#sch-plist"); if (!el || !sc()) return;
     el.innerHTML = `<div class="scale" aria-hidden="true">${scaleHtml()}</div>` + sc().profiles.map((p, pi) => {
       const k = "p" + pi, u = usage(pi);
-      return `<div class="day prow" data-day="${k}">
+      return `<div class="day prow pcard${p.locked ? " locked" : ""}" data-day="${k}">
+        <div class="phead">
         <div class="sdn"><input class="pnm" id="sch-pn-${pi}" data-sx="pname" data-p="${pi}" style="--n:${p.name.length}" value="${esc(p.name)}" maxlength="40" aria-label="Profile name"></div>
+        <span class="pmeta${u.any ? "" : " idle"}">${p.locked ? "Always Off" : u.any ? esc(usageShort(u)) : "Not used yet"}</span>
         <span class="pbadges">${u.any ? `<span class="inuse" tabindex="0" title="${esc(usageTip(u))}" aria-label="${esc("In use. " + usageTip(u).replace(/\n/g, ". "))}">In use</span>` : ""}${p.locked ? `<span class="lock" title="Always Off; can't be removed">Locked</span>` : ""}</span>
-        ${p.locked ? `<span></span>` : `<button class="mdel" data-sa="pdel" data-p="${pi}" aria-haspopup="dialog" aria-label="Delete profile ${esc(p.name)}" title="Delete">×</button>`}
+        ${p.locked ? "" : `<button class="mdel" data-sa="pdel" data-p="${pi}" aria-haspopup="dialog" aria-label="Delete profile ${esc(p.name)}" title="Delete">×</button>`}
+        </div>
         <div class="tl" data-day="${k}"><div class="bar">${p.segs.map((g, i) => segHtml(k, i, p.locked)).join("")}</div>
           ${p.locked ? "" : p.segs.slice(1).map((g, j) => `<button class="hdl" style="left:${pct(g.s)}%" data-day="${k}" data-i="${j + 1}" aria-label="${esc(p.name)} switch at ${hm(g.s)}"><span class="tip">${hm(g.s)}</span></button>`).join("")}
           <div class="hov" hidden><span class="tip"></span></div>
@@ -2110,8 +2135,8 @@ function updateSettingsUi(){
   const sr = $("#saveRoot"); if (!sr) return;
   const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", outdoor_average:"average temperature", outdoor_average_days:"days to record", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart" };
   const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
-  sr.innerHTML = what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
-      <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "";
+  setSaveBar(sr, what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
+      <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "");
 }
 
 // "17:00" today, else "Tue 06:30".
@@ -2710,8 +2735,14 @@ function updateDraftUi(){
   const bad = Object.keys(errs).length > 0;
   syncSpins();
   const sr = $("#saveRoot"); if (!sr) return;
-  sr.innerHTML = n ? `<div class="savebar"><span>${bad ? "Fix the highlighted fields" : n === 1 ? "1 unsaved change" : n + " unsaved changes"}</span>
-      <button class="btn ghost" data-act="discard">Discard</button><button class="btn primary" data-act="save" ${bad || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "";
+  setSaveBar(sr, n ? `<div class="savebar"><span>${bad ? "Fix the highlighted fields" : n === 1 ? "1 unsaved change" : n + " unsaved changes"}</span>
+      <button class="btn ghost" data-act="discard">Discard</button><button class="btn primary" data-act="save" ${bad || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "");
+}
+// Write the save bar only when it changes. Live updates arrive many times a minute; replacing the
+// buttons between pointerdown and pointerup sends the click to the container, and Save does nothing.
+function setSaveBar(sr, html){
+  if (sr._html === html && (html === "" || sr.firstElementChild)) return;
+  sr._html = html; sr.innerHTML = html;
 }
 
 /* ---------- new / delete sheets ---------- */
