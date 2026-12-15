@@ -176,7 +176,10 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .tile.open[data-f=window] .l ha-icon{color:var(--ct-cold)}
 .tile.on[data-f=fan] .l ha-icon{color:var(--primary-color);display:inline-flex;animation:ct-spin 2.4s linear infinite}
 @media (prefers-reduced-motion:reduce){.tile.on[data-f=fan] .l ha-icon{animation:none}}
-.ctl{display:flex;align-items:center;gap:8px}
+/* The target (− / value / +) on its own row, the other buttons spread out on the row below. */
+.ctl{display:flex;flex-direction:column;gap:8px}
+.ctl .temp,.ctl .btns{display:flex;align-items:center;gap:8px}
+.ctl .btns button{flex:1 1 0;width:auto;min-width:0}
 .ctl button{border:0;cursor:pointer;display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;
   background:rgba(127,127,127,.14);color:var(--primary-text-color);transition:background .2s,color .2s,transform .1s;-webkit-tap-highlight-color:transparent}
 .ctl button:hover{background:rgba(127,127,127,.24)}
@@ -203,7 +206,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .own.home{color:var(--primary-text-color)}
 .own.out{background:color-mix(in srgb,var(--ct-away) 20%,transparent);color:var(--ct-away)}
 /* Narrow cards: smaller buttons, so the target keeps room. */
-@container (max-width:340px){.ctl{gap:5px}.ctl button{width:36px;height:40px;border-radius:10px}.ctl .set{height:40px}.ctl button ha-icon{--mdc-icon-size:20px}}
+@container (max-width:340px){.ctl,.ctl .temp,.ctl .btns{gap:5px}.ctl button{width:36px;height:40px;border-radius:10px}.ctl .set{height:40px}.ctl button ha-icon{--mdc-icon-size:20px}}
 @keyframes ct-spin{to{transform:rotate(360deg)}}
 .ctl.locked .set .tl{color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0 6px}
 .ctl .set{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;height:44px;border-radius:12px;background:var(--ct-tile)}
@@ -881,13 +884,17 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       <div class="tiles"></div>
     </div>`}
     <div class="ctl">
-      <button class="mode" aria-label="Thermostat on / off"><ha-icon icon="mdi:power"></ha-icon></button>
+      <div class="temp">
       <button class="minus" aria-label="Lower target temperature"><ha-icon icon="mdi:minus"></ha-icon></button>
       <div class="set"><span class="tv">--</span><span class="tl">Target</span></div>
       <button class="plus" aria-label="Raise target temperature"><ha-icon icon="mdi:plus"></ha-icon></button>
+      </div>
+      <div class="btns">
+      <button class="mode" aria-label="Thermostat on / off"><ha-icon icon="mdi:power"></ha-icon></button>
       <button class="ovr hidden" role="switch" aria-checked="false" aria-label="Override: control by hand instead of the schedule" title="Override"><ha-icon icon="mdi:hand-back-right"></ha-icon></button>
       <button class="apply hidden" aria-label="Apply schedule: turn Override off and apply the current period now" title="Apply schedule"><ha-icon icon="mdi:calendar-sync"></ha-icon></button>
       <button class="away hidden" role="switch" aria-checked="false" aria-label="Away: nobody is in the room, use the Away temperature" title="Away"><ha-icon icon="mdi:home-account"></ha-icon></button>
+      </div>
     </div>
   </div>
 </ha-card>`;
