@@ -2265,6 +2265,8 @@ function bandText(opts, target, hasAc){
   const trvOff = num(opts.trv_offset);
   if (S.draft && trvOn(S.draft) && trvList(S.draft).length && trvOff !== null) txt += ` The radiator valves regulate themselves, to <b>${(tg + trvOff).toFixed(1)} °C</b> (target ${trvOff >= 0 ? "+" : "−"} ${Math.abs(trvOff).toFixed(1)} °C valve offset).`;
   if (hasAc && off !== null) { const ct = tg + off; txt += ` In Auto, the A/C cools from <b>${(ct + dev).toFixed(2)} °C</b> down to <b>${(ct - dev).toFixed(2)} °C</b>; in Cool, from ${(tg + dev).toFixed(2)} °C down to ${(tg - dev).toFixed(2)} °C.`; }
+  // With an A/C: how the window grace time, the minimum run time and the restart delay combine.
+  if (hasAc) txt += ` ${helpBtn("timing")}`;
   return txt;
 }
 /* ---------- Help bubbles: a "?" after a setting's label opens a sheet with its explanation ---------- */
@@ -2516,6 +2518,30 @@ const HELP = {
     <ul><li><b>0</b>: the valves get the target itself.</li><li><b>+0.5 – +2 °C</b>: the room stays below the target while the valves are satisfied.</li><li><b>Negative</b>: the room ends up warmer than the target.</li></ul>
     ${tip("Compare the room sensor with the valve's own reading after an hour of heating, and set the offset to the gap. Some valves can also use an external sensor or a calibration of their own: then leave this at 0.")}
     <p class="hint">From ${PARAMS.trv_offset.min} to +${PARAMS.trv_offset.max} °C, in steps of ${PARAMS.trv_offset.step}. Now: ${f1(v.trvOff)} °C.</p>` },
+  timing: { title:"Window and A/C timing", body: v => {
+    const sec = `${f1(v.grace)} s`, run = `${f1(v.minrun)} min`, rest = `${f1(v.restart)} min`;
+    return `
+    <p>Three times decide when the devices stop and start around an open window: the <b>window grace time</b> (now ${sec}), the <b>A/C minimum run time</b> (${run}) and the <b>A/C restart delay</b> (${rest}). The grace time decides <i>whether</i> the room wants heat or cooling; the two A/C times only decide <i>when</i> the A/C may follow, and they always win.</p>
+    <h4>The window opens while the A/C runs</h4>
+    ${fig(timelineSvg([
+        { n:"Window", bars:[[22, 62, "--accent", "open"]] },
+        { n:"Floor", bars:[[0, 22, "--ct-heat", "on"], [22, 32, "--ct-heat", "", true], [62, 100, "--ct-heat", "on"]] },
+        { n:"A/C", bars:[[8, 32, "--ct-heat", "heat"], [32, 48, "--ct-heat", "min run", true], [48, 82, "--text2", "resting", true], [82, 100, "--ct-heat", "heat"]] }],
+      [{ t:8, l:"A/C starts", a:"end", r:1 }, { t:22, l:"opens", a:"end" }, { t:32, l:`+${sec}`, c:"--ct-heat-text", a:"start" }, { t:48, l:`start +${run}`, c:"--ct-heat-text", a:"start", r:1 },
+       { t:62, l:"closes", a:"start" }, { t:82, l:`off +${rest}`, c:"--ct-heat-text", a:"start", r:1 }]),
+      "Not to scale. The A/C started just before the window opened: it runs on past the grace time until its minimum run time is over. After the window closes, the floor heating comes back at once, the A/C only once its restart delay is over.")}
+    <h4>The window opens while the A/C rests</h4>
+    ${fig(timelineSvg([
+        { n:"Window", bars:[[24, 62, "--accent", "open"]] },
+        { n:"A/C", bars:[[0, 34, "--text2", "resting", true], [34, 62, "--text2", "waits", true], [62, 100, "--ct-heat", "heat"]] }],
+      [{ t:24, l:"opens", a:"end" }, { t:34, l:"rest over", a:"end", r:1 }, { t:40, l:`+${sec}`, c:"--ct-heat-text", a:"start" }, { t:62, l:"closes", a:"start" }]),
+      "Not to scale. The restart delay ends while the window is open: the A/C isn't started, even within the grace time, and starts once the window is closed.")}
+    <h4>In short</h4>
+    <ol><li><b>Window opens</b>: nothing changes for the grace time. A window closed again within it interrupts nothing.</li>
+      <li><b>Grace time over</b>: the floor heating and the radiator valves stop at once. The A/C stops too, but no sooner than its minimum run time after it started.</li>
+      <li><b>While the window is open</b>: the A/C is never started, not even within the grace time, since a start would commit it to its minimum run time.</li>
+      <li><b>Window closes</b>: the floor heating and the valves resume at once. The A/C starts once its restart delay, counted from when it went off, is over, at once if it already is.</li></ol>
+    ${tip("An A/C started by hand is left alone: the thermostat only stops an A/C it started itself.")}`; } },
   ac_restart_delay: { title:"A/C restart delay", body: v => `
     <p>A compressor that has stopped must rest before it starts again: the pressure in its refrigerant circuit needs time to even out. Starting it too soon wears it, and can trip its own protection.</p>
     ${fig(timelineSvg([{ n:"Wanted", bars:[[0, 30, "--ct-heat", "heat"], [40, 100, "--ct-heat", "heat"]] }, { n:"A/C", bars:[[0, 30, "--ct-heat", "running"], [30, 58, "--text2", "resting", true], [58, 100, "--ct-heat", "running"]] }],

@@ -73,6 +73,8 @@ Once running, the A/C keeps going until the room is comfortable, even if the out
 - **A/C restart delay** (default 5 minutes, from 2 to 60): after the A/C goes off, whether the thermostat stopped it or it was switched off by hand, the thermostat starts it again no sooner than this after it went off. When the window closes 2 minutes after the A/C stopped, the A/C starts 3 minutes later on its own. The Thermostats page shows *A/C: off · restarts 14:05*.
 - **Open window**: the A/C never starts while the window is open, even within its grace time, since a start would commit it to its minimum run time with the window open. An A/C that is already running keeps going through the grace time, then stops (after its minimum run time). It starts again once the window is closed and the restart delay is over.
 
+On the thermostat's **Hysteresis** tab, the **?** after the temperature summary (shown when the room has an A/C) opens a timeline of how the window grace time, the minimum run time and the restart delay combine, with the room's own values.
+
 After Home Assistant restarts, the A/C counts as having just started or stopped.
 
 **Pause between A/C commands.** Cloud integrations such as Gree and TCL can miss commands sent back to back. When a period starts, the thermostat sends the A/C's mode, setpoint, fan and panel light one at a time, **Pause between A/C commands** apart (**Settings → A/C**, default 10 seconds, from 0 to 20; 0 sends them without a pause). It then checks that the A/C reports the setpoint, fan and light it was sent, and sends a missing one again, checking every 2 minutes, up to 5 times. Once the A/C reports it, a change made on the A/C's remote is left alone until the next period.
