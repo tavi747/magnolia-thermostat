@@ -71,6 +71,7 @@ Once running, the A/C keeps going until the room is comfortable, even if the out
 
 - **A/C minimum run time** (default 2 minutes, from 1 to 5): once the A/C runs, the thermostat switches it off no sooner than this after it started (or last changed mode), even when the window opens or the thermostat is turned off. If the room needs the A/C again meanwhile, it simply keeps running. The Thermostats page shows *A/C: heat · stops 14:05* while it waits.
 - **A/C restart delay** (default 5 minutes, from 2 to 60): after the A/C goes off, whether the thermostat stopped it or it was switched off by hand, the thermostat starts it again no sooner than this after it went off. When the window closes 2 minutes after the A/C stopped, the A/C starts 3 minutes later on its own. The Thermostats page shows *A/C: off · restarts 14:05*.
+- **Open window**: the A/C never starts while the window is open, even within its grace time, since a start would commit it to its minimum run time with the window open. An A/C that is already running keeps going through the grace time, then stops (after its minimum run time). It starts again once the window is closed and the restart delay is over.
 
 After Home Assistant restarts, the A/C counts as having just started or stopped.
 
