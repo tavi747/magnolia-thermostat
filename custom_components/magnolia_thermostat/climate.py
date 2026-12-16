@@ -44,6 +44,9 @@ heating, A/C cooling, radiator valves) can be turned off on its own.
   off on the room sensor's heat and cool demand, like the relay.
 * The A/C heats only while heating is allowed (see below). It does not wait for the
   physical thermostat's request.
+* An open window never starts the A/C, even within its grace time (the start
+  would commit it to its minimum run time). An A/C already running keeps
+  running through the grace time, like the other devices.
 * Cooling has its own hysteresis around a cooling target: the target itself in
   Cool mode, the target plus the cooling offset in Auto mode, so heating and
   cooling never chase each other around one temperature.
@@ -844,6 +847,11 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return open_for < self._window_grace
         return False
 
+    def _window_open(self) -> bool:
+        """The window is open (or its state is unknown), grace time or not."""
+        state = self.hass.states.get(self._window)
+        return state is None or state.state != STATE_OFF
+
     def _target(self) -> float:
         return float(self._attr_target_temperature or DEFAULT_TARGET_TEMP)
 
@@ -1410,9 +1418,16 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if (modes := attributes.get(ATTR_HVAC_MODES)) and ac_mode not in modes:
             _LOGGER.warning("%s can't %s; it supports %s", self._ac, ac_mode, ", ".join(modes))
             return
-        # Compressor protection: an A/C that is off starts no sooner than the
-        # restart delay after it went off (by the thermostat, the window or by hand).
         if ac_state.state == HVACMode.OFF:
+            # An open window starts nothing, even within its grace time: the
+            # start would commit the A/C to its minimum run with the window
+            # open. An A/C that is already running keeps going through the
+            # grace time. Closing the window re-evaluates.
+            if self._window_open():
+                self._stop_ac_wait()
+                return
+            # Compressor protection: an A/C that is off starts no sooner than the
+            # restart delay after it went off (by the thermostat, the window or by hand).
             resume_at = ac_state.last_changed + self._ac_restart_delay
             if dt_util.utcnow() < resume_at:
                 self._wait_for_ac("start", resume_at)

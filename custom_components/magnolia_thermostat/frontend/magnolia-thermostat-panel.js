@@ -2485,6 +2485,7 @@ const HELP = {
     <p class="hint">From ${PARAMS.deviation.min} to ${PARAMS.deviation.max} °C, in steps of 0.1. Now: ${f1(v.dev)} °C.</p>` },
   window_grace: { title:"Window grace time", body: v => `
     <p>When a window opens, heating and cooling don't stop straight away: they go on for this many seconds. If the window is closed again within that time, nothing is interrupted.</p>
+    <p>The A/C is never <em>started</em> while the window is open, even within the grace time: a start would commit it to its minimum run time with the window open. An A/C that is already running keeps going through the grace time like the other devices.</p>
     ${fig(timelineSvg([{ n:"Window", bars:[[20, 75, "--accent", "open"]] }, { n:"Heating", bars:[[0, 20, "--ct-heat", "on"], [20, 34, "--ct-heat", "grace", true], [75, 100, "--ct-heat", "on"]] }],
       [{ t:20, l:"opens", a:"end" }, { t:34, l:`+${f1(v.grace)} s`, c:"--ct-heat-text", a:"start" }, { t:75, l:"closes" }]),
       "Heating goes on during the grace time, stops while the window stays open, and resumes once it is closed.")}
