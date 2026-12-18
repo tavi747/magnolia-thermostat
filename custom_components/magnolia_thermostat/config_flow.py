@@ -35,6 +35,8 @@ from .const import (
     CONF_IFEEL,
     CONF_IFEEL_COOL,
     CONF_IFEEL_CONFIRM,
+    CONF_IFEEL_CONFIRM_MODE,
+    IFEEL_CONFIRM_MODES,
     CONF_IFEEL_EMITTER,
     CONF_IFEEL_HEAT,
     CONF_IFEEL_INTERVAL,
@@ -100,7 +102,7 @@ from .const import (
     SCHEDULE_KEYS,
 )
 from .data import is_hub
-from .devices import ac_on
+from .devices import ac_on, normalize_confirmation
 from .ifeel_remotes import usable_remotes
 
 # Optional measurement inputs and the sensor device class each must have.
@@ -156,6 +158,13 @@ def _ifeel_schema(hass: HomeAssistant, saved: Mapping[str, Any]) -> dict[vol.Mar
                 step=1,
                 unit_of_measurement="min",
                 mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_IFEEL_CONFIRM_MODE, default="auto"): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(IFEEL_CONFIRM_MODES),
+                translation_key="ifeel_confirm_mode",
+                mode=selector.SelectSelectorMode.DROPDOWN,
             )
         ),
         vol.Optional(CONF_IFEEL_CONFIRM): selector.EntitySelector(
@@ -320,6 +329,8 @@ def device_errors(
         errors[CONF_IFEEL_REMOTE] = "ifeel_bad_remote"
     if ifeel and not emitter:
         errors[CONF_IFEEL_EMITTER] = "ifeel_no_emitter"
+    if options.get(CONF_IFEEL_CONFIRM_MODE) == "custom" and not options.get(CONF_IFEEL_CONFIRM):
+        errors[CONF_IFEEL_CONFIRM] = "ifeel_no_confirmation"
     ent_reg = er.async_get(hass)
     if ac and (reg := ent_reg.async_get(ac)) is not None and reg.platform == DOMAIN:
         errors[CONF_AC] = "own_thermostat"
@@ -375,7 +386,7 @@ class MagnoliaThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(
                     title=name,
                     data={CONF_AREA: area} if area else {},
-                    options=user_input,
+                    options=normalize_confirmation({CONF_IFEEL_CONFIRM_MODE: "auto", **user_input}),
                 )
 
         schema = vol.Schema(
@@ -440,7 +451,7 @@ class MagnoliaThermostatOptionsFlow(OptionsFlow):
             errors = device_errors(self.hass, user_input, self.config_entry.entry_id)
             if not errors:
                 kept = {k: v for k, v in self.config_entry.options.items() if k in (*SCHEDULE_KEYS, *AWAY_KEYS)}
-                return self.async_create_entry(data={**kept, **user_input})
+                return self.async_create_entry(data={**kept, **normalize_confirmation(user_input)})
 
         return self.async_show_form(
             step_id="init",

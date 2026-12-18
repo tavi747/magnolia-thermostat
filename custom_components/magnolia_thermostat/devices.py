@@ -17,6 +17,7 @@ from .const import (
     CONF_HEATER,
     CONF_IFEEL,
     CONF_IFEEL_CONFIRM,
+    CONF_IFEEL_CONFIRM_MODE,
     CONF_IFEEL_EMITTER,
     CONF_IFEEL_INTERVAL,
     CONF_IFEEL_REMOTE,
@@ -62,6 +63,35 @@ def device_flags(options: dict[str, Any]) -> dict[str, bool]:
     return {"floor_on": floor_on(options), "ac_on": ac_on(options)}
 
 
+def confirmation_mode(options: dict[str, Any]) -> str:
+    """Infer the mode for old entries that have no explicit selection yet."""
+    if CONF_IFEEL_CONFIRM_MODE in options:
+        return options[CONF_IFEEL_CONFIRM_MODE]
+    confirm = options.get(CONF_IFEEL_CONFIRM)
+    if not confirm:
+        return "disabled"
+    return "auto" if confirm == options.get(CONF_AC) else "custom"
+
+
+def normalize_confirmation(options: dict[str, Any]) -> dict[str, Any]:
+    """Store an explicit mode, keeping an entity only for a custom override."""
+    result = dict(options)
+    mode = result[CONF_IFEEL_CONFIRM_MODE] = confirmation_mode(result)
+    if mode != "custom":
+        result.pop(CONF_IFEEL_CONFIRM, None)
+    return result
+
+
+def confirmation_entity(options: dict[str, Any]) -> str | None:
+    """Resolve the current A/C in automatic mode, never a saved duplicate."""
+    mode = confirmation_mode(options)
+    if mode == "auto":
+        return options.get(CONF_AC)
+    if mode == "custom":
+        return options.get(CONF_IFEEL_CONFIRM)
+    return None
+
+
 def ifeel_config(options: dict[str, Any]) -> dict[str, Any] | None:
     """How iFeel reaches the room's A/C; None while it is off, or not set up."""
     if not options.get(CONF_IFEEL) or not in_use(options, CONF_AC):
@@ -69,4 +99,4 @@ def ifeel_config(options: dict[str, Any]) -> dict[str, Any] | None:
     if not options.get(CONF_IFEEL_REMOTE) or not options.get(CONF_IFEEL_EMITTER):
         return None
     keys = (CONF_AC, CONF_IFEEL_REMOTE, CONF_IFEEL_EMITTER, CONF_IFEEL_CONFIRM, CONF_IFEEL_INTERVAL)
-    return {key: options.get(key) for key in keys}
+    return {**{key: options.get(key) for key in keys}, CONF_IFEEL_CONFIRM: confirmation_entity(options)}
