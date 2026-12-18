@@ -130,6 +130,37 @@ CONF_AC_CONTROL: Final = "ac_control"
 AC_CONTROL_SETPOINT: Final = "setpoint"
 AC_CONTROL_ON_OFF: Final = "on_off"
 AC_CONTROLS: Final = (AC_CONTROL_SETPOINT, AC_CONTROL_ON_OFF)
+# iFeel feedback (see ifeel.py), for an A/C that regulates itself: each minute
+# the thermostat writes the temperature the A/C should work with to a number
+# that sends it there (made by the Magnolia iFeel integration). Applied live.
+CONF_IFEEL: Final = "ifeel_enabled"
+CONF_IFEEL_ENTITY: Final = "ifeel_entity"
+CONF_IFEEL_HEAT: Final = "ifeel_heat_feedback"
+CONF_IFEEL_COOL: Final = "ifeel_cool_feedback"
+IFEEL_FEEDBACKS: Final = ("tight", "exact")
+# The Gree Fairy's margins were measured for heating only, so cooling starts exact.
+DEFAULT_IFEEL_HEAT: Final = "tight"
+DEFAULT_IFEEL_COOL: Final = "exact"
+CONF_IFEEL_START: Final = "ifeel_start"
+CONF_IFEEL_REDUCE: Final = "ifeel_reduce"
+CONF_IFEEL_STOP: Final = "ifeel_stop"
+CONF_IFEEL_CORRECTION: Final = "ifeel_correction"
+CONF_IFEEL_AC_START: Final = "ifeel_ac_start"
+CONF_IFEEL_AC_STOP: Final = "ifeel_ac_stop"
+# Each number's (default, min, max, step), in °C.
+IFEEL_NUMBERS: Final[dict[str, tuple[float, float, float, float]]] = {
+    CONF_IFEEL_START: (0.5, 0.1, 3.0, 0.05),
+    CONF_IFEEL_REDUCE: (0.25, 0.0, 3.0, 0.05),
+    CONF_IFEEL_STOP: (0.5, 0.1, 3.0, 0.05),
+    CONF_IFEEL_CORRECTION: (0.0, -5.0, 5.0, 0.1),
+    CONF_IFEEL_AC_START: (2.0, 1.0, 5.0, 1.0),
+    CONF_IFEEL_AC_STOP: (1.0, 1.0, 5.0, 1.0),
+}
+# The number stops sending when nothing is written for a few minutes, so a
+# thermostat that died can't leave the A/C with an old temperature. An unchanged
+# one is written again at the first evaluation after this long.
+IFEEL_REFRESH: Final = timedelta(seconds=50)
+
 # In Auto mode the A/C cools to the target plus this offset, so heating and
 # cooling never chase each other around one temperature.
 CONF_COOL_OFFSET: Final = "cool_offset"
@@ -184,7 +215,7 @@ OPTIONAL_SENSOR_KEYS: Final = (
 
 # Inputs that may be left out. A thermostat needs a heating relay, an A/C or a
 # radiator valve.
-OPTIONAL_INPUT_KEYS: Final = (CONF_MASTER, CONF_THERMOSTAT_REQUEST, CONF_PRESENCE, CONF_HEATER, CONF_AC, CONF_AC_LIGHT, CONF_TRVS)
+OPTIONAL_INPUT_KEYS: Final = (CONF_MASTER, CONF_THERMOSTAT_REQUEST, CONF_PRESENCE, CONF_HEATER, CONF_AC, CONF_AC_LIGHT, CONF_TRVS, CONF_IFEEL_ENTITY)
 
 # Options that name input entities. Changing one of them reloads the entry;
 # changing only a parameter (deviation, window grace) is applied live.
@@ -260,6 +291,12 @@ ATTR_AC_ENTITY: Final = "ac_entity"
 ATTR_AC_RESUME_AT: Final = "ac_resume_at"
 # ISO time the A/C may be switched off after its minimum run time, while it waits.
 ATTR_AC_STOP_AT: Final = "ac_stop_at"
+# While iFeel is used: the temperature the A/C was told (None: none is sent), and
+# what it makes the A/C do ("start", "more", "hold", "stop" or "exact"), or why
+# none is sent ("idle": the thermostat doesn't run the A/C, "no_room": the room
+# sensor has no reading, "no_sender": the number is missing or unavailable).
+ATTR_IFEEL_TEMPERATURE: Final = "ifeel_temperature"
+ATTR_IFEEL_ACTION: Final = "ifeel_action"
 ATTR_FAN_LEVEL: Final = "fan_level"  # the fan level of the period in effect
 ATTR_LIGHT: Final = "ac_light"  # "on", "off" or None: the period's A/C panel light
 ATTR_COOL_TARGET: Final = "cool_target"

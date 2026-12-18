@@ -81,6 +81,21 @@ After Home Assistant restarts, the A/C counts as having just started or stopped.
 
 **Wait after a restart.** After Home Assistant restarts, A/C integrations can take a while to report their units correctly. For **Wait after a restart** (**Settings → A/C**, default 2 minutes, from 0 to 5; 0 turns it off), counted from when Home Assistant has started, the thermostat sends no command to any A/C or its panel light. After the wait, it also waits until the A/C's integration (and its light's) has fully loaded and the A/C reports a state. Then it compares the A/C's mode, setpoint, fan and light with the period in effect and sends only what differs; if the A/C changes a setting on its own after a mode change, the 2-minute check corrects it. The underfloor heating isn't held. Reloading the integration doesn't start the wait.
 
+**iFeel.** An A/C measures the air at its own unit, often high on the wall. Many have *iFeel* (also *I Feel* or *Follow me*): they work with a temperature they are sent instead. With **iFeel** ticked (on the thermostat's page under **Devices**, only for an A/C that regulates itself), an **iFeel** tab appears, and the thermostat tells the A/C a temperature every minute while it runs it. The temperature is written to a `number` entity that sends it to the A/C, made by the [Magnolia iFeel](https://github.com/tavi747/magnolia-ifeel) integration. The A/C's mode, setpoint, fan and light are sent as before.
+
+The tab shows the room, the target, the temperature sent and whether the A/C confirmed it, and these settings:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| While heating, While cooling | Tight, Exact | **Exact**: the A/C is told the room's temperature, and starts and stops by its own margins. **Tight**: it is told the temperature that makes it do what the room needs, as below. |
+| Start this far short of the target | 0.5 °C | The A/C is told it is cold enough (hot enough, when cooling) to start. The further the room is from the target, the more it is told. |
+| Reduce power this far short of the target | 0.25 °C | Until here a running A/C keeps its power up; closer to the target it is told its own setpoint, and eases off. |
+| Stop this far past the target | 0.5 °C | The A/C is told to stop. |
+| Room sensor correction | 0 °C | Added to the room sensor's reading, for iFeel only. |
+| The A/C starts this far from its setpoint, and stops this far past it | 2 °C, 1 °C | The A/C's own margins, which Tight uses. Measured on a Gree Fairy while heating; cooling hasn't been measured yet, which is why it starts as Exact. |
+
+Turn iFeel on in the A/C with its remote first, then take the remote's batteries out or turn iFeel off on it: it sends its own temperature too. The feedback follows the setpoint the thermostat sent, so a setpoint changed on the remote isn't cancelled. When the thermostat stops telling the A/C a temperature (it stops the A/C, the room sensor has no reading, or iFeel is unticked), the A/C goes back to its own sensor after a while: the number stops sending after 5 minutes, and a Gree Fairy then waits about 11 more.
+
 **Setpoint and fan.** The A/C gets the target (rounded to its step and kept within its range) and the fan speed of the schedule period in effect (see below). Both are sent when the A/C starts, whenever they change, and at the start of each schedule period, so a change made on the A/C's remote lasts until the next period.
 
 **Panel light.** With an A/C panel light input, the light is set to the period's state (on or off) at the start of each schedule period, and again when the thermostat starts the A/C, since many A/Cs reset their display when they start. A temperature set to *Light unchanged* leaves it alone. A change made by hand lasts until then.
@@ -222,6 +237,7 @@ Each thermostat has these fields:
 | A/C restart delay | Compressor protection: the thermostat switches the A/C on no sooner than this after it last went off, for example when the window closes again. From 2 to 60 minutes. Default 5 min. |
 | A/C minimum run time | Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes. Default 2 min. |
 | A/C control | A/C regulates itself (default), or On/off by room sensor. |
+| iFeel, and its number and feedback settings | Tell the A/C which temperature to work with (see [How it controls the A/C](#how-it-controls-the-ac)). Off by default. |
 | Allowed deviation | Distance from the target to each threshold. Default 0.3 °C. |
 | Window grace time | How long heating may continue after the window opens. Default 60 s. |
 | Underfloor heating: Power, Current, Voltage, Energy today, Energy this month (optional) | Measurements of the underfloor heating circuit. The energy sensors reset daily and monthly. Each one appears as a sensor on the thermostat's device. |

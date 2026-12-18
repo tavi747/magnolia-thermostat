@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
+    AC_CONTROL_ON_OFF,
     AC_CONTROL_SETPOINT,
     AC_CONTROLS,
     CONF_AC,
@@ -29,6 +30,10 @@ from .const import (
     CONF_AC_MIN_RUN,
     CONF_AC_RESTART_DELAY,
     CONF_COOL_OFFSET,
+    CONF_IFEEL,
+    CONF_IFEEL_COOL,
+    CONF_IFEEL_ENTITY,
+    CONF_IFEEL_HEAT,
     CONF_FLOOR_ENABLED,
     CONF_CURRENT,
     CONF_AC_CURRENT,
@@ -61,12 +66,16 @@ from .const import (
     DEFAULT_AC_RESTART_DELAY,
     DEFAULT_COOL_OFFSET,
     DEFAULT_DEVIATION,
+    DEFAULT_IFEEL_COOL,
+    DEFAULT_IFEEL_HEAT,
     DEFAULT_TRV_OFFSET,
     DEFAULT_WINDOW_GRACE,
     DOMAIN,
     ENTRY_TYPE_HUB,
     HUB_TITLE,
     HUB_UNIQUE_ID,
+    IFEEL_FEEDBACKS,
+    IFEEL_NUMBERS,
     MAX_AC_MIN_RUN,
     MAX_AC_RESTART_DELAY,
     MAX_COOL_OFFSET,
@@ -83,6 +92,7 @@ from .const import (
     SCHEDULE_KEYS,
 )
 from .data import is_hub
+from .devices import ac_on
 
 # Optional measurement inputs and the sensor device class each must have.
 OPTIONAL_SENSOR_CLASSES: dict[str, SensorDeviceClass] = {
@@ -209,6 +219,28 @@ def settings_schema() -> vol.Schema:
             )
         ),
     }
+    schema[vol.Required(CONF_IFEEL, default=False)] = selector.BooleanSelector()
+    schema[vol.Optional(CONF_IFEEL_ENTITY)] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="number", device_class="temperature")
+    )
+    for key, default in ((CONF_IFEEL_HEAT, DEFAULT_IFEEL_HEAT), (CONF_IFEEL_COOL, DEFAULT_IFEEL_COOL)):
+        schema[vol.Required(key, default=default)] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(IFEEL_FEEDBACKS),
+                translation_key="ifeel_feedback",
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        )
+    for key, (default, low, high, step) in IFEEL_NUMBERS.items():
+        schema[vol.Required(key, default=default)] = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=low,
+                max=high,
+                step=step,
+                unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        )
     # Any sensor: helpers that add up sensors often have no device class.
     measurement = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
     for key in OPTIONAL_SENSOR_CLASSES:
@@ -226,13 +258,17 @@ def device_errors(
     A thermostat needs a heating relay, an A/C or a radiator valve. Each relay,
     A/C and valve may have one thermostat only (two controllers would fight),
     and none can be one of this integration's own thermostats. A valve can't
-    also be the room's A/C.
+    also be the room's A/C. iFeel needs its number, which tells one A/C only.
     """
     trvs = list(options.get(CONF_TRVS) or [])
     if not options.get(CONF_HEATER) and not options.get(CONF_AC) and not trvs:
         return {"base": "no_device"}
     errors: dict[str, str] = {}
     ac = options.get(CONF_AC)
+    ifeel = options.get(CONF_IFEEL_ENTITY) if options.get(CONF_IFEEL) else None
+    self_regulates = options.get(CONF_AC_CONTROL) != AC_CONTROL_ON_OFF
+    if options.get(CONF_IFEEL) and not ifeel and ac and ac_on(options) and self_regulates:
+        errors[CONF_IFEEL_ENTITY] = "ifeel_no_entity"
     ent_reg = er.async_get(hass)
     if ac and (reg := ent_reg.async_get(ac)) is not None and reg.platform == DOMAIN:
         errors[CONF_AC] = "own_thermostat"
@@ -247,6 +283,8 @@ def device_errors(
             errors[CONF_HEATER] = "already_configured"
         if ac and other.options.get(CONF_AC) == ac:
             errors[CONF_AC] = "ac_already_configured"
+        if ifeel and other.options.get(CONF_IFEEL) and other.options.get(CONF_IFEEL_ENTITY) == ifeel:
+            errors[CONF_IFEEL_ENTITY] = "ifeel_already_configured"
         taken = {other.options.get(CONF_AC), *(other.options.get(CONF_TRVS) or [])}
         if CONF_TRVS not in errors and taken.intersection(trvs):
             errors[CONF_TRVS] = "trv_already_configured"

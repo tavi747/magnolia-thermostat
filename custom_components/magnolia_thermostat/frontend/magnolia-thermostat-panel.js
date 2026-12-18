@@ -633,6 +633,8 @@ const INPUTS = [
   { key:"heater_entity", label:"Underfloor heating relay", hint:"switch or light that drives the underfloor heating.", icon:"relay", optional:true },
   { key:"ac_entity", label:"A/C", hint:"climate entity of the A/C, which can heat and cool.", icon:"snow", optional:true },
   { key:"ac_light_entity", label:"A/C panel light", hint:"switch or light that turns the A/C's own panel light on and off. Each schedule temperature can turn it on or off.", icon:"bulb", optional:true },
+  // On the iFeel tab, which shows while iFeel is used.
+  { key:"ifeel_entity", label:"iFeel temperature number", hint:"number entity that sends a temperature to this room's A/C, made by the Magnolia iFeel integration. The thermostat writes it every minute while it runs the A/C.", icon:"signal", tab:"ifeel" },
   // Optional measurements: shown as sensors on the thermostat's device.
   // group: "floor" (the underfloor heating circuit), "ac" or "total".
   ...measureInputs("floor", "", "of the underfloor heating circuit"),
@@ -648,9 +650,9 @@ function measureInputs(group, prefix, what, voltage = true){
     { key:prefix + "energy_month_entity", label:"Energy this month", hint:`Energy sensor ${what}, which resets every month.`, icon:"meter", optional:true, measure:true, group },
   ];
 }
-const INPUT_ROWS = INPUTS.filter(i => !i.measure);
+const INPUT_ROWS = INPUTS.filter(i => !i.measure && !i.tab);
 // The new-thermostat sheet: A/C and total measurements are set on the thermostat's page.
-const NEW_INPUTS = INPUTS.filter(i => !i.measure || i.group === "floor");
+const NEW_INPUTS = INPUTS.filter(i => !i.tab && (!i.measure || i.group === "floor"));
 // Radiator valves (TRVs): a list of climate entities, edited on the Inputs tab.
 const TRV = { key:"trv_entities", label:"Radiator valves (TRVs)", max:10,
   hint:"Thermostatic radiator valves (climate entities). Each regulates itself: while the room may heat, it heats to the target plus the valve offset; otherwise it is turned off." };
@@ -668,6 +670,7 @@ const TABS = [
   { id:"ac", label:"A/C Measurements" },
   { id:"total", label:"Aggregated Measurements" },
   { id:"hysteresis", label:"Hysteresis" },
+  { id:"ifeel", label:"iFeel" },
   { id:"week", label:"Weekly Schedule" },
   { id:"overrides", label:"Override Calendar" },
 ];
@@ -689,7 +692,10 @@ const AC_KEYS = ["ac_entity", "ac_light_entity"];
 // The underfloor heating relay and the wall thermostat's request, which only the relay uses.
 const FLOOR_KEYS = ["heater_entity", "thermostat_request_entity"];
 const floorOn = d => d.options.floor_enabled !== false;
-const inactive = (i, d) => (i.group === "total" && !d.options.totals_enabled)
+// iFeel needs an A/C that regulates itself. `d` is a draft (its inputs are in `text`) or a saved thermostat.
+const ifeelCan = d => acOn(d) && !!String((d.text || d.options).ac_entity || "").trim() && d.options.ac_control !== "on_off";
+const ifeelOn = d => d.options.ifeel_enabled === true && ifeelCan(d);
+const inactive = (i, d) => (i.tab === "ifeel" && !ifeelOn(d)) || (i.group === "total" && !d.options.totals_enabled)
   || ((AC_KEYS.includes(i.key) || i.group === "ac") && !acOn(d))
   || ((FLOOR_KEYS.includes(i.key) || i.group === "floor") && !floorOn(d));
 // The A/C's own settings on the Hysteresis tab: hidden (and kept as saved) while the A/C is unchecked.
@@ -700,6 +706,7 @@ const AC_OFF = "Check A/C heating or A/C cooling under Devices, on the General t
 const TAB_NEEDS = {
   floor: { on:floorOn, hide:true, why:"Check Underfloor heating under Devices, on the General tab, to use it." },
   ac: { on:acOn, hide:true, why:AC_OFF },
+  ifeel: { on:ifeelOn, hide:true, why:"Turn on iFeel under Devices, on the General tab, to use it." },
   overrides: { on:d => !!d.custom, back:"week", why:"This thermostat follows the global override calendar in Settings. Turn on Custom schedule on the Weekly Schedule tab to give it its own." },
 };
 const tabOff = (id, d) => !!d && !!TAB_NEEDS[id] && !TAB_NEEDS[id].on(d);
@@ -711,7 +718,19 @@ const PARAMS = {
   ac_restart_delay: { min:2, max:60, step:1, def:5 },
   ac_min_run: { min:1, max:5, step:1, def:2 },
   trv_offset: { min:-5, max:5, step:0.5, def:0 },
+  ifeel_start: { min:0.1, max:3, step:0.05, def:0.5, tab:"ifeel" },
+  ifeel_reduce: { min:0, max:3, step:0.05, def:0.25, tab:"ifeel" },
+  ifeel_stop: { min:0.1, max:3, step:0.05, def:0.5, tab:"ifeel" },
+  ifeel_correction: { min:-5, max:5, step:0.1, def:0, tab:"ifeel" },
+  ifeel_ac_start: { min:1, max:5, step:1, def:2, tab:"ifeel" },
+  ifeel_ac_stop: { min:1, max:5, step:1, def:1, tab:"ifeel" },
 };
+// A parameter whose settings are hidden now: not checked, and kept as saved when it is invalid.
+const paramOff = (k, d) => (AC_PARAMS.includes(k) && !acOn(d)) || (PARAMS[k].tab === "ifeel" && !ifeelOn(d));
+// iFeel: what the A/C is told, while heating and while cooling.
+const FEEDBACKS = [["tight", "Tight"], ["exact", "Exact"]];
+const IFEEL_MODES = { ifeel_heat_feedback:"tight", ifeel_cool_feedback:"exact" };
+const ifeelMode = (o, k) => FEEDBACKS.some(f => f[0] === o[k]) ? o[k] : IFEEL_MODES[k];
 // Which devices the thermostat may use, and the input each one needs.
 const DEVICES = [
   { key:"floor_enabled", needs:"heater_entity", label:"Underfloor heating", hint:"Heat with the underfloor heating relay." },
@@ -776,6 +795,7 @@ const P = {
   relay:'<rect x="3" y="8" width="18" height="8" rx="4"/><circle cx="16" cy="12" r="2"/>',
   bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   fan:'<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4C11 6 13 3.5 15.5 4.5S16 9.5 13.4 11.2M13.6 12c4.4-1 6.9 1 5.9 3.5S14.5 16 12.8 13.4M11.2 13.4c-1.7 2.6-6.4 3-6.9.2S7.3 10 11.6 10.4"/>',
+  signal:'<circle cx="6" cy="18" r="1.6"/><path d="M6 11.5a6.5 6.5 0 0 1 6.5 6.5M6 5a13 13 0 0 1 13 13"/>',
   sync:'<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
   bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
   meter:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h5"/>',
@@ -848,6 +868,8 @@ function newDraft(t){
   for (const dv of DEVICES) options[dv.key] = options[dv.key] !== false;
   options.totals_enabled = !!options.totals_enabled;
   if (options.ac_control !== "on_off") options.ac_control = "setpoint";
+  options.ifeel_enabled = options.ifeel_enabled === true;
+  for (const k of Object.keys(IFEEL_MODES)) options[k] = ifeelMode(options, k);
   options.room_owners = [...(t.options.room_owners || [])];
   delete options.trv_entities;
   options.away_on_leave = t.options.away_on_leave !== false;
@@ -867,7 +889,9 @@ function draftErrors(d){
   const e = {};
   if (!d.name.trim()) e.name = "A name is required.";
   for (const i of INPUTS) { const err = !inactive(i, d) && inputError(i, d.text[i.key]); if (err) e[i.key] = err; }
-  for (const [k, p] of Object.entries(PARAMS)) { if ((k === "trv_offset" && !trvOn(d)) || (AC_PARAMS.includes(k) && !acOn(d))) continue; const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
+  for (const [k, p] of Object.entries(PARAMS)) { if ((k === "trv_offset" && !trvOn(d)) || paramOff(k, d)) continue; const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
+  if (ifeelOn(d) && !e.ifeel_reduce && !e.ifeel_start && num(d.options.ifeel_reduce) > num(d.options.ifeel_start)) e.ifeel_reduce = "At most what starts the A/C, above.";
+  if (ifeelOn(d) && !e.ifeel_entity) { const other = ifeelUser(d.text.ifeel_entity.trim(), d.id); if (other) e.ifeel_entity = `Already used by ${other.title}.`; }
   const delay = num(d.options.away_delay);
   if (d.options.away_on_leave && (delay === null || !Number.isInteger(delay) || delay < AWAY_DELAY.min || delay > AWAY_DELAY.max)) e.away_delay = `Whole minutes, between ${AWAY_DELAY.min} and ${AWAY_DELAY.max}.`;
   if (trvOn(d)) (d.trvs || []).forEach((raw, i) => { const err = trvError(d, i); if (err) e["trv_" + i] = err; });
@@ -900,12 +924,14 @@ function draftChanges(d, t){
   if (!trvBad && canon(d.trvs.map(v => (v || "").trim())) !== canon(t.options.trv_entities || [])) opts.trv_entities = trvList(d);
   for (const [k, p] of Object.entries(PARAMS)) {
     const v = num(d.options[k]);
-    // Hidden with the A/C unchecked, and invalid: keep the saved value.
-    if (AC_PARAMS.includes(k) && !acOn(d) && (v === null || v < p.min || v > p.max)) continue;
+    // Hidden with the A/C unchecked or iFeel off, and invalid: keep the saved value.
+    if (paramOff(k, d) && (v === null || v < p.min || v > p.max)) continue;
     if (v !== num(t.options[k] ?? p.def)) opts[k] = v;
   }
   for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
   if (d.options.ac_control !== (t.options.ac_control === "on_off" ? "on_off" : "setpoint")) opts.ac_control = d.options.ac_control;
+  if (d.options.ifeel_enabled !== (t.options.ifeel_enabled === true)) opts.ifeel_enabled = d.options.ifeel_enabled;
+  for (const k of Object.keys(IFEEL_MODES)) if (d.options[k] !== ifeelMode(t.options, k)) opts[k] = d.options[k];
   if (d.custom !== !!t.options.custom_schedule) opts.custom_schedule = d.custom;
   // Room owners and Away.
   if (canon([...d.options.room_owners].sort()) !== canon([...(t.options.room_owners || [])].sort())) opts.room_owners = d.options.room_owners;
@@ -916,6 +942,55 @@ function draftChanges(d, t){
   if (d.schedule && canon(ownPart(d.schedule)) !== canon(t.options.schedule ? ownPart(t.options.schedule) : null)) opts.schedule = ownPart(d.schedule);
   if (Object.keys(opts).length) body.options = opts;
   return body;
+}
+
+/* ---------- iFeel: the temperature the A/C is told ---------- */
+// The other thermostat that already uses an iFeel number.
+const ifeelUser = (eid, id) => eid ? S.data.thermostats.find(t => t.entry_id !== id && t.options.ifeel_enabled === true && t.options.ifeel_entity === eid) : null;
+// The only number of the Magnolia iFeel integration that no other room uses, or "".
+function ifeelGuess(id){
+  const free = candidates("ifeel_entity").filter(c => hass()?.entities?.[c.entity_id]?.platform === "magnolia_ifeel" && !ifeelUser(c.entity_id, id));
+  return free.length === 1 ? free[0].entity_id : "";
+}
+// Whether the A/C shows the temperature it was sent: magnolia_ifeel's own check, on the number's device.
+function ifeelConfirmed(eid){
+  const regs = hass()?.entities || {}, dev = regs[eid]?.device_id;
+  const e = dev && Object.entries(regs).find(([id, r]) => r.device_id === dev && r.platform === "magnolia_ifeel" && id.startsWith("binary_sensor."));
+  return e ? st(e[0]) : null;
+}
+// What the temperature makes the A/C do, or why none is sent.
+function ifeelAction(action, cooling){
+  const verb = cooling ? "cool" : "heat";
+  return { start:`This makes the A/C ${verb}`, more:`This keeps a running A/C ${verb}ing strongly`, hold:"Near the target: the A/C eases off", stop:`This makes the A/C stop ${verb}ing`, exact:"The A/C decides by itself",
+    idle:"Waiting: the thermostat isn\u2019t running the A/C", no_room:"Not sent: the room sensor has no reading", no_sender:"Not sent: the iFeel number is unavailable" }[action] || "\u2014";
+}
+function ifeelLiveHtml(t){
+  const c = climateOf(t);
+  if (!ifeelOn(t) || !t.options.ifeel_entity) return `<p class="hint" style="margin:0">Save to start sending the temperature.</p>`;
+  if (!c || c.state === "unavailable") return `<p class="hint" style="margin:0">The thermostat entity is not available.</p>`;
+  const a = c.attributes, cooling = a.ac_mode === "cool", reading = v => v == null ? null : num(v), sent = reading(a.ifeel_temperature), room = reading(a.current_temperature), corr = num(t.options.ifeel_correction) || 0;
+  const target = cooling ? a.cool_target : a.temperature, ok = ifeelConfirmed(t.options.ifeel_entity);
+  const [okText, okSt] = sent === null ? ["\u2014", "off"] : !ok ? ["Not checked", "off"] : ok.state === "on" ? ["Yes", "on"] : ok.state === "off" ? ["No", "missing"] : ["Waiting", "off"];
+  const diag = (icon, name, text, stt) => `<div class="diag"><div class="dn">${svg(P[icon])}${name}</div><div class="dv" data-st="${stt}"><i></i>${esc(text)}</div></div>`;
+  return `<div class="diags" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    ${diag("thermo", "Room", room === null ? "No reading" : `${fmtT(room + corr)} °C${corr ? ` (corrected ${corr > 0 ? "+" : "−"}${Math.abs(corr)})` : ""}`, room === null ? "missing" : "on")}
+    ${diag("band", "Target", `${fmtT(target)} °C`, "on")}
+    ${diag("signal", "Sent to the A/C", sent === null ? "Nothing" : `${fmtT(sent)} °C`, sent === null ? "off" : "on")}
+    ${diag("info", "Confirmed by A/C", okText, okSt)}
+  </div><p class="hint" id="ifeelDoes">${esc(ifeelAction(a.ifeel_action, cooling))}.</p>`;
+}
+// The thresholds in words, for the current target.
+function ifeelText(o, target, coolOff){
+  const tg = num(target), n = k => num(o[k]), [s, r, p] = ["ifeel_start", "ifeel_reduce", "ifeel_stop"].map(n);
+  if (tg === null || [s, r, p].some(v => v === null)) return "";
+  const b = v => `<b>${v.toFixed(2)} °C</b>`;
+  const heat = ifeelMode(o, "ifeel_heat_feedback") === "tight"
+    ? `Heating to ${tg.toFixed(1)} °C: the A/C is made to start at or below ${b(tg - s)}, eases off above ${b(tg - r)} and is made to stop at or above ${b(tg + p)}.`
+    : "Heating: the A/C is told the room&rsquo;s temperature and decides by itself.";
+  const cool = ifeelMode(o, "ifeel_cool_feedback") === "tight"
+    ? `Cooling mirrors it around its own target${coolOff ? ` (in Auto, ${f1(tg + coolOff)} °C)` : ""}.`
+    : "Cooling: it is told the room&rsquo;s temperature and decides by itself.";
+  return `${heat} ${cool}`;
 }
 
 /* ---------- room owners and Away ---------- */
@@ -1869,7 +1944,9 @@ function renderDetail(){
       <button type="button" class="btn danger" data-act="delete">${svg(P.trash)}Delete thermostat</button></div>
     <div class="field" style="margin:14px 0 0">${helpLabel("f-ac_control", "A/C control", "ac_control")}
       <select class="in" id="f-ac_control" data-bind="acctl">${AC_CONTROLS.map(([v, l]) => `<option value="${v}" ${d.options.ac_control === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-      <p class="hint" id="h-ac_control"></p></div></div>`;
+      <p class="hint" id="h-ac_control"></p></div>
+    <div id="ifeelRow" style="margin:14px 0 0"><label class="cbrow" for="f-ifeel_enabled"><input type="checkbox" id="f-ifeel_enabled" data-bind="ifeel" ${d.options.ifeel_enabled ? "checked" : ""}>
+      <span class="rtxt"><span class="rname">iFeel</span><span class="rsub" id="h-ifeel_enabled"></span></span></label></div></div>`;
   panels.general = g;
 
   // Inputs: everything but the master switch, which is on General.
@@ -1900,6 +1977,23 @@ function renderDetail(){
     ${paramRow("trv_offset", "radiator", "Radiator valve offset (°C)", "decimal", "trv_offset", "heat")}
     ${paramRow("ac_restart_delay", "sync", "A/C restart delay (min)", "numeric", "ac_restart_delay")}
     ${paramRow("ac_min_run", "timer", "A/C minimum run time (min)", "numeric", "ac_min_run")}</ul>`;
+
+  // iFeel: what the A/C is told, live, and how it follows from the room's temperature.
+  const feedback = (key, label) => `<div class="field" style="margin:0"><label class="l" for="f-${key}">${label}</label>
+      <select class="in" id="f-${key}" data-bind="opt" data-key="${key}">${FEEDBACKS.map(([v, l]) => `<option value="${v}" ${d.options[key] === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>`;
+  const ifeelInput = INPUTS.find(i => i.key === "ifeel_entity");
+  panels.ifeel = `<div class="sechead"><h3>iFeel now</h3></div><div class="card" id="ifeelLive">${ifeelLiveHtml(t)}</div>
+    <div class="sechead"><h3>Sent through</h3></div><ul class="rows" role="list">${inputRow(ifeelInput)}</ul>
+    <div class="sechead"><h3>Feedback</h3>${helpBtn("ifeel")}</div><div class="card"><div class="grid2">${feedback("ifeel_heat_feedback", "While heating")}${feedback("ifeel_cool_feedback", "While cooling")}</div>
+      <p class="hint" id="ifeelHint" style="margin:12px 0 0"></p></div>
+    <ul class="rows" role="list">
+    ${paramRow("ifeel_start", "heat", "Start this far short of the target (°C)", "decimal", "ifeel", "heat")}
+    ${paramRow("ifeel_reduce", "band", "Reduce power this far short of the target (°C)", "decimal", "ifeel")}
+    ${paramRow("ifeel_stop", "power", "Stop this far past the target (°C)", "decimal", "ifeel")}
+    ${paramRow("ifeel_correction", "thermo", "Room sensor correction (°C)", "decimal", "ifeel_correction")}</ul>
+    <div class="sechead"><h3>Advanced</h3><span class="rsub">how the A/C itself behaves</span></div><ul class="rows" role="list">
+    ${paramRow("ifeel_ac_start", "fan", "The A/C starts this far from its setpoint (°C)", "numeric", "ifeel_ac")}
+    ${paramRow("ifeel_ac_stop", "fan", "The A/C stops this far past its setpoint (°C)", "numeric", "ifeel_ac")}</ul>`;
 
   // Weekly Schedule and Override Calendar: the global schedule, or this thermostat's own (which then takes precedence).
   panels.week = `<div class="sechead"><h3>Schedule</h3></div><div class="card"><label class="cbrow" for="f-custom">
@@ -1982,10 +2076,10 @@ const isWideBody = () => (S.view === "settings" && S.stab !== "general") || (S.v
 function tabOfError(k){
   if (k === "name") return null; // in the title, on every tab
   if (k === "devices" || k === "master_entity" || k === "away_delay") return "general";
-  if (k in PARAMS) return "hysteresis";
+  if (k in PARAMS) return PARAMS[k].tab || "hysteresis";
   if (k.startsWith("trv_")) return "inputs";
   const i = INPUTS.find(x => x.key === k);
-  return i?.measure ? i.group : "inputs";
+  return i?.measure ? i.group : i?.tab || "inputs";
 }
 
 /* ---------- collapsible sections ---------- */
@@ -2310,7 +2404,7 @@ function helpVals(){
     target: S.view === "thermo" && tg !== null ? tg : 21,
     dev: pick(o.deviation, PARAMS.deviation.def), grace: pick(o.window_grace, PARAMS.window_grace.def),
     off: pick(o.cool_offset, PARAMS.cool_offset.def), restart: pick(o.ac_restart_delay, PARAMS.ac_restart_delay.def),
-    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
+    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), ifStart: pick(o.ifeel_start, PARAMS.ifeel_start.def), ifReduce: pick(o.ifeel_reduce, PARAMS.ifeel_reduce.def), ifStop: pick(o.ifeel_stop, PARAMS.ifeel_stop.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
     avgDays: pick(s.outdoor_average_days ?? settings().outdoor_average_days, OUT_AVG.def), heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
     cmdDelay: pick(s.ac_command_delay ?? settings().ac_command_delay, AC_DELAY.def), startup: pick(s.ac_startup_delay ?? settings().ac_startup_delay, AC_STARTUP.def),
   };
@@ -2590,6 +2684,27 @@ const HELP = {
     <h4>On/off by room sensor</h4>
     <p>The thermostat switches the A/C on and off by the room sensor and the deviation, like the underfloor heating relay. Use it when the A/C's own sensor reads wrong (high on the wall, in the sun) and the room ends up too warm or too cold.</p>
     ${tip("The restart delay and the minimum run time protect the compressor in both.")}` },
+  ifeel: { title:"iFeel feedback", body: v => `
+    <p>An A/C measures the air at its own unit, high on the wall, which is often warmer than the room. With <b>iFeel</b> it works with a temperature it is told. The thermostat tells it one every minute; the mode, setpoint and fan are sent as before.</p>
+    <h4>Tight</h4>
+    <p>The A/C&rsquo;s own margins are wide: it may wait until the room is 2 °C too cold. So it is told the temperature that makes it do what the room needs. With a target of ${f1(v.target)} °C, while heating:</p>
+    <ol><li>At or below <b>${f1(v.target - v.ifStart)} °C</b>: cold enough to start. The further from the target, the colder it is told, and the harder it works.</li>
+      <li>Up to <b>${f1(v.target - v.ifReduce)} °C</b>: a running A/C keeps its power up. One that has stopped stays off.</li>
+      <li>Near the target: its own setpoint. It eases off.</li>
+      <li>At or above <b>${f1(v.target + v.ifStop)} °C</b>: warm enough to stop.</li></ol>
+    <p>Cooling is the same, mirrored.</p>
+    <h4>Exact</h4>
+    <p>The A/C is told the room&rsquo;s temperature (rounded as the A/C needs it), and starts and stops by its own margins. <b>Start</b>, <b>Reduce</b> and <b>Stop</b> aren&rsquo;t used.</p>
+    ${tip("The room sensor follows slowly. If the room goes too far past the target, lower <b>Stop</b> or raise <b>Reduce</b>; if the A/C starts too often, raise <b>Start</b>.")}
+    <p>iFeel must be on in the A/C: turn it on once with its remote. Then take the remote away or turn iFeel off on it, since it sends its own temperature too.</p>
+    <p class="hint">When nothing is sent any more, the A/C goes back to its own sensor. A Gree Fairy did so after about 11 minutes.</p>` },
+  ifeel_correction: { title:"Room sensor correction", body: () => `
+    <p>Added to the room sensor&rsquo;s reading before it is used for iFeel. Use it when the sensor reads too low or too high for where you sit: <b>−0.5</b> if it shows half a degree too much.</p>
+    <p>It changes only what the A/C is told. The room temperature shown, the heat demand and the other devices keep using the sensor as it is.</p>` },
+  ifeel_ac: { title:"How the A/C behaves", body: () => `
+    <p>How far the told temperature must be from the A/C&rsquo;s setpoint to make it start, and to make it stop. <b>Tight</b> feedback uses them; <b>Exact</b> doesn&rsquo;t.</p>
+    <p>A Gree Fairy, measured while heating with a setpoint of 25 °C, started when told <b>23</b> (2 from its setpoint) and stopped when told <b>26</b> (1 past it). Those are the defaults.</p>
+    ${tip("For another A/C: if it doesn't start when the status shows “This makes the A/C heat”, raise the first. If it doesn't stop when told to, raise the second.")}` },
   season: { title:"Season", body: v => `
     <p>Whether heating, and cooling, may run at all is decided by the first of these that is set:</p>
     <ol><li><b>A master switch.</b> Heating: the thermostat's own, else the master heat switch here. Cooling: the master cool switch. It runs while the switch is on.</li>
@@ -2676,6 +2791,11 @@ function inputHint(key, text, err){
   return c ? `<b>${esc(c.name)}</b>` : "";
 }
 
+function updateIfeelHint(){
+  const h = $("#ifeelHint"), a = climateOf(cur())?.attributes, o = S.draft?.options;
+  if (h && o) h.innerHTML = ifeelText(o, a?.temperature, climateOf(cur())?.state === "auto" ? num(o.cool_offset) : 0);
+}
+
 // Refresh hints, validity and the save bar without re-rendering the form.
 function updateDraftUi(){
   const t = cur(), d = S.draft; if (!t || !d) return;
@@ -2722,6 +2842,18 @@ function updateDraftUi(){
   const acc = $("#f-ac_control"), hasAc = acUsed && !!(d.text.ac_entity || "").trim();
   if (acc) acc.disabled = !hasAc;
   const ach = $("#h-ac_control"); if (ach) ach.textContent = hasAc ? (AC_CONTROLS.find(c => c[0] === d.options.ac_control) || AC_CONTROLS[0])[2] : "Set the A/C on the Inputs tab to use it.";
+  // iFeel: its checkbox needs an A/C that regulates itself; its tab shows while it is on.
+  const canIfeel = ifeelCan(d), useIfeel = ifeelOn(d);
+  { const r = $("#ifeelRow"); if (r) r.hidden = !acUsed; const cb = $("#f-ifeel_enabled"); if (cb) cb.disabled = !canIfeel; }
+  const ifh = $("#h-ifeel_enabled"); if (ifh) ifh.textContent = !hasAc ? "Set the A/C on the Inputs tab to use it." : !canIfeel ? "Only for an A/C that regulates itself."
+    : useIfeel ? "The A/C follows this room\u2019s temperature sensor. Set it up on the iFeel tab." : "Make the A/C follow this room\u2019s temperature sensor instead of its own. Needs the Magnolia iFeel integration.";
+  for (const [k, p] of Object.entries(PARAMS)) if (p.tab === "ifeel") {
+    const h = $("#h-" + k); if (h) h.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : "";
+    const inp = $("#p-" + k); if (inp) inp.setAttribute("aria-invalid", errs[k] ? "true" : "false");
+    // Only Tight feedback uses the thresholds and the A/C's own margins.
+    if (k !== "ifeel_correction") inp?.closest(".row").classList.toggle("off", !Object.keys(IFEEL_MODES).some(m => d.options[m] === "tight"));
+  }
+  updateIfeelHint();
   // Room owners: their options need at least one owner; the delay needs "Turn Away on".
   const owned = d.options.room_owners.length > 0;
   for (const id of ["f-away_on_leave", "f-home_on_return"]) { const cb = $("#" + id); if (cb) cb.disabled = !owned; }
@@ -2941,6 +3073,7 @@ function updateLive(){
     sc.innerHTML = statusHtml(t);
     if (same) [...sc.querySelectorAll("[data-act]")].find(same)?.focus({ preventScroll:true });
   }
+  { const il = $("#ifeelLive"); if (il) il.innerHTML = ifeelLiveHtml(t); updateIfeelHint(); }
   const ha = root.querySelector("[data-headact]"); if (ha) ha.textContent = actionText(t);
   const band = $("#bandHint"); if (band && S.draft) band.innerHTML = bandText(S.draft.options, c?.attributes?.temperature, !!(S.draft.text.ac_entity || "").trim());
 }
@@ -3175,6 +3308,13 @@ function bind(el){
     case "device": if (d) { d.options[key] = el.checked; updateDraftUi(); } break;
     case "totals": if (d && d.options.totals_enabled !== el.checked) { d.options.totals_enabled = el.checked; renderDetail(); } break;
     case "acctl": if (d) { d.options.ac_control = v; updateDraftUi(); } break;
+    case "opt": if (d) { d.options[key] = v; updateDraftUi(); } break;
+    case "ifeel": if (d && d.options.ifeel_enabled !== el.checked) {
+      d.options.ifeel_enabled = el.checked;
+      // Turned on with no number yet: fill in the one there is. Turned off again: forget it, unless it is saved.
+      if (!cur().options.ifeel_entity && (!el.checked || !d.text.ifeel_entity.trim())) { d.text.ifeel_entity = el.checked ? ifeelGuess(d.id) : ""; const inp = $("#in-ifeel_entity"); if (inp) inp.value = d.text.ifeel_entity; }
+      updateDraftUi();
+    } break;
     case "owner": if (d) {
       const eid = el.dataset.eid, has = d.options.room_owners.includes(eid);
       if (el.checked && !has) d.options.room_owners.push(eid);

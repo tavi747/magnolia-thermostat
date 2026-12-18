@@ -38,6 +38,7 @@ from .const import (
     CONF_SEASON,
     CONF_HEATER,
     CONF_HOME_ON_RETURN,
+    CONF_IFEEL_ENTITY,
     CONF_OUTDOOR,
     CONF_OUTDOOR_AVERAGE,
     CONF_OUTDOOR_AVERAGE_DAYS,
@@ -102,6 +103,7 @@ INPUT_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_HEATER: (("switch", "light"), None),
     CONF_AC: (("climate",), None),
     CONF_AC_LIGHT: (("switch", "light"), None),
+    CONF_IFEEL_ENTITY: (("number",), "temperature"),
     **{
         key: (("sensor",), device_class.value)
         for key, device_class in OPTIONAL_SENSOR_CLASSES.items()
@@ -171,6 +173,8 @@ DEVICE_ERRORS = {
     "trv_own_thermostat": "A radiator valve can't be one of these thermostats",
     "trv_is_ac": "A radiator valve can't also be the room's A/C",
     "trv_already_configured": "A radiator valve is already controlled by another thermostat or used as its A/C",
+    "ifeel_no_entity": "iFeel needs the number that sends the temperature to the A/C",
+    "ifeel_already_configured": "This iFeel number is already used by another thermostat",
 }
 
 

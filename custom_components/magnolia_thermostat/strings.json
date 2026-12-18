@@ -27,6 +27,16 @@
           "trv_offset": "Radiator valve offset",
           "ac_restart_delay": "A/C restart delay",
           "ac_min_run": "A/C minimum run time",
+          "ifeel_enabled": "Use iFeel",
+          "ifeel_entity": "iFeel temperature number",
+          "ifeel_heat_feedback": "iFeel: feedback while heating",
+          "ifeel_cool_feedback": "iFeel: feedback while cooling",
+          "ifeel_start": "iFeel: start this far short of the target",
+          "ifeel_reduce": "iFeel: reduce power this far short of the target",
+          "ifeel_stop": "iFeel: stop this far past the target",
+          "ifeel_correction": "iFeel: room sensor correction",
+          "ifeel_ac_start": "iFeel: the A/C starts this far from its setpoint",
+          "ifeel_ac_stop": "iFeel: the A/C stops this far past its setpoint",
           "power_entity": "Underfloor heating: power sensor (optional)",
           "current_entity": "Underfloor heating: current sensor (optional)",
           "voltage_entity": "Underfloor heating: voltage sensor (optional)",
@@ -67,7 +77,11 @@
           "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes.",
           "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes.",
           "trv_entities": "Thermostatic radiator valves (climate entities) in this room. Each regulates itself: the thermostat sets it to heat, with the target plus the offset below, while the room may heat, and turns it off otherwise.",
-          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C."
+          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C.",
+          "ifeel_enabled": "For an A/C that regulates itself: the thermostat tells it which temperature to work with instead of its own sensor's.",
+          "ifeel_entity": "The number that sends a temperature to this room's A/C, made by the Magnolia iFeel integration. It is written every minute while the thermostat runs the A/C.",
+          "ifeel_heat_feedback": "Tight: the A/C is told the temperature that makes it start, slow down or stop as the room needs. Exact: it is told the room's temperature.",
+          "ifeel_correction": "Added to the room sensor's reading before it is used for iFeel. From -5 to +5 °C."
         }
       },
       "hub": {
@@ -86,7 +100,9 @@
       "own_thermostat": "The A/C can't be one of these thermostats. Choose the A/C's own climate entity.",
       "trv_own_thermostat": "A radiator valve can't be one of these thermostats. Choose the valve's own climate entity.",
       "trv_is_ac": "A radiator valve can't also be the room's A/C.",
-      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C."
+      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C.",
+      "ifeel_no_entity": "iFeel needs the number that sends the temperature to the A/C.",
+      "ifeel_already_configured": "This iFeel number is already used by another thermostat."
     }
   },
   "options": {
@@ -114,6 +130,16 @@
           "trv_offset": "Radiator valve offset",
           "ac_restart_delay": "A/C restart delay",
           "ac_min_run": "A/C minimum run time",
+          "ifeel_enabled": "Use iFeel",
+          "ifeel_entity": "iFeel temperature number",
+          "ifeel_heat_feedback": "iFeel: feedback while heating",
+          "ifeel_cool_feedback": "iFeel: feedback while cooling",
+          "ifeel_start": "iFeel: start this far short of the target",
+          "ifeel_reduce": "iFeel: reduce power this far short of the target",
+          "ifeel_stop": "iFeel: stop this far past the target",
+          "ifeel_correction": "iFeel: room sensor correction",
+          "ifeel_ac_start": "iFeel: the A/C starts this far from its setpoint",
+          "ifeel_ac_stop": "iFeel: the A/C stops this far past its setpoint",
           "power_entity": "Underfloor heating: power sensor (optional)",
           "current_entity": "Underfloor heating: current sensor (optional)",
           "voltage_entity": "Underfloor heating: voltage sensor (optional)",
@@ -152,7 +178,11 @@
           "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes.",
           "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes.",
           "trv_entities": "Thermostatic radiator valves (climate entities) in this room. Each regulates itself: the thermostat sets it to heat, with the target plus the offset below, while the room may heat, and turns it off otherwise.",
-          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C."
+          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C.",
+          "ifeel_enabled": "For an A/C that regulates itself: the thermostat tells it which temperature to work with instead of its own sensor's.",
+          "ifeel_entity": "The number that sends a temperature to this room's A/C, made by the Magnolia iFeel integration. It is written every minute while the thermostat runs the A/C.",
+          "ifeel_heat_feedback": "Tight: the A/C is told the temperature that makes it start, slow down or stop as the room needs. Exact: it is told the room's temperature.",
+          "ifeel_correction": "Added to the room sensor's reading before it is used for iFeel. From -5 to +5 °C."
         }
       }
     },
@@ -163,7 +193,9 @@
       "own_thermostat": "The A/C can't be one of these thermostats. Choose the A/C's own climate entity.",
       "trv_own_thermostat": "A radiator valve can't be one of these thermostats. Choose the valve's own climate entity.",
       "trv_is_ac": "A radiator valve can't also be the room's A/C.",
-      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C."
+      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C.",
+      "ifeel_no_entity": "iFeel needs the number that sends the temperature to the A/C.",
+      "ifeel_already_configured": "This iFeel number is already used by another thermostat."
     }
   },
   "entity": {
@@ -294,6 +326,12 @@
       "options": {
         "setpoint": "A/C regulates itself",
         "on_off": "On/off by room sensor"
+      }
+    },
+    "ifeel_feedback": {
+      "options": {
+        "tight": "Tight",
+        "exact": "Exact"
       }
     }
   }
