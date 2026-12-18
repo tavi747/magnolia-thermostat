@@ -28,7 +28,7 @@ from .const import (
     LEGACY_IFEEL_DOMAIN,
 )
 from .data import hub_entry, thermostat_entries
-from .devices import ifeel_config
+from .devices import ifeel_config, normalize_confirmation
 from .ir.protocol.profile import BUILT_IN, Profile, ProfileError
 from .ir.sender import IFeelSender
 
@@ -184,4 +184,4 @@ def migrate_ifeel(hass: HomeAssistant) -> None:
                 "Choose a remote and an IR emitter on its iFeel tab",
                 entry.title,
             )
-        hass.config_entries.async_update_entry(entry, options=options)
+        hass.config_entries.async_update_entry(entry, options=normalize_confirmation(options))

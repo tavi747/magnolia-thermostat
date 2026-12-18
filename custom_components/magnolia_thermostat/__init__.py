@@ -30,6 +30,7 @@ from .data import (
     thermostat_entries,
     track_startup,
 )
+from .devices import normalize_confirmation
 from .ifeel_remotes import create_sender, migrate_ifeel
 from .outdoor import OutdoorAverageTracker
 from .schedule import default_schedule, merge_custom_modes, merge_custom_profiles, normalize_profiles
@@ -86,6 +87,9 @@ async def async_setup_entry(
         return True
 
     _migrate_away(hass, entry)
+    options = normalize_confirmation(entry.options)
+    if options != entry.options:
+        hass.config_entries.async_update_entry(entry, options=options)
     sender = create_sender(hass, entry)
     entry.runtime_data = ThermostatRuntime(
         entity_options=entity_options(entry.options), ifeel=sender

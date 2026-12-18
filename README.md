@@ -89,7 +89,7 @@ The tab shows the room, the target, the temperature sent and whether the A/C con
 |---|---|---|
 | Remote | – | How the A/C's own remote sends the temperature: a built-in one (Gree), or one you learned (see [iFeel remotes](#ifeel-remotes)). |
 | IR emitter | – | The infrared entity that sends it. |
-| Confirmation (optional) | – | An entity that shows the temperature the A/C itself works with, often its `climate` entity, to check that it took what it was sent. |
+| Confirmation | Use configured A/C | Uses the A/C from Inputs automatically. Choose another entity showing the temperature the A/C works with, or disable confirmation if no such reading is available. Existing settings are preserved: a matching entity becomes automatic, a different one becomes custom, and an empty setting stays disabled. |
 | Repeat every | 2 min | How often an unchanged temperature is sent again, from 1 to 9 minutes. |
 | While heating, While cooling | Tight, Exact | **Exact**: the A/C is told the room's temperature, and starts and stops by its own margins. **Tight**: it is told the temperature that makes it do what the room needs, as below. |
 | Start this far short of the target | 0.5 °C | The A/C is told it is cold enough (hot enough, when cooling) to start. The further the room is from the target, the more it is told. |

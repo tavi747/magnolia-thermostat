@@ -33,7 +33,7 @@ const IFEEL = { remotes:[GREE], emitters:[{ entity_id:EMITTER, name:"Living room
 const TWO = { ...IFEEL, remotes:[GREE, ALL, COMMAND_ONLY], emitters:[...IFEEL.emitters, { entity_id:"infrared.bedroom", name:"Bedroom emitter" }] };
 const ON = { ifeel_enabled:true, ifeel_remote:"gree", ifeel_emitter:EMITTER };
 const room = (options = {}, id = "t1", title = "Living room") => ({ entry_id:id, title, loaded:true, area_id:null, device_id:null, entities:{ climate:"climate.living", ifeel_temperature:SENT, ifeel_last_sent:LAST, ifeel_confirmed:CONFIRMED },
-  options:{ window_entity:"binary_sensor.window", temperature_entity:"sensor.temp", ac_entity:"climate.ac", ...options } });
+  options:{ window_entity:"binary_sensor.window", temperature_entity:"sensor.temp", ac_entity:"climate.ac", ifeel_confirm_mode:"auto", ...options } });
 
 async function open(thermostats, { attributes = {}, ifeel = IFEEL, states = {} } = {}){
   const state = {
@@ -203,6 +203,7 @@ test("the remote, the emitter, the confirmation and the interval are set on the 
     await root.locator("#f-ifeel_remote").selectOption("r2");
     assert.match(await root.locator("#h-ifeel_remote").innerText(), /read from this room\u2019s A\/C/);
     await root.locator("#f-ifeel_emitter").selectOption("infrared.bedroom");
+    await root.locator("#f-ifeel_confirm_mode").selectOption("custom");
     await root.locator("#in-ifeel_confirm").fill("room temp");
     await root.locator(".sugg li").first().click();
     assert.match(await root.locator("#h-ifeel_confirm").innerText(), /shows 21\.4 °C now/);
@@ -212,7 +213,7 @@ test("the remote, the emitter, the confirmation and the interval are set on the 
     await shot(page, "ifeel-settings");
     await root.locator('[data-act="save"]').click();
     await root.locator("#toastRoot").getByText("Saved").waitFor();
-    assert.deepEqual(await patches(), [{ options:{ ifeel_confirm:"sensor.ac_room", ifeel_interval:3, ifeel_enabled:true, ifeel_remote:"r2", ifeel_emitter:"infrared.bedroom" } }]);
+    assert.deepEqual(await patches(), [{ options:{ ifeel_confirm:"sensor.ac_room", ifeel_confirm_mode:"custom", ifeel_interval:3, ifeel_enabled:true, ifeel_remote:"r2", ifeel_emitter:"infrared.bedroom" } }]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -266,5 +267,21 @@ test("an A/C switched on and off by the room sensor has no iFeel", async () => {
     assert.equal(await root.locator("#f-ifeel_enabled").isDisabled(), true);
     await root.locator("#f-ac_control").selectOption("setpoint");
     assert.equal(await root.locator("#tab-ifeel").isVisible(), true);
+  } finally { await browser.close(); }
+});
+
+test("automatic confirmation inherits the A/C and does not save a duplicate", async () => {
+  const { browser, root, errors, patches } = await open([room(ON)]);
+  try {
+    await root.locator("#tab-ifeel").click();
+    assert.equal(await root.locator("#f-ifeel_confirm_mode").inputValue(), "auto");
+    assert.equal(await root.locator("#in-ifeel_confirm").isVisible(), false);
+    assert.match(await root.locator("#h-ifeel_confirm").innerText(), /Inherited from Inputs.*climate.ac/);
+    await root.locator("#f-ifeel_confirm_mode").selectOption("disabled");
+    assert.match(await root.locator("#h-ifeel_confirm").innerText(), /without confirmation/);
+    await root.locator('[data-act="save"]').click();
+    await root.locator("#toastRoot").getByText("Saved").waitFor();
+    assert.deepEqual(await patches(), [{ options:{ ifeel_confirm_mode:"disabled" } }]);
+    assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

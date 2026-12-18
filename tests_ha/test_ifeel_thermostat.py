@@ -114,7 +114,9 @@ async def test_changes_take_effect_at_once(hass, api, ir, clock):
     emitter, _ = ir
     room = await add_room(hass, api, **IFEEL)
     path = f"/thermostats/{room.entry_id}"
-    assert (room.runtime_data.ifeel.interval, hass.states.get(CONFIRMED)) == (120, None)
+    assert room.runtime_data.ifeel.interval == 120
+    assert room.runtime_data.ifeel.confirm_entity == AC
+    assert hass.states.get(CONFIRMED) is not None
     await api("PATCH", path, {"options": {"ifeel_interval": 5, "ifeel_confirm": AC}})
     sender = room.runtime_data.ifeel
     assert sender.interval == 300
@@ -133,6 +135,28 @@ async def test_changes_take_effect_at_once(hass, api, ir, clock):
     assert room.options["ifeel_remote"] == "gree"
 
 
+async def test_confirmation_modes_follow_ac_and_reload(hass, api, ir):
+    room = await add_room(hass, api, **IFEEL)
+    path = f"/thermostats/{room.entry_id}"
+    assert room.options["ifeel_confirm_mode"] == "auto"
+    assert "ifeel_confirm" not in room.options
+    assert room.runtime_data.ifeel.confirm_entity == AC
+
+    set_ac(hass, "off", entity="climate.replacement")
+    await api("PATCH", path, {"options": {"ac_entity": "climate.replacement"}})
+    assert room.runtime_data.ifeel.confirm_entity == "climate.replacement"
+    hass.states.async_set("sensor.ac_temperature", "23", {"device_class": "temperature", "unit_of_measurement": "°C"})
+    await api("PATCH", path, {"options": {"ifeel_confirm_mode": "custom", "ifeel_confirm": "sensor.ac_temperature"}})
+    assert room.runtime_data.ifeel.confirm_entity == "sensor.ac_temperature"
+    await api("PATCH", path, {"options": {"ifeel_confirm_mode": "disabled"}})
+    assert room.runtime_data.ifeel.confirm_entity is None
+    assert "ifeel_confirm" not in room.options
+    assert hass.states.get(CONFIRMED) is None
+    await api("PATCH", path, {"options": {"ifeel_confirm_mode": "auto"}})
+    assert room.runtime_data.ifeel.confirm_entity == "climate.replacement"
+    assert hass.states.get(CONFIRMED) is not None
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -143,6 +167,8 @@ async def test_changes_take_effect_at_once(hass, api, ir, clock):
         ({"ifeel_emitter": "infrared.ear"}, "not an IR emitter"),
         ({"ifeel_interval": 99}, "ifeel_interval"),
         ({"ifeel_confirm": "light.lamp"}, "must be"),
+        ({"ifeel_confirm_mode": "custom"}, "Choose a confirmation entity"),
+        ({"ifeel_confirm_mode": "invalid"}, "ifeel_confirm_mode"),
     ],
 )
 async def test_bad_settings_are_refused(hass, api, change, message):
@@ -210,10 +236,10 @@ async def test_takes_over_the_former_integration(hass, ir, caplog):
     assert {k: r["name"] for k, r in hub.options["ifeel_remotes"].items()} == {tcl.entry_id: "TCL"}
     shown = [{k: v for k, v in r.options.items() if k.startswith("ifeel")} for r in rooms]
     assert shown == [
-        {**IFEEL, "ifeel_interval": 4, "ifeel_confirm": AC},
-        {"ifeel_enabled": False, "ifeel_remote": tcl.entry_id, "ifeel_emitter": EMITTER, "ifeel_interval": 4},
-        {"ifeel_enabled": False},
-        {"ifeel_enabled": False},
+        {**IFEEL, "ifeel_interval": 4, "ifeel_confirm": AC, "ifeel_confirm_mode": "custom"},
+        {"ifeel_enabled": False, "ifeel_remote": tcl.entry_id, "ifeel_emitter": EMITTER, "ifeel_interval": 4, "ifeel_confirm_mode": "disabled"},
+        {"ifeel_enabled": False, "ifeel_confirm_mode": "disabled"},
+        {"ifeel_enabled": False, "ifeel_confirm_mode": "disabled"},
     ]
     assert rooms[0].runtime_data.ifeel.interval == 240
     assert caplog.text.count("iFeel was turned off") == 2

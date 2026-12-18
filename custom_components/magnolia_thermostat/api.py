@@ -40,6 +40,7 @@ from .const import (
     CONF_HEATER,
     CONF_HOME_ON_RETURN,
     CONF_IFEEL_CONFIRM,
+    CONF_IFEEL_CONFIRM_MODE,
     CONF_IFEEL_EMITTER,
     CONF_IFEEL_REMOTE,
     CONF_OUTDOOR,
@@ -81,6 +82,7 @@ from .const import (
     OPTIONAL_INPUT_KEYS,
     OPTIONAL_SENSOR_KEYS,
 )
+from .devices import confirmation_mode, normalize_confirmation
 from .data import hub_entry, is_hub, thermostat_entries
 from .ifeel_api import async_register_ifeel_api, ifeel_state
 from .ifeel_remotes import usable_remotes
@@ -180,6 +182,7 @@ DEVICE_ERRORS = {
     "trv_already_configured": "A radiator valve is already controlled by another thermostat or used as its A/C",
     "ifeel_no_remote": "iFeel needs a remote: choose which one the A/C understands",
     "ifeel_bad_remote": "This remote can't tell an A/C the room temperature. Choose another one",
+    "ifeel_no_confirmation": "Choose a confirmation entity, or use automatic or disabled confirmation",
     "ifeel_no_emitter": "iFeel needs an IR emitter that the A/C can receive",
     "ifeel_already_configured": "Another thermostat already sends this kind of report through this IR emitter. "
     "The A/Cs would receive each other's temperature",
@@ -317,6 +320,9 @@ class _ThermostatView(HomeAssistantView):
 
         An optional input given as "" or null (or no radiator valves) is removed.
         """
+        # Older API clients may still send only the confirmation entity.
+        if CONF_IFEEL_CONFIRM_MODE not in raw and CONF_IFEEL_CONFIRM in raw:
+            raw = {**raw, CONF_IFEEL_CONFIRM_MODE: confirmation_mode(raw)}
         raw = {
             key: value
             for key, value in raw.items()
@@ -338,6 +344,7 @@ class _ThermostatView(HomeAssistantView):
         except vol.Invalid as err:
             raise _BadRequest(f"Invalid settings: {err}") from err
 
+        options = normalize_confirmation(options)
         for key, (domains, device_class) in INPUT_FILTERS.items():
             if key not in options:
                 continue  # an optional sensor that is not set
@@ -594,6 +601,10 @@ class ThermostatDetailView(_ThermostatView):
                 if not isinstance(raw, dict):
                     raise _BadRequest("'options' must be an object")
                 merged = {**entry.options, **raw}
+                if CONF_IFEEL_CONFIRM in raw and CONF_IFEEL_CONFIRM_MODE not in raw:
+                    # An explicit legacy override (including clearing it).
+                    merged.pop(CONF_IFEEL_CONFIRM_MODE, None)
+                    merged[CONF_IFEEL_CONFIRM_MODE] = confirmation_mode(merged)
                 # The schedule and room owner options are not part of the settings schema.
                 schedule_options = {k: merged.pop(k) for k in SCHEDULE_KEYS if k in merged}
                 away_options = {k: merged.pop(k) for k in AWAY_KEYS if k in merged}

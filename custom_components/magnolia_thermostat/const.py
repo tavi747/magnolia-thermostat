@@ -140,6 +140,8 @@ CONF_IFEEL_REMOTE: Final = "ifeel_remote"
 CONF_IFEEL_EMITTER: Final = "ifeel_emitter"
 CONF_IFEEL_INTERVAL: Final = "ifeel_interval"
 CONF_IFEEL_CONFIRM: Final = "ifeel_confirm"
+CONF_IFEEL_CONFIRM_MODE: Final = "ifeel_confirm_mode"
+IFEEL_CONFIRM_MODES: Final = ("auto", "custom", "disabled")
 DEFAULT_IFEEL_INTERVAL: Final = 2
 MIN_IFEEL_INTERVAL: Final = 1
 # A Gree Fairy goes back to its own sensor 11 minutes after the last report.

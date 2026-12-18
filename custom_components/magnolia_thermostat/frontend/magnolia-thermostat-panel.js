@@ -763,7 +763,13 @@ const floorOn = d => d.options.floor_enabled !== false;
 // iFeel needs an A/C that regulates itself. `d` is a draft (its inputs are in `text`) or a saved thermostat.
 const ifeelCan = d => acOn(d) && !!String((d.text || d.options).ac_entity || "").trim() && d.options.ac_control !== "on_off";
 const ifeelOn = d => d.options.ifeel_enabled === true && ifeelCan(d);
-const inactive = (i, d) => (i.tab === "ifeel" && !ifeelOn(d)) || (i.group === "total" && !d.options.totals_enabled)
+const CONFIRM_MODES = [["auto", "Use configured A/C"], ["custom", "Use another entity"], ["disabled", "Disabled"]];
+const confirmMode = o => o.ifeel_confirm_mode || (!o.ifeel_confirm ? "disabled" : o.ifeel_confirm === o.ac_entity ? "auto" : "custom");
+const confirmEntity = d => {
+  const mode = confirmMode(d.options), inputs = d.text || d.options;
+  return (mode === "auto" ? inputs.ac_entity : mode === "custom" ? inputs.ifeel_confirm : "")?.trim() || "";
+};
+const inactive = (i, d) => (i.key === "ifeel_confirm" && confirmMode(d.options) !== "custom") || (i.tab === "ifeel" && !ifeelOn(d)) || (i.group === "total" && !d.options.totals_enabled)
   || ((AC_KEYS.includes(i.key) || i.group === "ac") && !acOn(d))
   || ((FLOOR_KEYS.includes(i.key) || i.group === "floor") && !floorOn(d));
 // The A/C's own settings on the Hysteresis tab: hidden (and kept as saved) while the A/C is unchecked.
@@ -949,6 +955,7 @@ function newDraft(t){
   options.totals_enabled = !!options.totals_enabled;
   if (options.ac_control !== "on_off") options.ac_control = "setpoint";
   options.ifeel_enabled = options.ifeel_enabled === true;
+  options.ifeel_confirm_mode = confirmMode(t.options);
   for (const k of Object.keys(IFEEL_MODES)) options[k] = ifeelMode(options, k);
   for (const k of IFEEL_CHOICES) options[k] = options[k] || "";
   options.room_owners = [...(t.options.room_owners || [])];
@@ -973,6 +980,7 @@ function draftErrors(d){
   for (const [k, p] of Object.entries(PARAMS)) { if ((k === "trv_offset" && !trvOn(d)) || paramOff(k, d)) continue; const v = num(d.options[k]); if (v === null || v < p.min || v > p.max || (p.whole && !Number.isInteger(v))) e[k] = `${p.whole ? "Whole numbers, between" : "Between"} ${p.min} and ${p.max}.`; }
   if (ifeelOn(d) && !e.ifeel_reduce && !e.ifeel_start && num(d.options.ifeel_reduce) > num(d.options.ifeel_start)) e.ifeel_reduce = "At most what starts the A/C, above.";
   if (ifeelOn(d)) {
+    if (confirmMode(d.options) === "custom" && !confirmEntity(d)) e.ifeel_confirm = "Choose a confirmation entity.";
     const r = ifeelRemote(d.options.ifeel_remote), other = ifeelUser(d);
     if (!ifeelUsable(r)) e.ifeel_remote = r ? "This remote can\u2019t tell an A/C the room temperature." : d.options.ifeel_remote ? "This remote was deleted. Choose another one." : "Choose a remote.";
     if (!d.options.ifeel_emitter) e.ifeel_emitter = "Choose an IR emitter.";
@@ -998,8 +1006,11 @@ function draftChanges(d, t){
   if (d.name.trim() !== t.title) body.name = d.name.trim();
   if ((d.area_id || null) !== (t.area_id || null)) body.area_id = d.area_id || null;
   const opts = {};
-  // "" clears an optional input.
+  // "" clears an optional input. Do not save an unfinished custom confirmation
+  // after iFeel has been turned off (its field is no longer visible).
+  const confirmBad = !ifeelOn(d) && confirmMode(d.options) === "custom" && (!confirmEntity(d) || !isCandidate("ifeel_confirm", confirmEntity(d)));
   for (const i of INPUTS) {
+    if (i.key === "ifeel_confirm" && (confirmMode(d.options) !== "custom" || confirmBad)) continue;
     if (inactive(i, d) && inputError(i, d.text[i.key])) continue; // hidden and invalid: keep the saved value
     const v = (d.text[i.key] || "").trim(); if (v !== (t.options[i.key] || "")) opts[i.key] = v;
   }
@@ -1017,6 +1028,7 @@ function draftChanges(d, t){
   for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
   if (d.options.ac_control !== (t.options.ac_control === "on_off" ? "on_off" : "setpoint")) opts.ac_control = d.options.ac_control;
   if (d.options.ifeel_enabled !== (t.options.ifeel_enabled === true)) opts.ifeel_enabled = d.options.ifeel_enabled;
+  if (!confirmBad && (d.options.ifeel_confirm_mode !== confirmMode(t.options) || "ifeel_confirm" in opts)) opts.ifeel_confirm_mode = d.options.ifeel_confirm_mode;
   for (const k of Object.keys(IFEEL_MODES)) if (d.options[k] !== ifeelMode(t.options, k)) opts[k] = d.options[k];
   for (const k of IFEEL_CHOICES) if (d.options[k] !== (t.options[k] || "")) opts[k] = d.options[k];
   if (d.custom !== !!t.options.custom_schedule) opts.custom_schedule = d.custom;
@@ -1069,7 +1081,7 @@ function ifeelLiveHtml(t){
   if (!c || c.state === "unavailable") return `<p class="hint" style="margin:0">The thermostat entity is not available.</p>`;
   const a = c.attributes, cooling = a.ac_mode === "cool", reading = v => v == null || v === "" ? null : num(v), room = reading(a.current_temperature), corr = num(t.options.ifeel_correction) || 0;
   const down = !n || n.state === "unavailable", sent = down ? null : reading(n.state), why = sent === null ? "" : n.attributes?.not_sent_because || "";
-  const target = cooling ? a.cool_target : a.temperature, ok = t.options.ifeel_confirm ? st(t.entities.ifeel_confirmed)?.state : null;
+  const target = cooling ? a.cool_target : a.temperature, ok = confirmEntity(t) ? st(t.entities.ifeel_confirmed)?.state : null;
   const [okText, okSt] = ok === null ? ["Not checked", "off"] : sent === null || why ? ["\u2014", "off"] : ok === "on" ? ["Yes", "on"] : ok === "off" ? ["No", "missing"] : ["Waiting", "off"];
   const last = st(t.entities.ifeel_last_sent)?.state;
   const diag = (icon, name, text, stt) => `<div class="diag"><div class="dn">${svg(P[icon])}${name}</div><div class="dv" data-st="${stt}"><i></i>${esc(text)}</div></div>`;
@@ -2416,7 +2428,10 @@ function renderDetail(){
     <div class="sechead"><h3>Sent through</h3></div><ul class="rows" role="list">
     ${ifeelChoice("ifeel_remote", "remote", "Remote")}
     ${ifeelChoice("ifeel_emitter", "signal", "IR emitter")}
-    ${inputRow(INPUTS.find(i => i.key === "ifeel_confirm"))}
+    <li class="row" id="row-ifeel_confirm">${rowHead("check", "Confirmation", "in:ifeel_confirm", { forId:"f-ifeel_confirm_mode" })}
+      <select class="in" id="f-ifeel_confirm_mode" data-bind="opt" data-key="ifeel_confirm_mode">${CONFIRM_MODES.map(([v,l]) => `<option value="${v}" ${d.options.ifeel_confirm_mode === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <div id="ifeelConfirmCustom" style="margin-top:8px">${entityInput("in-ifeel_confirm", "ifeel_confirm", d.text.ifeel_confirm, false)}</div>
+      <p class="hint" id="h-ifeel_confirm"></p></li>
     ${paramRow("ifeel_interval", "timer", "Repeat every (minutes)", "numeric", "ifeel_interval")}</ul>
     <div class="sechead"><h3>Test</h3>${helpBtn("ifeel_test")}<span class="rsub">sends a temperature by hand</span></div><div class="card"><div class="sendrow">
       ${spin(`<input class="in" id="f-ifeel_test" type="number" inputmode="decimal" data-bind="ifeeltest" min="${IFEEL_TEMP.min}" max="${IFEEL_TEMP.max}" step="${IFEEL_TEMP.step}" value="${esc(S.ifeelTest ?? "30")}" aria-label="Test temperature">`, "test temperature")}
@@ -3291,7 +3306,7 @@ const HELP = {
     ${fig(ifeelEmitterSvg(), "Infrared doesn&rsquo;t go through furniture or doors.")}
     ${tip("Not sure that it arrives? Send a temperature under <b>Test</b> and watch the A/C, or set a <b>Confirmation</b>.")}` },
   "in:ifeel_confirm": { title:"Confirmation", body: () => `
-    <p>An entity that shows the temperature <b>the A/C itself works with</b>, often its climate entity. It tells you whether what was sent has arrived.</p>
+    <p>By default, use the A/C chosen on the Inputs tab. If its climate entity does not show the temperature <b>the A/C itself works with</b>, choose another entity or disable confirmation. Matching temperatures suggest the report arrived; there is no direct infrared acknowledgement.</p>
     ${fig(timelineSvg([{ n:"Sent", bars:[[0, 34, "--accent", "23 °C"], [34, 100, "--accent", "21 °C"]] }, { n:"A/C shows", bars:[[0, 48, "--ct-heat", "23 °C"], [48, 100, "--ct-heat", "21 °C"]] }, { n:"Confirmed", bars:[[0, 34, "--ct-ok", "yes"], [34, 48, "--text2", "", true], [48, 100, "--ct-ok", "yes"]] }],
       [{ t:34, l:"sent", a:"end" }, { t:48, l:"the A/C follows", c:"--ct-ok-text", a:"start" }]), "It arrived: the A/C shows the new temperature a little later.")}
     ${fig(timelineSvg([{ n:"Sent", bars:[[0, 26, "--accent", "23 °C"], [26, 100, "--accent", "21 °C"]] }, { n:"A/C shows", bars:[[0, 100, "--ct-heat", "still 23 °C"]] }, { n:"Confirmed", bars:[[0, 26, "--ct-ok", "yes"], [26, 66, "--text2", "waiting", true], [66, 100, "--ct-danger", "no"]] }],
@@ -3472,8 +3487,13 @@ function updateDraftUi(){
     if (h) h.innerHTML = html + (k === "ifeel_remote" ? `<button type="button" class="link" data-act="remotes">Manage the remotes</button>` : "");
   }
   // What the confirming entity shows now, to tell the A/C's own reading from the room sensor's.
-  { const h = $("#h-ifeel_confirm"), eid = (d.text.ifeel_confirm || "").trim(), s = !errs.ifeel_confirm && st(eid), v = s && num((eid.startsWith("climate.") ? s.attributes.current_temperature : s.state) ?? NaN);
-    if (h && !errs.ifeel_confirm) h.innerHTML = !eid ? "Optional. Often the A/C&rsquo;s climate entity." : inputHint("ifeel_confirm", eid, null) + (v == null ? "" : ` · shows ${deg(v)} now`); }
+  { const mode = confirmMode(d.options), h = $("#h-ifeel_confirm"), eid = confirmEntity(d), s = !errs.ifeel_confirm && st(eid), v = s && num((eid.startsWith("climate.") ? s.attributes.current_temperature : s.state) ?? NaN);
+    const custom = $("#ifeelConfirmCustom"), inp = $("#in-ifeel_confirm");
+    if (custom) custom.hidden = mode !== "custom";
+    if (inp) { inp.disabled = mode !== "custom"; inp.setAttribute("aria-label", "Custom confirmation entity"); }
+    if (h && !errs.ifeel_confirm) h.innerHTML = mode === "disabled" ? "Temperature is sent without confirmation." : mode === "auto"
+      ? `Inherited from Inputs → A/C: <b>${esc(eid || "Not set")}</b>` + (v == null ? "" : ` · shows ${deg(v)} now`)
+      : inputHint("ifeel_confirm", eid, null) + (v == null ? "" : ` · shows ${deg(v)} now`); }
   // A test goes through what is saved.
   { const runs = ifeelOn(t) && t.loaded && !!t.options.ifeel_remote && !IFEEL_CHOICES.some(k => d.options[k] !== t.options[k]), h = $("#h-ifeel_test");
     for (const b of root.querySelectorAll('[data-act="ifeel-test"],[data-act="ifeel-test-stop"]')) b.disabled = !runs || S.busy;
