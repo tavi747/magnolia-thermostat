@@ -130,6 +130,55 @@ test("the tab shows what is sent, what it does and whether the A/C confirmed it"
   } finally { await browser.close(); }
 });
 
+// The panel's drawings must tell what ifeel.py's report() tells: heating, target 25, a step of 1.
+test("every iFeel help has a drawing, and the sliders redraw it", async () => {
+  const { browser, page, errors, root, patches } = await open([room(ON)]);
+  try {
+    await root.locator("#tab-ifeel").click();
+    const sheet = root.getByRole("dialog");
+    const slide = value => sheet.locator("#help-if").evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event("input", { bubbles:true, composed:true })); }, value);
+    const keys = await root.locator("#tp-ifeel [data-help]").evaluateAll(els => [...new Set(els.map(e => e.dataset.help))]);
+    assert.deepEqual([...keys].sort(), ["ifeel", "ifeel_ac", "ifeel_correction", "ifeel_emitter", "ifeel_interval", "ifeel_reduce", "ifeel_remote", "ifeel_start", "ifeel_stop", "ifeel_test", "in:ifeel_confirm"]);
+    for (const key of keys) {
+      await root.locator(`#tp-ifeel [data-help="${key}"]`).first().click();
+      await sheet.waitFor();
+      assert.ok(await sheet.locator(".hfig svg").count() > 0, key);
+      assert.doesNotMatch(await sheet.innerHTML(), /NaN|undefined|Infinity/, key);
+      if (key === "ifeel") for (const [at, told, does] of [[23, 23, "heats hard"], [24.5, 23, "heats hard"], [24.6, 24, "keeps its power up"], [24.8, 25, "eases off"], [25.4, 25, "eases off"], [25.5, 26, "stops"], [26.4, 27, "stops"]]) {
+        await slide(at);
+        const text = await sheet.locator("#hfig").textContent();
+        assert.ok(text.includes(`told ${told} °C`) && text.includes(does), `${at}: ${text}`);
+      }
+      if (key === "ifeel_stop") { await slide(1); assert.match(await sheet.locator("#hfig").textContent(), /26/); assert.equal(await sheet.locator("#help-ifv").textContent(), "1 °C"); }
+      await sheet.locator('[data-act="sheet-close"]').click();
+    }
+    assert.equal(await root.locator("#p-ifeel_stop").inputValue(), "0.5");   // trying changes nothing
+    assert.deepEqual(await patches(), []);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("the live card shows where the room is, with Tight feedback only", async () => {
+  const gauge = async (options, attributes) => {
+    const { browser, errors, root } = await open([room({ ...ON, ...options })], { attributes });
+    try {
+      await root.locator("#tab-ifeel").click();
+      const svg = root.locator("#ifeelLive .ifgauge svg"), found = await svg.count() ? [await svg.getAttribute("aria-label"), await svg.textContent()] : null;
+      assert.deepEqual(errors, []);
+      return found;
+    } finally { await browser.close(); }
+  };
+  const [heat, corrected, exact, cool, none] = await Promise.all([gauge({}), gauge({ ifeel_correction:-0.5 }), gauge({ ifeel_heat_feedback:"exact" }),
+    gauge({ ifeel_cool_feedback:"tight" }, { ac_mode:"cool", current_temperature:27.6 }), gauge({}, { current_temperature:null })]);
+  assert.equal(heat[0], "Target 25 °C, room 24.4 °C");
+  assert.match(heat[1], /24\.5/);
+  assert.equal(corrected[0], "Target 25 °C, room 23.9 °C");
+  assert.equal(exact, null);
+  assert.equal(cool[0], "Target 27 °C, room 27.6 °C");
+  assert.match(cool[1], /27\.25/);   // mirrored: it reduces power above the target
+  assert.equal(none, null);
+});
+
 test("it says why nothing is sent", async () => {
   const down = { [SENT]:{ entity_id:SENT, state:"unavailable", attributes:{} } }, off = { [SENT]:{ entity_id:SENT, state:"21", attributes:{ not_sent_because:"the A/C is off" } } };
   for (const [action, states, text] of [["no_sender", down, /Emitter unavailable[\s\S]*the IR emitter is unavailable/], ["idle", off, /21\.0 °C, waiting[\s\S]*Nothing is sent now: the A\/C is off/], ["idle", {}, /isn\u2019t running the A\/C\. The last temperature is repeated for 5 minutes at most/]]) {

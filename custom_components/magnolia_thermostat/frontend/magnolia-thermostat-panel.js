@@ -643,6 +643,15 @@ textarea.in{display:block;resize:vertical;line-height:1.4;font-size:13px;overflo
 .extra summary{cursor:pointer;min-height:32px;color:var(--text2);font-size:14px}
 .extra .field{margin:10px 0 0}
 .tabpanel>.info{margin:0 0 14px}
+.ifgauge{margin:16px 0 12px}
+.ifgauge svg{display:block;width:100%;max-width:520px;margin:0 auto;height:auto;font-family:var(--sans)}
+.iflegend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:8px 0 0;font-size:13px;color:var(--text2)}
+.iflegend span{display:inline-flex;align-items:center;gap:6px}
+.iflegend i{width:12px;height:12px;border-radius:4px;background:var(--ct-heat);opacity:.8}
+.iflegend i.cool{background:var(--ct-cool)}
+.iflegend i.b{opacity:.42}
+.iflegend i.c{background:var(--ct-ok);opacity:.3}
+.iflegend i.d{background:var(--text2);opacity:.35}
 .card>.subh:first-child{margin-top:0;padding-top:0;border-top:0}
 `;
 
@@ -1064,6 +1073,10 @@ function ifeelLiveHtml(t){
   const [okText, okSt] = ok === null ? ["Not checked", "off"] : sent === null || why ? ["\u2014", "off"] : ok === "on" ? ["Yes", "on"] : ok === "off" ? ["No", "missing"] : ["Waiting", "off"];
   const last = st(t.entities.ifeel_last_sent)?.state;
   const diag = (icon, name, text, stt) => `<div class="diag"><div class="dn">${svg(P[icon])}${name}</div><div class="dv" data-st="${stt}"><i></i>${esc(text)}</div></div>`;
+  // With Tight feedback: where the room is between start and stop, by the saved settings.
+  const o = k => num(t.options[k] ?? PARAMS[k].def), aim = reading(target), tight = ifeelMode(t.options, cooling ? "ifeel_cool_feedback" : "ifeel_heat_feedback") === "tight";
+  const gauge = !tight || room === null || aim === null ? "" : `<div class="ifgauge">${ifeelScaleSvg({ target:aim, cooling, ifStart:o("ifeel_start"), ifReduce:o("ifeel_reduce"), ifStop:o("ifeel_stop") }, Math.round((room + corr) * 100) / 100)}
+    <div class="iflegend">${[["a", "starts"], ["b", "keeps its power up"], ["c", "eases off"], ["d", "stops"]].map(([k, l]) => `<span><i class="${k}${cooling ? " cool" : ""}"></i>${l}</span>`).join("")}</div></div>`;
   // Sent by hand, or the last one before the thermostat stopped the A/C.
   const alone = sent !== null && a.ifeel_temperature == null ? " The last temperature is repeated for 5 minutes at most." : "";
   return `<div class="diags two">
@@ -1073,7 +1086,7 @@ function ifeelLiveHtml(t){
     ${diag("check", "Confirmed by A/C", okText, okSt)}
     ${diag("clock", "Last sent", ifeelAgo(last ? new Date(last) : null), "off")}
     ${diag("remote", "Remote", ifeelRemote(t.options.ifeel_remote)?.name || "Deleted", ifeelRemote(t.options.ifeel_remote) ? "off" : "missing")}
-  </div><p class="hint" id="ifeelDoes">${why ? `Nothing is sent now: ${esc(why)}.` : `${esc(ifeelAction(a.ifeel_action, cooling))}.${alone}`}</p>`;
+  </div>${gauge}<p class="hint" id="ifeelDoes">${why ? `Nothing is sent now: ${esc(why)}.` : `${esc(ifeelAction(a.ifeel_action, cooling))}.${alone}`}</p>`;
 }
 // The thresholds in words, for the current target.
 function ifeelText(o, target, coolOff){
@@ -2405,16 +2418,16 @@ function renderDetail(){
     ${ifeelChoice("ifeel_emitter", "signal", "IR emitter")}
     ${inputRow(INPUTS.find(i => i.key === "ifeel_confirm"))}
     ${paramRow("ifeel_interval", "timer", "Repeat every (minutes)", "numeric", "ifeel_interval")}</ul>
-    <div class="sechead"><h3>Test</h3><span class="rsub">sends a temperature by hand</span></div><div class="card"><div class="sendrow">
+    <div class="sechead"><h3>Test</h3>${helpBtn("ifeel_test")}<span class="rsub">sends a temperature by hand</span></div><div class="card"><div class="sendrow">
       ${spin(`<input class="in" id="f-ifeel_test" type="number" inputmode="decimal" data-bind="ifeeltest" min="${IFEEL_TEMP.min}" max="${IFEEL_TEMP.max}" step="${IFEEL_TEMP.step}" value="${esc(S.ifeelTest ?? "30")}" aria-label="Test temperature">`, "test temperature")}
       <button type="button" class="btn tonal" data-act="ifeel-test">Send</button><button type="button" class="btn" data-act="ifeel-test-stop">Stop sending</button></div>
       <p class="hint" id="h-ifeel_test"></p></div>
     <div class="sechead"><h3>Feedback</h3>${helpBtn("ifeel")}</div><div class="card"><div class="grid2">${feedback("ifeel_heat_feedback", "While heating")}${feedback("ifeel_cool_feedback", "While cooling")}</div>
       <p class="hint" id="ifeelHint" style="margin:12px 0 0"></p></div>
     <ul class="rows" role="list">
-    ${paramRow("ifeel_start", "heat", "Start this far short of the target (°C)", "decimal", "ifeel", "heat")}
-    ${paramRow("ifeel_reduce", "band", "Reduce power this far short of the target (°C)", "decimal", "ifeel")}
-    ${paramRow("ifeel_stop", "power", "Stop this far past the target (°C)", "decimal", "ifeel")}
+    ${paramRow("ifeel_start", "heat", "Start this far short of the target (°C)", "decimal", "ifeel_start", "heat")}
+    ${paramRow("ifeel_reduce", "band", "Reduce power this far short of the target (°C)", "decimal", "ifeel_reduce")}
+    ${paramRow("ifeel_stop", "power", "Stop this far past the target (°C)", "decimal", "ifeel_stop")}
     ${paramRow("ifeel_correction", "thermo", "Room sensor correction (°C)", "decimal", "ifeel_correction")}</ul>
     <div class="sechead"><h3>Advanced</h3><span class="rsub">how the A/C itself behaves</span></div><ul class="rows" role="list">
     ${paramRow("ifeel_ac_start", "fan", "The A/C starts this far from its setpoint (°C)", "numeric", "ifeel_ac")}
@@ -2828,8 +2841,14 @@ function helpVals(){
   const o = S.draft?.options || {}, s = S.sdraft || {};
   const pick = (v, def) => { const n = num(v); return n === null ? def : n; };
   const tg = num(climateOf(cur())?.attributes?.temperature);
+  const target = S.view === "thermo" && tg !== null ? tg : 21, rd = S.view === "thermo" ? pick(climateOf(cur())?.attributes?.current_temperature, target - 0.4) : target - 0.4;
+  const corr = pick(o.ifeel_correction, 0), remote = ifeelRemote(o.ifeel_remote);
   return {
-    target: S.view === "thermo" && tg !== null ? tg : 21,
+    target,
+    // iFeel: the reading, and the room used for it, within the slider's range.
+    read:rd, ifCorr:corr, room: Math.min(target + 2, Math.max(target - 2, rd + corr)), ifKind: remote ? (remote.reports ? "own" : "full") : "",
+    ifAcStart: pick(o.ifeel_ac_start, PARAMS.ifeel_ac_start.def), ifAcStop: pick(o.ifeel_ac_stop, PARAMS.ifeel_ac_stop.def), ifEvery: pick(o.ifeel_interval, PARAMS.ifeel_interval.def),
+    ifStep: remote?.step || 1, ifAcStep: pick(st(o.ac_entity)?.attributes?.target_temp_step, 0) || 1,
     dev: pick(o.deviation, PARAMS.deviation.def), grace: pick(o.window_grace, PARAMS.window_grace.def),
     off: pick(o.cool_offset, PARAMS.cool_offset.def), restart: pick(o.ac_restart_delay, PARAMS.ac_restart_delay.def),
     minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), ifStart: pick(o.ifeel_start, PARAMS.ifeel_start.def), ifReduce: pick(o.ifeel_reduce, PARAMS.ifeel_reduce.def), ifStop: pick(o.ifeel_stop, PARAMS.ifeel_stop.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
@@ -2973,22 +2992,137 @@ function trvFlowSvg(target, off){
     ${arrow(154, 128, 220, 128)}${txt(187, 121, "no", "--text2", 600, 11.5)}</svg>`;
 }
 // The valve offset: a valve measures next to its radiator, warmer than the room.
-function trvOffsetSvg(target, off){
+function trvOffsetSvg(target, off, [from, to] = ["room target", "valve setpoint"]){
   const W = 420, H = 120, L = 20, R = W - 20, set = target + off, vmin = Math.min(target, set) - 2, vmax = Math.max(target, set) + 2;
   const x = v => L + (v - vmin) / (vmax - vmin) * (R - L);
+  // Two marks close together: each label on its own side.
+  const near = Math.abs(x(set) - x(target)) < 110, side = v => !near || set === target ? "middle" : v === Math.min(set, target) ? "end" : "start";
   const mark = (v, c, top, bottom) => `<line x1="${x(v)}" x2="${x(v)}" y1="44" y2="76" style="stroke:var(${c})" stroke-width="2.5"/>`
-    + `<text x="${x(v)}" y="34" font-size="13" font-weight="600" text-anchor="middle" ${sv(c)}>${top}</text>`
-    + `<text x="${x(v)}" y="94" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${bottom}</text>`;
+    + `<text x="${x(v)}" y="34" font-size="13" font-weight="600" text-anchor="${side(v)}" ${sv(c)}>${top}</text>`
+    + `<text x="${x(v)}" y="94" font-size="12.5" text-anchor="${side(v)}" ${sv("--text2")}>${bottom}</text>`;
   const same = Math.abs(off) < 0.05;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Room target ${f1(target)} °C, valve setpoint ${f1(set)} °C">
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${capFirst(from)} ${f1(target)} °C, ${to} ${f1(set)} °C">
     <rect x="${L}" y="52" width="${R - L}" height="16" rx="8" ${sv("--ct-soft2")}/>
     ${same ? "" : `<rect x="${x(Math.min(target, set))}" y="52" width="${Math.abs(x(set) - x(target))}" height="16" ${sv("--ct-heat", ";opacity:.45")}/>`}
     ${same ? mark(target, "--ct-heat-text", "target = valve setpoint", `${f1(target)} °C`)
-      : mark(target, "--text", "room target", `${f1(target)} °C`) + mark(set, "--ct-heat-text", "valve setpoint", `${f1(set)} °C`)}
+      : mark(target, "--text", from, `${f1(target)} °C`) + mark(set, "--ct-heat-text", to, `${f1(set)} °C`)}
     <text x="${R}" y="${H - 4}" font-size="12.5" text-anchor="end" ${sv("--text2")}>temperature →</text></svg>`;
+}
+/* ---- iFeel ---- */
+// What a heating A/C is told for a room at `room` °C, and what that makes it do: the same rules as ifeel.py.
+function ifeelTold(room, v, exact){
+  const sp = Math.round(v.target / v.ifAcStep) * v.ifAcStep, past = Math.round((room - v.target) * 100) / 100, cap = x => Math.max(-5, Math.min(5, x));
+  const to = (x, how) => Math.round(Math[how](Math.round(x / v.ifStep * 1e6) / 1e6) * v.ifStep * 100) / 100, near = x => to(x + v.ifStep / 2, "floor");
+  if (exact) return [near(sp + cap(past)), "exact"];
+  if (past <= -v.ifStart) return [to(sp + cap(Math.min(-v.ifAcStart, past)), "floor"), "start"];
+  if (past <= -Math.min(v.ifReduce, v.ifStart)) return [to(sp - Math.max(0, Math.min(1, v.ifAcStart - v.ifStep)), "ceil"), "more"];
+  if (past >= v.ifStop) return [to(sp + cap(Math.max(v.ifAcStop, past)), "ceil"), "stop"];
+  return [near(sp), "hold"];
+}
+const IFEEL_DOES = { start:"The A/C heats hard", more:"It keeps its power up", hold:"It eases off", stop:"It stops" };
+// The four zones around the target on one temperature scale: [from, to, color, opacity]. Mirrored while cooling.
+function ifeelZones(v, lo, hi){
+  const s = v.cooling ? -1 : 1, c = v.cooling ? "--ct-cool" : "--ct-heat", red = Math.min(v.ifReduce, v.ifStart);
+  const at = [-99, -v.ifStart, -red, v.ifStop, 99].map(d => Math.min(hi, Math.max(lo, v.target + s * d)));
+  return [[c, .8], [c, .42], ["--ct-ok", .3], ["--text2", .35]].map(([col, op], i) => [Math.min(at[i], at[i + 1]), Math.max(at[i], at[i + 1]), col, op]);
+}
+// The zones as a bar, with the room on it. `nums`: numbers in the zones; `told`: what the A/C is told.
+function ifeelScaleSvg(v, room, { nums = false, told = null } = {}){
+  const W = 420, L = 12, R = W - 12, span = Math.max(v.ifStart, v.ifStop) * 2 + 0.2, lo = v.target - span, hi = v.target + span, top = told === null ? 30 : 50, H = top + 62;
+  const x = t => L + (Math.min(hi, Math.max(lo, t)) - lo) / (hi - lo) * (R - L), zones = ifeelZones(v, lo, hi);
+  const rx = x(room), mid = Math.min(R - 62, Math.max(L + 62, rx)), id = `ifz${nums ? 1 : 0}`;
+  // Labels below: the target first, then those that don't touch one that is there.
+  const put = [], label = t => { const p = x(t); if (put.some(q => Math.abs(q - p) < 40)) return ""; put.push(p); return `<text x="${p.toFixed(1)}" y="${top + 40}" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${f1(t)}</text>`; };
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Target ${f1(v.target)} °C, room ${f1(room)} °C${told === null ? "" : `, the A/C is told ${f1(told)} °C`}">
+    <clipPath id="${id}"><rect x="${L}" y="${top}" width="${R - L}" height="22" rx="11"/></clipPath>
+    <g clip-path="url(#${id})">${zones.map(([a, b, c, op]) => `<rect x="${x(a).toFixed(1)}" y="${top}" width="${(x(b) - x(a)).toFixed(1)}" height="22" ${sv(c, `;opacity:${op}`)}/>`).join("")}</g>
+    ${nums ? zones.map(([a, b], i) => x(b) - x(a) < 14 ? "" : `<text x="${((x(a) + x(b)) / 2).toFixed(1)}" y="${top + 16}" font-size="13" font-weight="700" text-anchor="middle" ${sv("--text")}>${i + 1}</text>`).join("") : ""}
+    <line x1="${x(v.target)}" x2="${x(v.target)}" y1="${top - 4}" y2="${top + 26}" style="stroke:var(--text)" stroke-width="2"/>
+    ${label(v.target)}${zones.slice(0, 3).map(z => label(v.cooling ? z[0] : z[1])).join("")}
+    <path d="M${(rx - 6).toFixed(1)} ${top - 12}h12l-6 9z" ${sv("--accent")}/><text x="${mid.toFixed(1)}" y="${top - 17}" font-size="13" font-weight="600" text-anchor="middle" ${sv("--accent")}>room ${f1(room)} °C</text>
+    ${told === null ? "" : `<text x="${mid.toFixed(1)}" y="${top - 35}" font-size="13" font-weight="600" text-anchor="middle" ${sv("--text")}>told ${f1(told)} °C</text>`}
+    <text x="${L}" y="${H - 3}" font-size="12.5" ${sv("--text2")}>target ${f1(v.target)} °C</text><text x="${R}" y="${H - 3}" font-size="12.5" text-anchor="end" ${sv("--text2")}>room temperature →</text></svg>`;
+}
+// What the slider on the feedback help shows: a room temperature, and what it leads to.
+function ifeelTryHtml(v, room){
+  const [told, does] = ifeelTold(room, v);
+  return `${ifeelScaleSvg({ ...v, cooling:false }, room, { nums:true, told })}<p class="hcap"><b>${IFEEL_DOES[does]}.</b> Exact would tell it ${f1(ifeelTold(room, v, true)[0])} °C.</p>`;
+}
+// The room over time with the zones behind it, and what the A/C does. `hl`: the threshold this help is about.
+function ifeelTimeSvg(v, hl){
+  const W = 420, H = 246, L = 46, R = W - 92, T = 10, B = 176, sy = 202, span = Math.max(v.ifStart, v.ifStop, 0.35) * 1.75, lo = v.target - span, hi = v.target + span;
+  const y = t => T + (hi - t) / (hi - lo) * (B - T), X = i => L + i / 240 * (R - L), red = Math.min(v.ifReduce, v.ifStart);
+  let t = v.target - v.ifStart * 1.35, on = false; const pts = [], runs = [];
+  for (let i = 0; i <= 240; i++) {
+    const past = t - v.target; if (past <= -v.ifStart) on = true; else if (past >= v.ifStop) on = false;
+    const does = !on ? "off" : past <= -red ? "hard" : "ease", last = runs.at(-1);
+    if (last?.does === does) last.b = i; else runs.push({ does, a:i, b:i });
+    pts.push(`${X(i).toFixed(1)},${y(t).toFixed(1)}`);
+    t += span * (does === "hard" ? 0.032 : does === "ease" ? 0.017 : -0.02);
+  }
+  const lines = [["ifStart", v.target - v.ifStart, "--ct-heat-text", "start"], ["ifReduce", v.target - red, "--ct-heat-text", "reduce power"], ["ifStop", v.target + v.ifStop, "--text2", "stop"]].sort((a, b) => (b[0] === hl) - (a[0] === hl));
+  const put = [], free = p => put.every(q => Math.abs(q - p) > 13) && !!put.push(p);
+  const line = ([k, at, c, name]) => { const me = k === hl, p = y(at);
+    return `<line x1="${L}" x2="${R}" y1="${p}" y2="${p}" style="stroke:var(${c})" stroke-width="${me ? 2.6 : 1.2}"${me ? "" : ' stroke-dasharray="4 4"'}/>`
+      + (free(p) ? `<text x="${L - 6}" y="${p + 4}" font-size="12.5" font-weight="${me ? 700 : 400}" text-anchor="end" ${sv(c)}>${f1(at)}</text><text x="${R + 6}" y="${p + 4}" font-size="12.5" font-weight="${me ? 700 : 400}" ${sv(c)}>${name}</text>` : ""); };
+  const bars = { hard:1, ease:.5 };
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The room warms up and cools down between ${f1(v.target - v.ifStart)} and ${f1(v.target + v.ifStop)} °C">
+    ${ifeelZones({ ...v, cooling:false }, lo, hi).map(([a, b, c, op]) => `<rect x="${L}" y="${y(b).toFixed(1)}" width="${R - L}" height="${(y(a) - y(b)).toFixed(1)}" ${sv(c, `;opacity:${(op * .4).toFixed(2)}`)}/>`).join("")}
+    ${lines.map(line).join("")}
+    <line x1="${L}" x2="${R}" y1="${y(v.target)}" y2="${y(v.target)}" style="stroke:var(--text2)" stroke-width="1"/>${free(y(v.target)) ? `<text x="${L - 6}" y="${y(v.target) + 4}" font-size="12.5" text-anchor="end" ${sv("--text2")}>${f1(v.target)}</text><text x="${R + 6}" y="${y(v.target) + 4}" font-size="12.5" ${sv("--text2")}>target</text>` : ""}
+    <polyline points="${pts.join(" ")}" fill="none" style="stroke:var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
+    <text x="${L}" y="${sy - 6}" font-size="12.5" ${sv("--text2")}>A/C power</text><rect x="${L}" y="${sy}" width="${R - L}" height="16" rx="4" ${sv("--line")}/>
+    ${runs.filter(r => bars[r.does]).map(r => { const h = r.does === "hard" ? 16 : 8; return `<rect x="${X(r.a).toFixed(1)}" y="${sy + 16 - h}" width="${Math.max(2, X(Math.min(240, r.b + 1)) - X(r.a)).toFixed(1)}" height="${h}" rx="2" ${sv("--ct-heat", `;opacity:${bars[r.does]}`)}/>`; }).join("")}
+    <text x="${L}" y="${H - 6}" font-size="12.5" ${sv("--text2")}>tall: hard · low: easing off · empty: stopped</text><text x="${W - 8}" y="${H - 6}" font-size="12.5" text-anchor="end" ${sv("--text2")}>time →</text></svg>`;
+}
+// Where an A/C starts and stops: one bar per way, on a shared scale.
+function ifeelSwingSvg(rows, at, atLabel){
+  const W = 420, L = 64, R = W - 26, lh = 48, H = rows.length * lh + 30, lo = Math.min(...rows.map(r => r.lo)) - 0.3, hi = Math.max(...rows.map(r => r.hi)) + 0.3, x = t => L + (t - lo) / (hi - lo) * (R - L);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${rows.map(r => `${r.n}: from ${f1(r.lo)} to ${f1(r.hi)} °C`).join("; ")}">
+    <line x1="${x(at)}" x2="${x(at)}" y1="2" y2="${H - 18}" style="stroke:var(--text)" stroke-width="1.6" stroke-dasharray="4 3"/>
+    ${rows.map((r, i) => { const y = 8 + i * lh; return `<text x="${L - 10}" y="${y + 17}" font-size="13" font-weight="600" text-anchor="end" ${sv("--text")}>${r.n}</text>
+      <rect x="${L}" y="${y + 8}" width="${R - L}" height="8" rx="4" ${sv("--ct-soft2")}/><rect x="${x(r.lo).toFixed(1)}" y="${y}" width="${(x(r.hi) - x(r.lo)).toFixed(1)}" height="24" rx="6" ${sv(r.c, `;opacity:${r.o}`)}/>
+      <text x="${x(r.lo).toFixed(1)}" y="${y + 38}" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${r.l || ""}${f1(r.lo)}</text><text x="${x(r.hi).toFixed(1)}" y="${y + 38}" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${r.h || ""}${f1(r.hi)}</text>`; }).join("")}
+    <text x="${x(at)}" y="${H - 4}" font-size="12.5" font-weight="600" text-anchor="middle" ${sv("--text")}>${atLabel} ${f1(at)} °C</text></svg>`;
+}
+// Small pictures: an A/C unit and an IR emitter.
+const acPic = (x, y, label, c = "--ct-soft2") => `<rect x="${x}" y="${y}" width="104" height="34" rx="8" style="fill:var(${c});stroke:var(--text2)" stroke-width="1.4"/><path d="M${x + 14} ${y + 25}h76" style="stroke:var(--text2)" stroke-width="2.4" stroke-linecap="round"/><text x="${x + 52}" y="${y + 17}" font-size="12.5" font-weight="600" text-anchor="middle" ${sv("--text")}>${label}</text>`;
+const emitterPic = (x, y) => `<rect x="${x}" y="${y}" width="30" height="38" rx="8" ${sv("--accent")}/><circle cx="${x + 15}" cy="${y + 13}" r="5" ${sv("--surface")}/><path d="M${x + 9} ${y + 27}h12" style="stroke:var(--surface)" stroke-width="2.4" stroke-linecap="round"/>`;
+// Why iFeel: the unit sits in the warm air under the ceiling, the sensor where you are.
+function ifeelRoomSvg(target){
+  const up = target + 3;
+  return `<svg viewBox="0 0 420 196" role="img" aria-label="Under the ceiling, where the A/C measures, it is ${f1(up)} °C; where you sit it is ${f1(target)} °C. The thermostat sends the A/C the second one.">
+    <defs><linearGradient id="ifair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--ct-heat)" stop-opacity=".42"/><stop offset=".6" style="stop-color:var(--ct-heat)" stop-opacity=".06"/><stop offset="1" style="stop-color:var(--ct-cool)" stop-opacity=".16"/></linearGradient>
+      <marker id="ifarr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" ${sv("--accent")}/></marker></defs>
+    <rect x="4" y="4" width="412" height="170" rx="12" style="fill:url(#ifair);stroke:var(--line)" stroke-width="1.4"/>
+    ${acPic(22, 18, "A/C", "--surface")}<text x="138" y="32" font-size="13" font-weight="600" ${sv("--ct-heat-text")}>${f1(up)} °C up here</text><text x="138" y="48" font-size="12.5" ${sv("--text2")}>its own sensor</text>
+    <path d="M30 172v-34a8 8 0 0 1 8-8h6a8 8 0 0 1 8 8v10h62v-10a8 8 0 0 1 8-8h6a8 8 0 0 1 8 8v34z" ${sv("--text2", ";opacity:.35")}/><circle cx="83" cy="112" r="11" ${sv("--text2", ";opacity:.55")}/><path d="M66 148v-10a17 14 0 0 1 34 0v10z" ${sv("--text2", ";opacity:.55")}/>
+    <rect x="166" y="128" width="100" height="36" rx="10" style="fill:var(--surface);stroke:var(--accent)" stroke-width="1.6"/><text x="216" y="143" font-size="12.5" text-anchor="middle" ${sv("--text2")}>room sensor</text><text x="216" y="158" font-size="13" font-weight="700" text-anchor="middle" ${sv("--accent")}>${f1(target)} °C</text>
+    <path d="M266 146H334V122" fill="none" style="stroke:var(--accent)" stroke-width="2" marker-end="url(#ifarr)"/>
+    ${emitterPic(319, 80)}<text x="356" y="97" font-size="12.5" ${sv("--text")}>IR</text><text x="356" y="111" font-size="12.5" ${sv("--text")}>emitter</text>
+    <path d="M316 92 C270 86 200 80 132 56" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" marker-end="url(#ifarr)"/><text x="236" y="70" font-size="13" font-weight="600" ${sv("--accent")}>told by infrared</text>
+    <text x="210" y="192" font-size="12.5" text-anchor="middle" ${sv("--text2")}>an example, while heating</text></svg>`;
+}
+// A remote's message: the temperature on its own, or inside the full command. `now`: the kind in use.
+function ifeelMessageSvg(now){
+  const row = (y, parts, label, kind) => { let x = 12; const on = now === kind;
+    return `<text x="12" y="${y}" font-size="13" font-weight="600" ${sv(on ? "--accent" : "--text")}>${label}${on ? " · your choice" : ""}</text>` + parts.map(([t, w, hot]) => { const s = `<rect x="${x}" y="${y + 10}" width="${w}" height="30" rx="7" style="fill:var(${hot ? "--ct-heat" : "--text2"});opacity:${hot ? .45 : .2}"/><text x="${x + w / 2}" y="${y + 30}" font-size="12.5" font-weight="600" text-anchor="middle" ${sv("--text")}>${t}</text>`; x += w + 6; return s; }).join(""); };
+  return `<svg viewBox="0 0 420 132" role="img" aria-label="Some remotes send the room temperature on its own, others inside a command with the mode, set temperature and fan speed">
+    ${row(16, [["room 21 °C", 96, true]], "On its own", "own")}${row(82, [["mode", 64], ["set to", 64], ["fan", 56], ["iFeel on", 74], ["room 21 °C", 96, true]], "Inside the full command", "full")}</svg>`;
+}
+function ifeelEmitterSvg(){
+  const half = (x, ok) => `${acPic(x + 46, 10, "A/C")}${emitterPic(x + 83, 112)}
+    ${ok ? [0, 1, 2].map(i => `<path d="M${x + 84 - i * 9} ${100 - i * 16}q${14 + i * 9} ${-12 - i * 3} ${28 + i * 18} 0" fill="none" style="stroke:var(--accent)" stroke-width="2.6" stroke-linecap="round"/>`).join("")
+      : `<path d="M${x + 84} 102q14 -12 28 0" fill="none" style="stroke:var(--accent)" stroke-width="2.6" stroke-linecap="round"/><rect x="${x + 36}" y="70" width="124" height="12" rx="3" ${sv("--text2", ";opacity:.6")}/>`}
+    <circle cx="${x + 24}" cy="130" r="12" ${sv(ok ? "--ct-ok" : "--ct-danger")}/><path d="${ok ? `M${x + 18} 130l4 4 8-8` : `M${x + 19} 125l10 10M${x + 29} 125l-10 10`}" fill="none" style="stroke:#fff" stroke-width="2.4" stroke-linecap="round"/>
+    <text x="${x + 98}" y="170" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${ok ? "a clear view" : "something in the way"}</text>`;
+  return `<svg viewBox="0 0 420 178" role="img" aria-label="The emitter needs a clear view of the A/C; a shelf or a door in between blocks it">${half(4, true)}<line x1="210" x2="210" y1="10" y2="168" style="stroke:var(--line)"/>${half(216, false)}</svg>`;
 }
 const fig = (svg, cap, extra = "") => `<div class="hfig">${svg}${extra}${cap ? `<p class="hcap">${cap}</p>` : ""}</div>`;
 const tip = (t, warn) => `<div class="htip${warn ? " warn" : ""}">${t}</div>`;
+// A threshold's drawing with a slider, to see what another value would do. It changes nothing.
+const ifeelThreshold = (v, key, min, max) => fig(`<div id="hfig">${ifeelTimeSvg(v, key)}</div>`, `With a target of ${f1(v.target)} °C, while heating.`,
+  `<div class="htry"><label for="help-if">Try it</label><input type="range" id="help-if" data-bind="help.if" data-key="${key}" min="${min}" max="${max}" step="0.05" value="${v[key]}"><b id="help-ifv">${f1(v[key])} °C</b></div>`);
 // Each entry: title, and body(v) with v from helpVals() (deviation's slider value in v.try).
 const HELP = {
   deviation: { title:"Deviation (hysteresis)", body: v => `
@@ -3113,34 +3247,81 @@ const HELP = {
     <p>The thermostat switches the A/C on and off by the room sensor and the deviation, like the underfloor heating relay. Use it when the A/C's own sensor reads wrong (high on the wall, in the sun) and the room ends up too warm or too cold.</p>
     ${tip("The restart delay and the minimum run time protect the compressor in both.")}` },
   ifeel: { title:"iFeel feedback", body: v => `
-    <p>An A/C measures the air at its own unit, high on the wall, which is often warmer than the room. With <b>iFeel</b> it works with a temperature it is told. The thermostat works it out every minute, and sends it by infrared like the A/C&rsquo;s own remote does; the mode, setpoint and fan are sent as before.</p>
-    <h4>Tight</h4>
-    <p>The A/C&rsquo;s own margins are wide: it may wait until the room is 2 °C too cold. So it is told the temperature that makes it do what the room needs. With a target of ${f1(v.target)} °C, while heating:</p>
-    <ol><li>At or below <b>${f1(v.target - v.ifStart)} °C</b>: cold enough to start. The further from the target, the colder it is told, and the harder it works.</li>
-      <li>Up to <b>${f1(v.target - v.ifReduce)} °C</b>: a running A/C keeps its power up. One that has stopped stays off.</li>
-      <li>Near the target: its own setpoint. It eases off.</li>
-      <li>At or above <b>${f1(v.target + v.ifStop)} °C</b>: warm enough to stop.</li></ol>
+    <p>An A/C measures the air at its own unit, high on the wall, which is often warmer than the room. With <b>iFeel</b> it works with a temperature it is told instead.</p>
+    ${fig(ifeelRoomSvg(v.target), "The thermostat works the temperature out every minute and sends it by infrared, like the A/C&rsquo;s own remote does.")}
+    <h4>Tight or Exact</h4>
+    ${fig(ifeelSwingSvg([{ n:"Exact", lo:v.target - v.ifAcStart, hi:v.target + v.ifAcStop, c:"--text2", o:.5 }, { n:"Tight", lo:v.target - v.ifStart, hi:v.target + v.ifStop, c:"--ct-heat", o:.75 }], v.target, "target"), "While heating: where the A/C starts (left) and stops (right). The room may go a little past either end, since it reacts slowly.")}
+    <ul><li><b>Exact</b>: it is told the room&rsquo;s temperature, and starts and stops by its own, wide margins.</li>
+      <li><b>Tight</b>: it is told the temperature that makes it do what the room needs, so the room stays closer to the target.</li></ul>
+    <h4>What Tight tells it</h4>
+    ${fig(`<div id="hfig">${ifeelTryHtml(v, v.room)}</div>`, "Slide the room temperature to see what the A/C is told.", `<div class="htry"><label for="help-if">Room</label><input type="range" id="help-if" data-bind="help.if" data-key="room" min="${v.target - 2}" max="${v.target + 2}" step="0.05" value="${v.room}"><b id="help-ifv">${f1(v.room)} °C</b></div>`)}
+    <ol><li>At or below <b>${f1(v.target - v.ifStart)} °C</b>: cold enough to <b>start</b>. The further from the target, the colder it is told, and the harder it works.</li>
+      <li>Up to <b>${f1(v.target - Math.min(v.ifReduce, v.ifStart))} °C</b>: a running A/C keeps its power up. One that has stopped stays off.</li>
+      <li>Near the target: its own setpoint. It <b>eases off</b>.</li>
+      <li>At or above <b>${f1(v.target + v.ifStop)} °C</b>: warm enough to <b>stop</b>.</li></ol>
     <p>Cooling is the same, mirrored.</p>
-    <h4>Exact</h4>
-    <p>The A/C is told the room&rsquo;s temperature (rounded as the A/C needs it), and starts and stops by its own margins. <b>Start</b>, <b>Reduce</b> and <b>Stop</b> aren&rsquo;t used.</p>
-    ${tip("The room sensor follows slowly. If the room goes too far past the target, lower <b>Stop</b> or raise <b>Reduce</b>; if the A/C starts too often, raise <b>Start</b>.")}
-    <p>iFeel must be on in the A/C: turn it on once with its remote. Then take the remote away or turn iFeel off on it, since it sends its own temperature too.</p>
-    <p class="hint">When nothing is sent any more, the A/C goes back to its own sensor. A Gree Fairy did so after about 11 minutes.</p>` },
-  ifeel_remote: { title:"Remote", body: () => `
-    <p>How this A/C&rsquo;s own remote tells it the room temperature. Choose the one that matches your A/C.</p>
-    <p>Is yours not in the list? Learn it from the remote, or import it, in <b>Settings &rarr; iFeel remotes</b>.</p>
-    <p>Some remotes send the room temperature only together with the mode, set temperature and fan speed. Those are then read from the room&rsquo;s A/C, and nothing is sent while the A/C is off.</p>` },
+    ${tip("iFeel must be on in the A/C: turn it on once with its remote. Then take the remote away or turn iFeel off on it, since it sends its own temperature too.", true)}
+    <p class="hint">When nothing is sent any more, the A/C goes back to its own sensor (see <i>Repeat every</i>).</p>` },
+  ifeel_start: { title:"Start", body: v => `
+    <p>How far the room may fall <b>short of the target</b> before the A/C is told to start. With a target of ${f1(v.target)} °C it starts at <b>${f1(v.target - v.ifStart)} °C</b> while heating.</p>
+    ${ifeelThreshold(v, "ifStart", 0.1, 1.5)}
+    <ul><li><b>Smaller</b>: the room stays closer to the target, but the A/C starts more often.</li><li><b>Larger</b>: fewer, longer runs, and a cooler room before each one.</li></ul>
+    ${tip("If the A/C starts too often, raise it.")}
+    <p class="hint">Only Tight feedback uses it. Cooling mirrors it: the A/C starts this far above its target.</p>` },
+  ifeel_reduce: { title:"Reduce power", body: v => `
+    <p>How far short of the target a running A/C begins to <b>ease off</b>. Until there it is told it is still too cold, and keeps its power up; after that it is told its own setpoint.</p>
+    ${ifeelThreshold(v, "ifReduce", 0, v.ifStart)}
+    <ul><li><b>Larger</b>: it eases off sooner, and arrives at the target gently.</li><li><b>Smaller</b>: it works hard for longer, and may go past the target.</li><li>More than <b>Start</b> (now ${f1(v.ifStart)} °C) makes no difference.</li></ul>
+    ${tip("An inverter A/C heats on for a while after it was told to ease off. If the room goes too far past the target, raise it.")}
+    <p class="hint">Only Tight feedback uses it.</p>` },
+  ifeel_stop: { title:"Stop", body: v => `
+    <p>How far <b>past the target</b> the room may go before the A/C is told to stop. With a target of ${f1(v.target)} °C it stops at <b>${f1(v.target + v.ifStop)} °C</b> while heating.</p>
+    ${ifeelThreshold(v, "ifStop", 0.1, 1.5)}
+    <ul><li><b>Smaller</b>: less warming past the target, but more stops and starts.</li><li><b>Larger</b>: the A/C can run on at low power, which suits an inverter.</li></ul>
+    ${tip("If the room gets too warm before the A/C stops, lower it.")}
+    <p class="hint">Only Tight feedback uses it.</p>` },
+  ifeel_remote: { title:"Remote", body: v => `
+    <p>How this A/C&rsquo;s own remote tells it the room temperature. Choose the one that matches your A/C. There are two kinds:</p>
+    ${fig(ifeelMessageSvg(v.ifKind), "What one infrared message holds.")}
+    <ul><li><b>On its own</b>: only the temperature is sent. Nothing else in the A/C changes.</li>
+      <li><b>Inside the full command</b>: the mode, set temperature and fan speed go along. They are read from the room&rsquo;s A/C just before, so they stay as they are. Nothing is sent while the A/C is off.</li></ul>
+    ${tip("Is yours not in the list? Learn it from the remote, or import it, in <b>Settings &rarr; iFeel remotes</b>.")}` },
   ifeel_emitter: { title:"IR emitter", body: () => `
-    <p>The infrared device that sends the temperature, for example a Shelly IR Controller. It needs a clear view of the A/C.</p>` },
-  ifeel_interval: { title:"Repeat every", body: () => `
-    <p>The temperature is sent when it changes, and repeated this often while it stays the same. An A/C goes back to its own sensor when nothing comes any more: a Gree Fairy after 11 minutes.</p>` },
-  ifeel_correction: { title:"Room sensor correction", body: () => `
-    <p>Added to the room sensor&rsquo;s reading before it is used for iFeel. Use it when the sensor reads too low or too high for where you sit: <b>−0.5</b> if it shows half a degree too much.</p>
-    <p>It changes only what the A/C is told. The room temperature shown, the heat demand and the other devices keep using the sensor as it is.</p>` },
-  ifeel_ac: { title:"How the A/C behaves", body: () => `
-    <p>How far the told temperature must be from the A/C&rsquo;s setpoint to make it start, and to make it stop. <b>Tight</b> feedback uses them; <b>Exact</b> doesn&rsquo;t.</p>
-    <p>A Gree Fairy, measured while heating with a setpoint of 25 °C, started when told <b>23</b> (2 from its setpoint) and stopped when told <b>26</b> (1 past it). Those are the defaults.</p>
-    ${tip("For another A/C: if it doesn't start when the status shows “This makes the A/C heat”, raise the first. If it doesn't stop when told to, raise the second.")}` },
+    <p>The infrared device that sends the temperature, for example a Shelly IR Controller. Like a remote, it has to <b>see</b> the A/C.</p>
+    ${fig(ifeelEmitterSvg(), "Infrared doesn&rsquo;t go through furniture or doors.")}
+    ${tip("Not sure that it arrives? Send a temperature under <b>Test</b> and watch the A/C, or set a <b>Confirmation</b>.")}` },
+  "in:ifeel_confirm": { title:"Confirmation", body: () => `
+    <p>An entity that shows the temperature <b>the A/C itself works with</b>, often its climate entity. It tells you whether what was sent has arrived.</p>
+    ${fig(timelineSvg([{ n:"Sent", bars:[[0, 34, "--accent", "23 °C"], [34, 100, "--accent", "21 °C"]] }, { n:"A/C shows", bars:[[0, 48, "--ct-heat", "23 °C"], [48, 100, "--ct-heat", "21 °C"]] }, { n:"Confirmed", bars:[[0, 34, "--ct-ok", "yes"], [34, 48, "--text2", "", true], [48, 100, "--ct-ok", "yes"]] }],
+      [{ t:34, l:"sent", a:"end" }, { t:48, l:"the A/C follows", c:"--ct-ok-text", a:"start" }]), "It arrived: the A/C shows the new temperature a little later.")}
+    ${fig(timelineSvg([{ n:"Sent", bars:[[0, 26, "--accent", "23 °C"], [26, 100, "--accent", "21 °C"]] }, { n:"A/C shows", bars:[[0, 100, "--ct-heat", "still 23 °C"]] }, { n:"Confirmed", bars:[[0, 26, "--ct-ok", "yes"], [26, 66, "--text2", "waiting", true], [66, 100, "--ct-danger", "no"]] }],
+      [{ t:26, l:"sent", a:"end" }, { t:66, l:"+3 min", c:"--ct-warn-text" }]), "It didn&rsquo;t arrive: after 3 minutes it counts as not confirmed.")}
+    ${tip("Don&rsquo;t choose an entity that shows your room sensor: it says nothing about the A/C. Some climate entities do, when their integration is set to use a room sensor in place of the A/C&rsquo;s own.", true)}
+    <p class="hint">Optional, and only for you to see: sending goes on either way.</p>` },
+  ifeel_interval: { title:"Repeat every", body: v => { const dots = (a, b) => { const out = []; for (let x = a; x < b - 2; x += Math.max(5, v.ifEvery * 4.4)) out.push([x, x + 2.4, "--accent", ""]); return out; }; return `
+    <p>The temperature is sent <b>when it changes</b>, and again every <b>${f1(v.ifEvery)} min</b> while it stays the same.</p>
+    ${fig(timelineSvg([{ n:"Told", bars:[[0, 30, "--ct-heat", "21 °C"], [30, 58, "--ct-heat", "22 °C"]] }, { n:"Sent", bars:[...dots(0, 30), ...dots(30, 58)] }, { n:"A/C uses", bars:[[0, 88, "--ct-ok", "what it was told"], [88, 100, "--text2", "own", true]] }],
+      [{ t:30, l:"changes", a:"middle" }, { t:58, l:"sending ends", a:"middle" }, { t:88, l:"goes back", c:"--ct-warn-text", a:"middle" }]),
+      "Not to scale. When nothing comes any more, the A/C goes back to its own sensor. A Gree Fairy did so after 11 minutes.")}
+    <ul><li><b>Short</b>: a message that got lost is made up for sooner.</li><li><b>Long</b>: fewer signals, but one lost message counts for more.</li></ul>
+    ${tip("Stay well below the time after which your A/C goes back to its own sensor.")}`; } },
+  ifeel_test: { title:"Test", body: () => `
+    <p>Sends a temperature of your choice, to see whether the A/C takes it.</p>
+    ${fig(timelineSvg([{ n:"Told", bars:[[0, 24, "--text2", "room", true], [24, 72, "--accent", "30 °C (test)"], [72, 100, "--text2", "room", true]] }, { n:"A/C", bars:[[0, 34, "--ct-heat", "heats"], [34, 80, "--text2", "stops", true], [80, 100, "--ct-heat", "heats"]] }],
+      [{ t:24, l:"you send", a:"middle" }, { t:72, l:"the next one is sent", a:"middle" }]), "A heating A/C that is told 30 °C thinks the room is warm, and stops.")}
+    <table class="hrec"><tr><th>The A/C is</th><th>Send</th><th>It should</th></tr><tr><td>heating</td><td>30 °C</td><td>stop</td></tr><tr><td>heating</td><td>18 °C</td><td>work hard</td></tr><tr><td>cooling</td><td>18 °C</td><td>stop</td></tr><tr><td>cooling</td><td>30 °C</td><td>work hard</td></tr></table>
+    ${tip("An A/C takes a minute or more to react. While the thermostat runs the A/C, its next temperature ends the test within a minute; otherwise the test stops after 5 minutes.")}` },
+  ifeel_correction: { title:"Room sensor correction", body: v => { const ex = !v.ifCorr, c = ex ? -0.5 : v.ifCorr; return `
+    <p>Added to the room sensor&rsquo;s reading before it is used for iFeel. Use it when the sensor reads too low or too high for where you sit.</p>
+    ${fig(trvOffsetSvg(v.read, c, ["sensor reads", "used for iFeel"]), ex ? "An example with −0.5 °C. It is 0 now: the reading is used as it is." : `With your correction of ${c > 0 ? "+" : "−"}${f1(Math.abs(c))} °C.`)}
+    <ul><li><b>Negative</b>: the sensor reads too high, for example next to a lamp or a TV.</li><li><b>Positive</b>: it reads too low, for example on an outside wall.</li></ul>
+    ${tip("It changes only what the A/C is told. The room temperature shown, the heat demand and the other devices keep using the sensor as it is.")}`; } },
+  ifeel_ac: { title:"How the A/C behaves", body: v => `
+    <p>The A/C&rsquo;s own margins: how far the temperature it is told must be from its setpoint to make it <b>start</b>, and to make it <b>stop</b>.</p>
+    ${fig(ifeelSwingSvg([{ n:"Told", lo:25 - v.ifAcStart, hi:25 + v.ifAcStop, c:"--ct-heat", o:.5, l:"starts at ", h:"stops at " }], 25, "setpoint"), "While heating, for a setpoint of 25 °C. In between, it keeps doing what it was doing.")}
+    <p>They depend on the A/C. A Gree Fairy, measured while heating, started when told <b>23</b> (2 from its setpoint) and stopped when told <b>26</b> (1 past it). Those are the defaults.</p>
+    <table class="hrec"><tr><th>If the A/C</th><th>Raise</th></tr><tr><td>doesn&rsquo;t start when it is told to</td><td>the first</td></tr><tr><td>doesn&rsquo;t stop when it is told to</td><td>the second</td></tr></table>
+    <p class="hint"><b>Tight</b> feedback uses them; <b>Exact</b> doesn&rsquo;t.</p>` },
   season: { title:"Season", body: v => `
     <p>Whether heating, and cooling, may run at all is decided by the first of these that is set:</p>
     <ol><li><b>A master switch.</b> Heating: the thermostat's own, else the master heat switch here. Cooling: the master cool switch. It runs while the switch is on.</li>
@@ -3804,6 +3985,11 @@ function bind(el){
     case "n.area": if (n) { n.area_id = v; updateNewUi(); } break;
     case "n.input": if (n) { n.text[key] = v; updateNewUi(); } break;
     case "n.param": if (n) { n.options[key] = v; updateNewUi(); } break;
+    case "help.if": if (S.sheet?.type === "help") {
+      const x = Number(v), f = $("#hfig"), vals = { ...helpVals(), [key]:x };
+      if (f) f.innerHTML = key === "room" ? ifeelTryHtml(vals, x) : ifeelTimeSvg(vals, key);
+      const b = $("#help-ifv"); if (b) b.textContent = `${f1(x)} °C`;
+    } break;
     case "help.dev": if (S.sheet?.type === "help") {
       S.sheet.try = Number(v); const f = $("#hfig"); if (f) f.innerHTML = hystSvg(S.sheet.try, helpVals().target);
       const b = $("#help-devv"); if (b) b.textContent = `± ${f1(S.sheet.try)} °C`;
