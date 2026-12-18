@@ -27,6 +27,19 @@
           "trv_offset": "Radiator valve offset",
           "ac_restart_delay": "A/C restart delay",
           "ac_min_run": "A/C minimum run time",
+          "ifeel_enabled": "Use iFeel",
+          "ifeel_remote": "iFeel: remote",
+          "ifeel_emitter": "iFeel: IR emitter",
+          "ifeel_interval": "iFeel: repeat every",
+          "ifeel_confirm": "iFeel: confirmed by",
+          "ifeel_heat_feedback": "iFeel: feedback while heating",
+          "ifeel_cool_feedback": "iFeel: feedback while cooling",
+          "ifeel_start": "iFeel: start this far short of the target",
+          "ifeel_reduce": "iFeel: reduce power this far short of the target",
+          "ifeel_stop": "iFeel: stop this far past the target",
+          "ifeel_correction": "iFeel: room sensor correction",
+          "ifeel_ac_start": "iFeel: the A/C starts this far from its setpoint",
+          "ifeel_ac_stop": "iFeel: the A/C stops this far past its setpoint",
           "power_entity": "Underfloor heating: power sensor (optional)",
           "current_entity": "Underfloor heating: current sensor (optional)",
           "voltage_entity": "Underfloor heating: voltage sensor (optional)",
@@ -67,7 +80,14 @@
           "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes.",
           "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes.",
           "trv_entities": "Thermostatic radiator valves (climate entities) in this room. Each regulates itself: the thermostat sets it to heat, with the target plus the offset below, while the room may heat, and turns it off otherwise.",
-          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C."
+          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C.",
+          "ifeel_enabled": "For an A/C that regulates itself: the thermostat tells it which temperature to work with instead of its own sensor's.",
+          "ifeel_remote": "The remote whose signals the A/C understands. Learn or import others on the Thermostats panel, under Settings → iFeel remotes.",
+          "ifeel_emitter": "The infrared emitter that the A/C can receive.",
+          "ifeel_interval": "The A/C goes back to its own sensor some minutes after the last temperature, so the temperature is repeated.",
+          "ifeel_confirm": "Optional: an entity that shows the temperature the A/C works with, to check that it arrives.",
+          "ifeel_heat_feedback": "Tight: the A/C is told the temperature that makes it start, slow down or stop as the room needs. Exact: it is told the room's temperature.",
+          "ifeel_correction": "Added to the room sensor's reading before it is used for iFeel. From -5 to +5 °C."
         }
       },
       "hub": {
@@ -86,7 +106,11 @@
       "own_thermostat": "The A/C can't be one of these thermostats. Choose the A/C's own climate entity.",
       "trv_own_thermostat": "A radiator valve can't be one of these thermostats. Choose the valve's own climate entity.",
       "trv_is_ac": "A radiator valve can't also be the room's A/C.",
-      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C."
+      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C.",
+      "ifeel_no_remote": "iFeel needs a remote: choose which one the A/C understands.",
+      "ifeel_bad_remote": "This remote can't tell an A/C the room temperature. Choose another one.",
+      "ifeel_no_emitter": "iFeel needs an IR emitter that the A/C can receive.",
+      "ifeel_already_configured": "Another thermostat already sends this kind of report through this IR emitter. The A/Cs would receive each other's temperature."
     }
   },
   "options": {
@@ -114,6 +138,19 @@
           "trv_offset": "Radiator valve offset",
           "ac_restart_delay": "A/C restart delay",
           "ac_min_run": "A/C minimum run time",
+          "ifeel_enabled": "Use iFeel",
+          "ifeel_remote": "iFeel: remote",
+          "ifeel_emitter": "iFeel: IR emitter",
+          "ifeel_interval": "iFeel: repeat every",
+          "ifeel_confirm": "iFeel: confirmed by",
+          "ifeel_heat_feedback": "iFeel: feedback while heating",
+          "ifeel_cool_feedback": "iFeel: feedback while cooling",
+          "ifeel_start": "iFeel: start this far short of the target",
+          "ifeel_reduce": "iFeel: reduce power this far short of the target",
+          "ifeel_stop": "iFeel: stop this far past the target",
+          "ifeel_correction": "iFeel: room sensor correction",
+          "ifeel_ac_start": "iFeel: the A/C starts this far from its setpoint",
+          "ifeel_ac_stop": "iFeel: the A/C stops this far past its setpoint",
           "power_entity": "Underfloor heating: power sensor (optional)",
           "current_entity": "Underfloor heating: current sensor (optional)",
           "voltage_entity": "Underfloor heating: voltage sensor (optional)",
@@ -152,7 +189,14 @@
           "ac_restart_delay": "Compressor protection: the A/C is switched on no sooner than this long after it last went off, for example when the window closes again. From 2 to 60 minutes.",
           "ac_min_run": "Compressor protection: once started, the A/C runs at least this long before the thermostat switches it off. From 1 to 5 minutes.",
           "trv_entities": "Thermostatic radiator valves (climate entities) in this room. Each regulates itself: the thermostat sets it to heat, with the target plus the offset below, while the room may heat, and turns it off otherwise.",
-          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C."
+          "trv_offset": "Added to the target for the valves' setpoint. A valve measures next to its hot radiator: raise it when the room stays too cold. From -5 to +5 °C.",
+          "ifeel_enabled": "For an A/C that regulates itself: the thermostat tells it which temperature to work with instead of its own sensor's.",
+          "ifeel_remote": "The remote whose signals the A/C understands. Learn or import others on the Thermostats panel, under Settings → iFeel remotes.",
+          "ifeel_emitter": "The infrared emitter that the A/C can receive.",
+          "ifeel_interval": "The A/C goes back to its own sensor some minutes after the last temperature, so the temperature is repeated.",
+          "ifeel_confirm": "Optional: an entity that shows the temperature the A/C works with, to check that it arrives.",
+          "ifeel_heat_feedback": "Tight: the A/C is told the temperature that makes it start, slow down or stop as the room needs. Exact: it is told the room's temperature.",
+          "ifeel_correction": "Added to the room sensor's reading before it is used for iFeel. From -5 to +5 °C."
         }
       }
     },
@@ -163,7 +207,11 @@
       "own_thermostat": "The A/C can't be one of these thermostats. Choose the A/C's own climate entity.",
       "trv_own_thermostat": "A radiator valve can't be one of these thermostats. Choose the valve's own climate entity.",
       "trv_is_ac": "A radiator valve can't also be the room's A/C.",
-      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C."
+      "trv_already_configured": "A radiator valve is already controlled by another thermostat, or used as its A/C.",
+      "ifeel_no_remote": "iFeel needs a remote: choose which one the A/C understands.",
+      "ifeel_bad_remote": "This remote can't tell an A/C the room temperature. Choose another one.",
+      "ifeel_no_emitter": "iFeel needs an IR emitter that the A/C can receive.",
+      "ifeel_already_configured": "Another thermostat already sends this kind of report through this IR emitter. The A/Cs would receive each other's temperature."
     }
   },
   "entity": {
@@ -188,6 +236,13 @@
       },
       "cool_demand": {
         "name": "Cool demand"
+      },
+      "ifeel_confirmed": {
+        "name": "iFeel confirmed by A/C",
+        "state": {
+          "off": "No",
+          "on": "Yes"
+        }
       }
     },
     "number": {
@@ -272,6 +327,12 @@
       },
       "total_energy_today": {
         "name": "Total energy today"
+      },
+      "ifeel_temperature": {
+        "name": "iFeel temperature"
+      },
+      "ifeel_last_sent": {
+        "name": "iFeel last sent"
       }
     },
     "button": {
@@ -294,6 +355,12 @@
       "options": {
         "setpoint": "A/C regulates itself",
         "on_off": "On/off by room sensor"
+      }
+    },
+    "ifeel_feedback": {
+      "options": {
+        "tight": "Tight",
+        "exact": "Exact"
       }
     }
   }

@@ -586,7 +586,74 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 @container (max-width:480px){.sch .step{gap:2px}.sch .step b{font-size:15px;min-width:0;flex:1}.sch .step button{width:30px;height:30px}.sch .ovmain{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}
-}`;
+}/* ---------- iFeel and its remotes ---------- */
+.diags.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 14px}
+.card .btns{margin-bottom:0}
+.btns .btn{white-space:normal}
+.link{padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:600;text-align:left}
+.link:hover{text-decoration:underline}
+.sendrow{display:flex;gap:10px;flex-wrap:wrap}
+.sendrow .spin{flex:1 1 220px}
+.sendrow .btn{min-height:48px}
+textarea.in{display:block;resize:vertical;line-height:1.4;font-size:13px;overflow-wrap:anywhere}
+.rrow{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:10px 16px;border:0;background:none;color:var(--text);text-align:left}
+.rrow:hover{background:var(--ct-soft)}
+.rrow .rtxt{flex:1;min-width:0}
+.rrow .rname,.rrow .rsub{display:block;overflow-wrap:anywhere}
+.rrow .chev{color:var(--text2)}
+.rsub.bad{color:var(--ct-danger)}
+.rows li+li>.rrow{border-top:1px solid var(--line)}
+.subpage{display:flex;align-items:center;gap:8px;margin:0 0 14px}
+.subpage>div{flex:1;min-width:0}
+.subpage h3{margin:0;font-size:18px;overflow-wrap:anywhere}
+.subpage h3:focus{outline:none}
+#wrap[data-wide="0"] .subpage>.iconbtn{display:none}
+.subpage p{margin:0;font-size:13.5px;color:var(--text2)}
+.facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 20px;margin:0;font-size:15px}
+.facts dt{color:var(--text2)}
+.facts dd{margin:0;font-weight:600}
+.facts small{display:block;font-weight:400;font-size:13px;color:var(--text2)}
+.leadp{margin:0 0 10px}
+.bul,.todo{margin:0 0 16px;padding-left:22px;font-size:15px}
+.bul li,.todo li{margin:0 0 8px}
+.steps{display:flex;gap:8px;margin:0 0 16px;padding:0;list-style:none}
+.steps li{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding-top:10px;border-top:3px solid var(--line);color:var(--text2);font-size:13.5px;font-weight:600}
+.steps i{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ct-field);font-style:normal;font-size:12px}
+.steps i .i{width:14px;height:14px}
+.steps [data-st="now"]{border-color:var(--accent);color:var(--text)}
+.steps [data-st="now"] i{background:var(--accent);color:var(--ct-on-accent)}
+.steps [data-st="done"]{border-color:var(--ct-ok)}
+.steps [data-st="done"] i{background:var(--ct-ok);color:#fff}
+#wrap[data-wide="0"] .steps li:not([data-st="now"]){flex:0 0 34px;font-size:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.tchip{padding:2px 2px 2px 12px;color:var(--text);font-size:15px}
+.cx{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:none;color:var(--text2)}
+.cx .i{width:15px;height:15px}
+.tchip[data-bad]{background:color-mix(in srgb,var(--ct-warn) 22%,var(--surface));color:var(--ct-warn-text)}
+.ghostchip{min-width:64px;min-height:40px;justify-content:center;background:none;border:1.5px dashed var(--line)}
+.heard{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 14px;border-radius:12px;background:var(--ct-field);font-size:14.5px}
+.heard span{flex:1}
+.heard>i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--accent);animation:listen 1.4s ease-in-out infinite}
+.heard[data-st="on"]>i{background:var(--ct-ok);animation:none}
+.heard[data-st="bad"]>i{background:var(--ct-warn);animation:none}
+@keyframes listen{50%{opacity:.25}}
+.grid2>.field{min-width:0}
+.extra{margin:0 0 16px}
+.extra summary{cursor:pointer;min-height:32px;color:var(--text2);font-size:14px}
+.extra .field{margin:10px 0 0}
+.tabpanel>.info{margin:0 0 14px}
+.ifgauge{margin:16px 0 12px}
+.ifgauge svg{display:block;width:100%;max-width:520px;margin:0 auto;height:auto;font-family:var(--sans)}
+.iflegend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:8px 0 0;font-size:13px;color:var(--text2)}
+.iflegend span{display:inline-flex;align-items:center;gap:6px}
+.iflegend i{width:12px;height:12px;border-radius:4px;background:var(--ct-heat);opacity:.8}
+.iflegend i.cool{background:var(--ct-cool)}
+.iflegend i.b{opacity:.42}
+.iflegend i.c{background:var(--ct-ok);opacity:.3}
+.iflegend i.d{background:var(--text2);opacity:.35}
+.card>.subh:first-child{margin-top:0;padding-top:0;border-top:0}
+`;
 
 const PANEL_HTML = `
 <div id="wrap" data-wide="0" data-rail="1">
@@ -633,6 +700,8 @@ const INPUTS = [
   { key:"heater_entity", label:"Underfloor heating relay", hint:"switch or light that drives the underfloor heating.", icon:"relay", optional:true },
   { key:"ac_entity", label:"A/C", hint:"climate entity of the A/C, which can heat and cool.", icon:"snow", optional:true },
   { key:"ac_light_entity", label:"A/C panel light", hint:"switch or light that turns the A/C's own panel light on and off. Each schedule temperature can turn it on or off.", icon:"bulb", optional:true },
+  // On the iFeel tab, which shows while iFeel is used.
+  { key:"ifeel_confirm", label:"Confirmation", hint:"An entity that shows the temperature the A/C itself works with, often its climate entity. It tells whether the A/C took what it was sent. Not one that shows your room sensor instead.", icon:"check", optional:true, tab:"ifeel" },
   // Optional measurements: shown as sensors on the thermostat's device.
   // group: "floor" (the underfloor heating circuit), "ac" or "total".
   ...measureInputs("floor", "", "of the underfloor heating circuit"),
@@ -648,9 +717,9 @@ function measureInputs(group, prefix, what, voltage = true){
     { key:prefix + "energy_month_entity", label:"Energy this month", hint:`Energy sensor ${what}, which resets every month.`, icon:"meter", optional:true, measure:true, group },
   ];
 }
-const INPUT_ROWS = INPUTS.filter(i => !i.measure);
+const INPUT_ROWS = INPUTS.filter(i => !i.measure && !i.tab);
 // The new-thermostat sheet: A/C and total measurements are set on the thermostat's page.
-const NEW_INPUTS = INPUTS.filter(i => !i.measure || i.group === "floor");
+const NEW_INPUTS = INPUTS.filter(i => !i.tab && (!i.measure || i.group === "floor"));
 // Radiator valves (TRVs): a list of climate entities, edited on the Inputs tab.
 const TRV = { key:"trv_entities", label:"Radiator valves (TRVs)", max:10,
   hint:"Thermostatic radiator valves (climate entities). Each regulates itself: while the room may heat, it heats to the target plus the valve offset; otherwise it is turned off." };
@@ -668,6 +737,7 @@ const TABS = [
   { id:"ac", label:"A/C Measurements" },
   { id:"total", label:"Aggregated Measurements" },
   { id:"hysteresis", label:"Hysteresis" },
+  { id:"ifeel", label:"iFeel" },
   { id:"week", label:"Weekly Schedule" },
   { id:"overrides", label:"Override Calendar" },
 ];
@@ -677,6 +747,7 @@ const SET_TABS = [
   { id:"week", label:"Weekly Schedule" },
   { id:"overrides", label:"Override Calendar" },
   { id:"profiles", label:"Manage day profiles" },
+  { id:"remotes", label:"iFeel remotes" },
 ];
 // The A/C input is used only while A/C heating or A/C cooling is checked in Devices.
 const acOn = d => d.options.ac_heat_enabled !== false || d.options.ac_cool_enabled !== false;
@@ -689,7 +760,10 @@ const AC_KEYS = ["ac_entity", "ac_light_entity"];
 // The underfloor heating relay and the wall thermostat's request, which only the relay uses.
 const FLOOR_KEYS = ["heater_entity", "thermostat_request_entity"];
 const floorOn = d => d.options.floor_enabled !== false;
-const inactive = (i, d) => (i.group === "total" && !d.options.totals_enabled)
+// iFeel needs an A/C that regulates itself. `d` is a draft (its inputs are in `text`) or a saved thermostat.
+const ifeelCan = d => acOn(d) && !!String((d.text || d.options).ac_entity || "").trim() && d.options.ac_control !== "on_off";
+const ifeelOn = d => d.options.ifeel_enabled === true && ifeelCan(d);
+const inactive = (i, d) => (i.tab === "ifeel" && !ifeelOn(d)) || (i.group === "total" && !d.options.totals_enabled)
   || ((AC_KEYS.includes(i.key) || i.group === "ac") && !acOn(d))
   || ((FLOOR_KEYS.includes(i.key) || i.group === "floor") && !floorOn(d));
 // The A/C's own settings on the Hysteresis tab: hidden (and kept as saved) while the A/C is unchecked.
@@ -700,6 +774,7 @@ const AC_OFF = "Check A/C heating or A/C cooling under Devices, on the General t
 const TAB_NEEDS = {
   floor: { on:floorOn, hide:true, why:"Check Underfloor heating under Devices, on the General tab, to use it." },
   ac: { on:acOn, hide:true, why:AC_OFF },
+  ifeel: { on:ifeelOn, hide:true, why:"Turn on iFeel under Devices, on the General tab, to use it." },
   overrides: { on:d => !!d.custom, back:"week", why:"This thermostat follows the global override calendar in Settings. Turn on Custom schedule on the Weekly Schedule tab to give it its own." },
 };
 const tabOff = (id, d) => !!d && !!TAB_NEEDS[id] && !TAB_NEEDS[id].on(d);
@@ -711,7 +786,28 @@ const PARAMS = {
   ac_restart_delay: { min:2, max:60, step:1, def:5 },
   ac_min_run: { min:1, max:5, step:1, def:2 },
   trv_offset: { min:-5, max:5, step:0.5, def:0 },
+  ifeel_start: { min:0.1, max:3, step:0.05, def:0.5, tab:"ifeel" },
+  ifeel_reduce: { min:0, max:3, step:0.05, def:0.25, tab:"ifeel" },
+  ifeel_stop: { min:0.1, max:3, step:0.05, def:0.5, tab:"ifeel" },
+  ifeel_correction: { min:-5, max:5, step:0.1, def:0, tab:"ifeel" },
+  ifeel_ac_start: { min:1, max:5, step:1, def:2, tab:"ifeel" },
+  ifeel_ac_stop: { min:1, max:5, step:1, def:1, tab:"ifeel" },
+  ifeel_interval: { min:1, max:9, step:1, def:2, tab:"ifeel", whole:true },
 };
+// A parameter whose settings are hidden now: not checked, and kept as saved when it is invalid.
+const paramOff = (k, d) => (AC_PARAMS.includes(k) && !acOn(d)) || (PARAMS[k].tab === "ifeel" && !ifeelOn(d));
+// iFeel: what the A/C is told, while heating and while cooling.
+const FEEDBACKS = [["tight", "Tight"], ["exact", "Exact"]];
+// How it is told: a remote (its signal) and the IR emitter that sends it.
+const IFEEL_CHOICES = ["ifeel_remote", "ifeel_emitter"];
+const IFEEL_API = "magnolia_thermostat/ifeel/";
+const IFEEL_TEMP = { min:1, max:50, step:0.5, def:20 };
+// What a remote can show: its set temperature, modes and fan speeds.
+const REMOTE_SET = { min:10, max:35, step:0.5, def:22 };
+const REMOTE_MODES = { auto:"Auto", cool:"Cool", dry:"Dry", fan:"Fan only", heat:"Heat", off:"Off" };
+const REMOTE_FANS = { auto:"Auto", quiet:"Quiet", low:"Low", medium_low:"Medium low", medium:"Medium", medium_high:"Medium high", high:"High", turbo:"Turbo" };
+const IFEEL_MODES = { ifeel_heat_feedback:"tight", ifeel_cool_feedback:"exact" };
+const ifeelMode = (o, k) => FEEDBACKS.some(f => f[0] === o[k]) ? o[k] : IFEEL_MODES[k];
 // Which devices the thermostat may use, and the input each one needs.
 const DEVICES = [
   { key:"floor_enabled", needs:"heater_entity", label:"Underfloor heating", hint:"Heat with the underfloor heating relay." },
@@ -776,6 +872,7 @@ const P = {
   relay:'<rect x="3" y="8" width="18" height="8" rx="4"/><circle cx="16" cy="12" r="2"/>',
   bolt:'<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   fan:'<circle cx="12" cy="12" r="1.6"/><path d="M12 10.4C11 6 13 3.5 15.5 4.5S16 9.5 13.4 11.2M13.6 12c4.4-1 6.9 1 5.9 3.5S14.5 16 12.8 13.4M11.2 13.4c-1.7 2.6-6.4 3-6.9.2S7.3 10 11.6 10.4"/>',
+  signal:'<circle cx="6" cy="18" r="1.6"/><path d="M6 11.5a6.5 6.5 0 0 1 6.5 6.5M6 5a13 13 0 0 1 13 13"/>',
   sync:'<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
   bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
   meter:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h5"/>',
@@ -790,6 +887,9 @@ const P = {
   timer:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/>',
   avg:'<path d="M2.5 12c1.6-6 3.2-6 4.75 0s3.15 6 4.75 0 3.15-6 4.75 0 3.15 6 4.75 0"/><path d="M2.5 12h19" stroke-width="2.6"/>',
   cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/>',
+  remote:'<rect x="8" y="3" width="8" height="18" rx="2.5"/><path d="M12 7v.01M10.5 11h3M10.5 14h3"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>', info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>', alert:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
 };
 
@@ -848,6 +948,9 @@ function newDraft(t){
   for (const dv of DEVICES) options[dv.key] = options[dv.key] !== false;
   options.totals_enabled = !!options.totals_enabled;
   if (options.ac_control !== "on_off") options.ac_control = "setpoint";
+  options.ifeel_enabled = options.ifeel_enabled === true;
+  for (const k of Object.keys(IFEEL_MODES)) options[k] = ifeelMode(options, k);
+  for (const k of IFEEL_CHOICES) options[k] = options[k] || "";
   options.room_owners = [...(t.options.room_owners || [])];
   delete options.trv_entities;
   options.away_on_leave = t.options.away_on_leave !== false;
@@ -867,7 +970,14 @@ function draftErrors(d){
   const e = {};
   if (!d.name.trim()) e.name = "A name is required.";
   for (const i of INPUTS) { const err = !inactive(i, d) && inputError(i, d.text[i.key]); if (err) e[i.key] = err; }
-  for (const [k, p] of Object.entries(PARAMS)) { if ((k === "trv_offset" && !trvOn(d)) || (AC_PARAMS.includes(k) && !acOn(d))) continue; const v = num(d.options[k]); if (v === null || v < p.min || v > p.max) e[k] = `Between ${p.min} and ${p.max}.`; }
+  for (const [k, p] of Object.entries(PARAMS)) { if ((k === "trv_offset" && !trvOn(d)) || paramOff(k, d)) continue; const v = num(d.options[k]); if (v === null || v < p.min || v > p.max || (p.whole && !Number.isInteger(v))) e[k] = `${p.whole ? "Whole numbers, between" : "Between"} ${p.min} and ${p.max}.`; }
+  if (ifeelOn(d) && !e.ifeel_reduce && !e.ifeel_start && num(d.options.ifeel_reduce) > num(d.options.ifeel_start)) e.ifeel_reduce = "At most what starts the A/C, above.";
+  if (ifeelOn(d)) {
+    const r = ifeelRemote(d.options.ifeel_remote), other = ifeelUser(d);
+    if (!ifeelUsable(r)) e.ifeel_remote = r ? "This remote can\u2019t tell an A/C the room temperature." : d.options.ifeel_remote ? "This remote was deleted. Choose another one." : "Choose a remote.";
+    if (!d.options.ifeel_emitter) e.ifeel_emitter = "Choose an IR emitter.";
+    else if (other) e.ifeel_emitter = `${other.title} already sends this kind of report from this emitter.`;
+  }
   const delay = num(d.options.away_delay);
   if (d.options.away_on_leave && (delay === null || !Number.isInteger(delay) || delay < AWAY_DELAY.min || delay > AWAY_DELAY.max)) e.away_delay = `Whole minutes, between ${AWAY_DELAY.min} and ${AWAY_DELAY.max}.`;
   if (trvOn(d)) (d.trvs || []).forEach((raw, i) => { const err = trvError(d, i); if (err) e["trv_" + i] = err; });
@@ -900,12 +1010,15 @@ function draftChanges(d, t){
   if (!trvBad && canon(d.trvs.map(v => (v || "").trim())) !== canon(t.options.trv_entities || [])) opts.trv_entities = trvList(d);
   for (const [k, p] of Object.entries(PARAMS)) {
     const v = num(d.options[k]);
-    // Hidden with the A/C unchecked, and invalid: keep the saved value.
-    if (AC_PARAMS.includes(k) && !acOn(d) && (v === null || v < p.min || v > p.max)) continue;
+    // Hidden with the A/C unchecked or iFeel off, and invalid: keep the saved value.
+    if (paramOff(k, d) && (v === null || v < p.min || v > p.max || (p.whole && !Number.isInteger(v)))) continue;
     if (v !== num(t.options[k] ?? p.def)) opts[k] = v;
   }
   for (const dv of DEVICES) { const v = d.options[dv.key] !== false; if (v !== (t.options[dv.key] !== false)) opts[dv.key] = v; }
   if (d.options.ac_control !== (t.options.ac_control === "on_off" ? "on_off" : "setpoint")) opts.ac_control = d.options.ac_control;
+  if (d.options.ifeel_enabled !== (t.options.ifeel_enabled === true)) opts.ifeel_enabled = d.options.ifeel_enabled;
+  for (const k of Object.keys(IFEEL_MODES)) if (d.options[k] !== ifeelMode(t.options, k)) opts[k] = d.options[k];
+  for (const k of IFEEL_CHOICES) if (d.options[k] !== (t.options[k] || "")) opts[k] = d.options[k];
   if (d.custom !== !!t.options.custom_schedule) opts.custom_schedule = d.custom;
   // Room owners and Away.
   if (canon([...d.options.room_owners].sort()) !== canon([...(t.options.room_owners || [])].sort())) opts.room_owners = d.options.room_owners;
@@ -916,6 +1029,77 @@ function draftChanges(d, t){
   if (d.schedule && canon(ownPart(d.schedule)) !== canon(t.options.schedule ? ownPart(t.options.schedule) : null)) opts.schedule = ownPart(d.schedule);
   if (Object.keys(opts).length) body.options = opts;
   return body;
+}
+
+/* ---------- iFeel: the temperature the A/C is told ---------- */
+const ifeelData = () => S.data?.ifeel || { remotes:[], emitters:[], receivers:[], learning:false };
+const ifeelRemote = id => ifeelData().remotes.find(r => r.id === id) || null;
+// Whether a remote can tell an A/C the room temperature.
+const ifeelUsable = r => !!r && !r.error && (r.reports || r.needs_settings);
+const deg = v => `${Math.round(v * 10) / 10} °C`;
+const ifeelNote = (html, warn = false) => `<div class="info${warn ? " warn" : ""}" role="status">${svg(warn ? P.alert : P.info)}<span>${html}</span></div>`;
+// The other thermostat that sends the same kind of report from the same emitter.
+const ifeelUser = d => S.data.thermostats.find(t => t.entry_id !== d.id && t.options.ifeel_enabled === true && IFEEL_CHOICES.every(k => d.options[k] && t.options[k] === d.options[k])) || null;
+// What there is only one of, when iFeel is turned on.
+function ifeelGuess(key){
+  const all = key === "ifeel_emitter" ? ifeelData().emitters.map(e => e.entity_id) : ifeelData().remotes.filter(ifeelUsable).map(r => r.id);
+  return all.length === 1 ? all[0] : "";
+}
+function ifeelOptions(key, value){
+  const list = key === "ifeel_emitter" ? ifeelData().emitters.map(e => [e.entity_id, e.name])
+    : ifeelData().remotes.filter(r => ifeelUsable(r) || r.id === value).map(r => [r.id, r.built_in ? `${r.name} (built in)` : r.name]);
+  // A saved one may be missing for now.
+  if (value && !list.some(o => o[0] === value)) list.push([value, `${value} (missing)`]);
+  return `<option value="">${key === "ifeel_emitter" ? "Choose an emitter" : "Choose a remote"}</option>` + list.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(l)}</option>`).join("");
+}
+function ifeelAgo(d){
+  if (!d || isNaN(d)) return "Never";
+  const s = Math.max(0, Math.round((Date.now() - d) / 1000));
+  return s < 10 ? "Just now" : s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : d.toLocaleString([], { dateStyle:"short", timeStyle:"short" });
+}
+// What the temperature makes the A/C do, or why none is sent.
+function ifeelAction(action, cooling){
+  const verb = cooling ? "cool" : "heat";
+  return { start:`This makes the A/C ${verb}`, more:`This keeps a running A/C ${verb}ing strongly`, hold:"Near the target: the A/C eases off", stop:`This makes the A/C stop ${verb}ing`, exact:"The A/C decides by itself",
+    idle:"Waiting: the thermostat isn\u2019t running the A/C", no_room:"Not sent: the room sensor has no reading", no_remote:"Not sent: iFeel isn\u2019t running. Check the remote and the IR emitter", no_sender:"Not sent: the IR emitter is unavailable", cannot_send:"Not sent: the remote can\u2019t send this temperature" }[action] || "\u2014";
+}
+function ifeelLiveHtml(t){
+  const c = climateOf(t), n = st(t.entities?.ifeel_temperature);
+  if (!ifeelOn(t) || !t.options.ifeel_remote) return `<p class="hint" style="margin:0">Choose a remote and an IR emitter below, and save to start sending the temperature.</p>`;
+  if (!c || c.state === "unavailable") return `<p class="hint" style="margin:0">The thermostat entity is not available.</p>`;
+  const a = c.attributes, cooling = a.ac_mode === "cool", reading = v => v == null || v === "" ? null : num(v), room = reading(a.current_temperature), corr = num(t.options.ifeel_correction) || 0;
+  const down = !n || n.state === "unavailable", sent = down ? null : reading(n.state), why = sent === null ? "" : n.attributes?.not_sent_because || "";
+  const target = cooling ? a.cool_target : a.temperature, ok = t.options.ifeel_confirm ? st(t.entities.ifeel_confirmed)?.state : null;
+  const [okText, okSt] = ok === null ? ["Not checked", "off"] : sent === null || why ? ["\u2014", "off"] : ok === "on" ? ["Yes", "on"] : ok === "off" ? ["No", "missing"] : ["Waiting", "off"];
+  const last = st(t.entities.ifeel_last_sent)?.state;
+  const diag = (icon, name, text, stt) => `<div class="diag"><div class="dn">${svg(P[icon])}${name}</div><div class="dv" data-st="${stt}"><i></i>${esc(text)}</div></div>`;
+  // With Tight feedback: where the room is between start and stop, by the saved settings.
+  const o = k => num(t.options[k] ?? PARAMS[k].def), aim = reading(target), tight = ifeelMode(t.options, cooling ? "ifeel_cool_feedback" : "ifeel_heat_feedback") === "tight";
+  const gauge = !tight || room === null || aim === null ? "" : `<div class="ifgauge">${ifeelScaleSvg({ target:aim, cooling, ifStart:o("ifeel_start"), ifReduce:o("ifeel_reduce"), ifStop:o("ifeel_stop") }, Math.round((room + corr) * 100) / 100)}
+    <div class="iflegend">${[["a", "starts"], ["b", "keeps its power up"], ["c", "eases off"], ["d", "stops"]].map(([k, l]) => `<span><i class="${k}${cooling ? " cool" : ""}"></i>${l}</span>`).join("")}</div></div>`;
+  // Sent by hand, or the last one before the thermostat stopped the A/C.
+  const alone = sent !== null && a.ifeel_temperature == null ? " The last temperature is repeated for 5 minutes at most." : "";
+  return `<div class="diags two">
+    ${diag("thermo", "Room", room === null ? "No reading" : `${fmtT(room + corr)} °C${corr ? ` (corrected ${corr > 0 ? "+" : "−"}${Math.abs(corr)})` : ""}`, room === null ? "missing" : "on")}
+    ${diag("band", "Target", `${fmtT(target)} °C`, "on")}
+    ${diag("signal", "Sent to the A/C", down ? "Emitter unavailable" : sent === null ? "Nothing" : why ? `${fmtT(sent)} °C, waiting` : `${fmtT(sent)} °C`, down ? "missing" : sent === null || why ? "off" : "on")}
+    ${diag("check", "Confirmed by A/C", okText, okSt)}
+    ${diag("clock", "Last sent", ifeelAgo(last ? new Date(last) : null), "off")}
+    ${diag("remote", "Remote", ifeelRemote(t.options.ifeel_remote)?.name || "Deleted", ifeelRemote(t.options.ifeel_remote) ? "off" : "missing")}
+  </div>${gauge}<p class="hint" id="ifeelDoes">${why ? `Nothing is sent now: ${esc(why)}.` : `${esc(ifeelAction(a.ifeel_action, cooling))}.${alone}`}</p>`;
+}
+// The thresholds in words, for the current target.
+function ifeelText(o, target, coolOff){
+  const tg = num(target), n = k => num(o[k]), [s, r, p] = ["ifeel_start", "ifeel_reduce", "ifeel_stop"].map(n);
+  if (tg === null || [s, r, p].some(v => v === null)) return "";
+  const b = v => `<b>${v.toFixed(2)} °C</b>`;
+  const heat = ifeelMode(o, "ifeel_heat_feedback") === "tight"
+    ? `Heating to ${tg.toFixed(1)} °C: the A/C is made to start at or below ${b(tg - s)}, eases off above ${b(tg - r)} and is made to stop at or above ${b(tg + p)}.`
+    : "Heating: the A/C is told the room&rsquo;s temperature and decides by itself.";
+  const cool = ifeelMode(o, "ifeel_cool_feedback") === "tight"
+    ? `Cooling mirrors it around its own target${coolOff ? ` (in Auto, ${f1(tg + coolOff)} °C)` : ""}.`
+    : "Cooling: it is told the room&rsquo;s temperature and decides by itself.";
+  return `${heat} ${cool}`;
 }
 
 /* ---------- room owners and Away ---------- */
@@ -1752,12 +1936,332 @@ const sch = (() => {
 })();
 
 /* ---------- rendering ---------- */
+/* ---------- iFeel remotes: the Settings tab that lists, imports and learns them ---------- */
+// What it shows is in R; it is drawn with the rest of the Settings screen. Its actions are `actions`
+// (r-*, learn-*), its fields are bound as r.d (a remote's draft), r.l (learning) and r.c (a command).
+const ifr = (() => {
+  // view: { kind:"remote", id } | { kind:"import" } | { kind:"learn" } | null (the list)
+  const R = { view:null, draft:null, learn:null, form:{}, cmd:{} };
+  const D = () => ifeelData(), remote = ifeelRemote, usable = ifeelUsable;
+  const usersOf = id => S.data.thermostats.filter(t => t.options.ifeel_enabled === true && t.options.ifeel_remote === id);
+  const val = v => v == null || String(v).trim() === "" ? null : num(v);
+  const btn = (act, label, { icon = "", cls = "", data = "", off = false } = {}) => `<button type="button" class="btn${cls ? " " + cls : ""}" data-act="${act}"${data}${off ? " disabled" : ""}>${icon ? svg(P[icon]) : ""}${label}</button>`;
+  const numberField = (id, bind, key, value, o, label) => spin(`<input class="in" id="${id}" type="number" inputmode="decimal" data-bind="${bind}" data-key="${key}" min="${o.min}" max="${o.max}" step="${o.step}" data-def="${o.def}" value="${esc(value)}">`, esc(label));
+  const field = (id, label, control, hint = "") => `<div class="field"><label class="l" for="${id}">${label}</label>${control}${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
+  const select = (id, bind, key, options, value, empty = "") => `<select class="in" id="${id}" data-bind="${bind}" data-key="${key}">${empty ? `<option value="">${esc(empty)}</option>` : ""}${options.map(([v, l]) => `<option value="${esc(v)}"${v === value ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  const nameField = (id, bind, value, label, hint, ph = "") => field(id, label, `<input class="in" id="${id}" data-bind="${bind}" data-key="name" value="${esc(value)}" maxlength="100" autocomplete="off"${ph ? ` placeholder="${ph}"` : ""}>`, hint);
+  const dataField = (rows, hint, ph = "") => field("r-data", "Remote data", `<textarea class="in mono" id="r-data" data-bind="r.d" data-key="data" rows="${rows}" spellcheck="false"${ph ? ` placeholder='${ph}'` : ""}>${esc(R.draft.data)}</textarea>`, hint);
+  const sect = (title, sub = "") => `<div class="sechead"><h3>${title}</h3>${sub ? `<span class="rsub">${sub}</span>` : ""}</div>`;
+  const head = (title, sub, actions = "") => `<div class="subpage"><button type="button" class="iconbtn" data-act="r-list" aria-label="Back to the remotes" title="Back to the remotes">${svg(P.back)}</button><div><h3 id="r-title" tabindex="-1">${esc(title)}</h3><p>${esc(sub)}</p></div>${actions}</div>`;
+  const empty = (icon, title, text) => `<div class="empty"><div class="ill">${svg(P[icon])}</div><h3>${title}</h3><p>${text}</p></div>`;
+
+  /* ---- the list ---- */
+  function listHtml(){
+    const d = D();
+    const row = (act, id, icon, name, sub, warn = false) => `<li><button type="button" class="rrow" data-act="${act}" data-id="${esc(id)}"><span class="ico">${svg(P[icon])}</span><span class="rtxt"><span class="rname">${esc(name)}</span><span class="rsub${warn ? " bad" : ""}">${esc(sub)}</span></span>${svg(P.chev, "chev")}</button></li>`;
+    const about = r => { const n = usersOf(r.id).length; return r.error ? "Can\u2019t be used" : `${r.built_in ? "Built in" : "Learned"} · ${!usable(r) ? "command only" : n ? `used by ${n} thermostat${n > 1 ? "s" : ""}` : "not used"}`; };
+    return `<p class="hint lead">How an A/C&rsquo;s own remote tells it the room temperature. Choose one for each room on its thermostat&rsquo;s iFeel tab.</p>`
+      + (d.learning ? `<ul class="rows" role="list">${row("r-learn", "", "signal", "Learning a remote", learnSub())}</ul>` : "")
+      + `<ul class="rows" role="list">${d.remotes.map(r => row("r-open", r.id, "remote", r.name, about(r), !!r.error)).join("")}</ul>
+      <div class="btns">${d.learning ? "" : btn("r-learn", "Learn a remote", { icon:"plus", cls:"tonal" })}${btn("r-import", "Import a remote")}</div>`;
+  }
+  const learnSub = () => {
+    const l = R.learn;
+    return !l?.step ? "Continue" : l.problem ? "Needs attention" : l.needed ? `${STEPS[stepAt(l.step)]}: ${l.total - l.needed} of ${l.total}` : l.step === "done" ? "Ready to save" : STEPS[stepAt(l.step)];
+  };
+
+  /* ---- one remote ---- */
+  const rangeText = p => p.temperatures ? `Only ${p.temperatures.map(deg).join(", ")}` : `${p.minimum} to ${p.maximum} °C, in steps of ${p.step} °C`;
+  function remoteHtml(){
+    const r = remote(R.view.id), users = usersOf(r.id);
+    const sends = r.reports ? esc(rangeText(r)) : r.needs_settings ? "Sent together with all settings<small>the mode, set temperature and fan speed come from the room&rsquo;s A/C</small>" : "Not learned<small>so it can&rsquo;t be used for iFeel</small>";
+    const facts = `<div class="card"><dl class="facts"><dt>Room temperature</dt><dd>${sends}</dd>${r.reports ? `<dt>Message</dt><dd>${r.bits} bits${r.checks ? `, with ${r.checks === 1 ? "a checksum" : r.checks + " checksums"}` : ""}</dd>` : ""}
+      ${r.command ? commandFacts(r.command) : ""}<dt>Used by</dt><dd>${users.length ? users.map(t => `<button type="button" class="link" data-act="r-room" data-id="${esc(t.entry_id)}">${esc(t.title)}</button>`).join(", ") : `No thermostat yet${usable(r) ? "<small>choose it on a thermostat&rsquo;s iFeel tab</small>" : ""}`}</dd></dl></div>`;
+    return head(r.name, r.built_in ? "Built in" : "Learned remote", r.built_in ? "" : btn("r-ask-delete", "Delete", { icon:"trash", cls:"danger" }))
+      + (r.error ? ifeelNote(`<b>This remote can&rsquo;t be used.</b> ${esc(r.error)}`, true) : sect("What it sends") + facts + (r.command && !r.built_in ? sect("Send a command", "by hand") + `<div class="card">${commandForm(r.command, "r-send")}</div>` : ""))
+      + (r.built_in ? "" : sect("Name and data") + `<div class="card">${nameField("r-name", "r.d", R.draft.name, "Name", "")}${dataField(5, "Copy it to use this remote in another Home Assistant.")}
+        <div class="btns"><button type="button" class="btn primary" id="r-save" data-act="r-save">Save the remote</button>${btn("r-copy", "Copy the data", { icon:"copy", data:' data-from="r-data"' })}</div></div>`);
+  }
+  const importHtml = () => head("Import a remote", "One that was learned in another Home Assistant")
+    + `<div class="card">${dataField(7, "Paste what &ldquo;Copy the data&rdquo; gave you on the remote&rsquo;s page there.", '{"format": 1, …}')}${nameField("r-name", "r.d", R.draft.name, "Name (optional)", "Empty: the name in the data.")}
+      <div class="btns"><button type="button" class="btn primary" id="r-go" data-act="r-do-import">Import</button>${btn("r-list", "Cancel", { cls:"ghost" })}</div></div>`;
+  const remoteDraft = r => ({ name:r?.name || "", data:r?.data ? JSON.stringify(r.data) : "" });
+  // The unsaved changes of a learned remote, as the request's body, or null.
+  function changes(){
+    const r = R.view?.kind === "remote" && remote(R.view.id); if (!r || r.built_in || !R.draft) return null;
+    const was = remoteDraft(r), out = {};
+    if (R.draft.name.trim() !== was.name) out.name = R.draft.name.trim();
+    if (R.draft.data !== was.data) out.data = R.draft.data;
+    return Object.keys(out).length ? out : null;
+  }
+
+  /* ---- a remote's full command ---- */
+  const names = (map, keys) => keys.map(k => map[k] || k).join(", ");
+  // What the remote sends, as one line.
+  const readText = (r, c) => [REMOTE_MODES[r.mode] || r.mode, r.set === null ? "" : deg(r.set), `fan ${(REMOTE_FANS[r.fan] || r.fan).toLowerCase()}`, c?.ifeel ? `iFeel ${r.ifeel ? "on" : "off"}` : "", r.room === null ? "" : `room ${deg(r.room)}`].filter(Boolean).join(" · ");
+  function commandFacts(c){
+    const t = c.temperatures, where = what => { const w = c.fields.filter(f => f.what === what).map(f => f.where).join("; "); return w ? `<small>${esc(w)}</small>` : ""; };
+    const even = t.length > 2 && t.every((x, i) => !i || x - t[i - 1] === t[1] - t[0]);
+    const sums = c.fields.filter(f => f.what === "checksum").length, mixed = c.fields.filter(f => f.what.includes("+"));
+    return `<dt>Set temperature</dt><dd>${even ? `${t[0]} to ${deg(t.at(-1))}` : esc(t.map(deg).join(", "))}${where("set")}</dd>
+      <dt>iFeel</dt><dd>${c.ifeel ? `On and off${where("ifeel")}` : "Not known"}</dd>
+      ${c.room ? `<dt>Room temperature</dt><dd>A part of the command<small>only while iFeel is on</small>${where("room")}</dd>` : ""}
+      <dt>Mode</dt><dd>${esc(names(REMOTE_MODES, c.modes))}${where("mode")}</dd><dt>Fan</dt><dd>${esc(names(REMOTE_FANS, c.fans))}${where("fan")}</dd>
+      ${sums ? `<dt>${sums > 1 ? "Checksums" : "Checksum"}</dt><dd>${sums}${where("checksum")}</dd>` : ""}
+      ${mixed.length ? `<dt>Depends on more than one</dt><dd>${mixed.map(f => `${esc(f.what.split("+").join(" and "))}<small>${esc(f.where)}</small>`).join("")}</dd>` : ""}
+      ${Object.entries(c.some_fans || {}).map(([m, fans]) => `<dt>${esc(REMOTE_MODES[m] || m)}</dt><dd>Only with fan ${esc(names(REMOTE_FANS, fans).toLowerCase())}<small>other fan speeds aren&rsquo;t known in this mode</small></dd>`).join("")}
+      <dt>Whole command</dt><dd>${c.bits} bits in ${c.parts} part${c.parts > 1 ? "s" : ""}<small>${c.unknown} never changed: what they mean isn&rsquo;t known</small></dd>`;
+  }
+  // Send the full command: in the last learning step and on the remote's page.
+  function commandForm(c, act){
+    const f = R.cmd, em = D().emitters, pick = (key, label, options, value, hint = "") => field(`rc-${key}`, label, select(`rc-${key}`, "r.c", key, options, f[key] || value), hint);
+    return `${pick("emitter", "IR emitter", em.map(e => [e.entity_id, e.name]), em[0]?.entity_id, em.length ? "" : "Home Assistant has no infrared emitter yet.")}
+      <div class="grid2">${pick("mode", "Mode", c.modes.map(k => [k, REMOTE_MODES[k] || k]), c.modes[0])}${pick("fan", "Fan speed", c.fans.map(k => [k, REMOTE_FANS[k] || k]), c.fans[0])}
+      ${field("rc-set", "Set temperature", numberField("rc-set", "r.c", "set", f.set ?? (c.temperatures.includes(22) ? 22 : c.temperatures[0]), REMOTE_SET, "set temperature to send"))}${c.ifeel ? pick("ifeel", "iFeel", [["off", "Off"], ["on", "On"]], "off") : ""}
+      ${c.room ? field("rc-room", "Room temperature", numberField("rc-room", "r.c", "room", f.room ?? "22", { ...IFEEL_TEMP, step:1 }, "room temperature to send"), "Only used with iFeel on.") : ""}</div>
+      ${btn(act, "Send the command", { off:!em.length })}<p class="hint">This changes everything above in the A/C at once.</p>`;
+  }
+  const commandBody = () => { const v = k => $("#rc-" + k)?.value; return { emitter:v("emitter"), mode:v("mode"), fan:v("fan"), set:val(v("set")), ifeel:v("ifeel") === "on", ...($("#rc-room") ? { room:val(v("room")) } : {}) }; };
+
+  /* ---- learning ---- */
+  const STEPS = ["Prepare", "Set temperature", "iFeel", "Room", "Mode and fan", "Save"];
+  const stepAt = step => ({ set:1, ifeel:2, room:3, options:4, done:5 }[step] ?? 0);
+  const stepper = at => `<ol class="steps" aria-label="Steps">${STEPS.map((s, i) => `<li data-st="${i < at ? "done" : i === at ? "now" : ""}"${i === at ? ' aria-current="step"' : ""}><i>${i < at ? svg(P.check) : i + 1}</i>${s}</li>`).join("")}</ol>`;
+  const optionField = (key, label, map, value, empty = "") => field(`rl-${key}`, label, select(`rl-${key}`, "r.l", key, Object.entries(map), value, empty));
+  // The numbers to start with: what the remote showed last, one step further the same way.
+  function defaults(){
+    const l = R.learn, f = R.form; if (!l?.step) return;
+    const sets = l.presses.filter(p => p.set !== null).map(p => p.set), down = sets.length > 1 && sets.at(-1) < sets.at(-2);
+    f.set = l.problem === "range" ? String(l.wanted_set) : l.shown.set === null ? "" : String(Math.min(REMOTE_SET.max, Math.max(REMOTE_SET.min, l.shown.set + (down ? -1 : 1))));
+    f.room = l.step === "ifeel" && l.shown.room !== null ? String(l.shown.room) : "";
+    f.mode = l.shown.mode; f.fan = l.shown.fan;
+  }
+  const go = (step, label, cls = "") => btn("learn-go", label, { cls, data:` data-step="${step}"` });
+  const does = (what, label, cls = "") => btn("learn-do", label, { cls, data:` data-do="${what}"` });
+  const PROBLEMS = {
+    no_rule: l => `<b>The set temperature wasn&rsquo;t found.</b> These presses don&rsquo;t show how it is sent. ${l.suspect ? "The marked one seems wrong: remove it and press again." : "Often one was entered a degree off: remove it and press again, or add another."} Without a rule you can capture <b>every</b> set temperature and use only those.`,
+    range: l => `<b>One more press, please: ${deg(l.wanted_set)}.</b> The set temperature is found, but only from ${l.command.temperatures[0]} to ${deg(l.command.temperatures.at(-1))}. Press temperature ${l.wanted_set > l.command.temperatures[0] ? "up" : "down"} until the remote shows <b>${deg(l.wanted_set)}</b>, then keep that press. The presses on the way don&rsquo;t matter.`,
+    no_fit: l => `<b>These presses don&rsquo;t go with the earlier ones.</b> ${l.suspect ? "The marked one seems wrong: remove it and press again." : "Was the mode, fan or swing changed, or a temperature entered wrong? Remove it and press again."}`,
+    no_ifeel: () => "<b>iFeel makes no difference.</b> The remote sends exactly the same as with iFeel off. Check that it is on, remove these presses and do them again.",
+    same_set: () => "<b>The room temperature was found.</b> But the set temperature was the same every time. Press temperature up or down once more, to check that they are sent separately.",
+    inside: l => `<b>The room temperature isn&rsquo;t sent on its own.</b> Your presses are fine${l.room_inside == null ? "" : `, and it was found: <b>${deg(l.room_inside)}</b>`}. But it is a part of the full command, so every report would also set the A/C&rsquo;s mode, temperature and fan. Go on without it and keep the command.`,
+    not_found: () => "<b>The room temperature wasn&rsquo;t found.</b> Perhaps one was entered a degree off, or the remote sends it only now and then. Remove a wrong one, or capture more.",
+  };
+  function pressChips(l){
+    const own = l.presses.filter(p => p.step === l.step);
+    const text = p => l.step === "options" ? `${REMOTE_MODES[p.mode] || p.mode} · ${(REMOTE_FANS[p.fan] || p.fan).toLowerCase()}` : deg(p.set);
+    return own.length || l.needed ? `<div class="chips">${own.map(p => `<span class="chip tchip"${p.id === l.suspect ? " data-bad" : ""}>${esc(text(p))}<button type="button" class="cx" data-act="learn-forget" data-id="${p.id}" aria-label="Remove ${esc(text(p))}">${svg(P.x)}</button></span>`).join("")}${`<span class="chip ghostchip">?</span>`.repeat(l.needed)}</div>` : "";
+  }
+  const decoded = c => sect("What was decoded") + `<div class="card"><dl class="facts">${commandFacts(c)}</dl></div>`;
+  function prepareHtml(){
+    const d = D(), f = R.form;
+    if (!d.receivers.length) return empty("signal", "No infrared receiver", "Home Assistant has none yet. A Shelly IR Controller is one: turn on raw IR receiving in its settings.");
+    return `<div class="card"><p class="leadp">You need the A/C&rsquo;s own remote. You don&rsquo;t need the A/C yet.</p>
+      <ul class="bul"><li>First you press temperature up 5 times, and enter the temperature the remote shows.</li><li>Then you do the same with <b>iFeel</b> (or <b>Follow me</b>, <b>I sense</b>) on. You can skip that.</li>
+        <li>You may leave this page and come back: learning goes on for up to 2 hours.</li></ul>
+      ${field("rl-receiver", "IR receiver", select("rl-receiver", "r.l", "receiver", d.receivers.map(e => [e.entity_id, e.name]), f.receiver || d.receivers[0].entity_id), "You point the remote at this one.")}
+      <div class="grid2">${optionField("mode", "Mode on the remote now", REMOTE_MODES, f.mode || "", "Choose")}${optionField("fan", "Fan speed on the remote now", REMOTE_FANS, f.fan || "", "Choose")}</div>
+      <p class="hint" style="margin:0 0 14px">Leave the mode and fan alone until step 5.</p>
+      <button type="button" class="btn primary" id="rl-go" data-act="learn-start">Start</button></div>`;
+  }
+  function learnHtml(){
+    const l = R.learn, f = R.form, d = D();
+    const top = head("Learn a remote", "Press its buttons, one step at a time", l?.step ? btn("learn-ask-end", "End learning", { icon:"x", cls:"danger" }) : "") + stepper(stepAt(l?.step));
+    if (!l?.step) return top + prepareHtml();
+    const bad = l.problem ? ifeelNote(PROBLEMS[l.problem](l), true) : "";
+    const setField = () => field("rl-set", "Set temperature on the remote", numberField("rl-set", "r.l", "set", f.set ?? "", REMOTE_SET, "set temperature"));
+    const roomField = () => field("rl-room", "Room temperature on the remote", numberField("rl-room", "r.l", "room", f.room ?? "", IFEEL_TEMP, "room temperature"), "Optional. It helps with remotes that are hard to decode.");
+    // Both temperatures are read from the signal where that is possible.
+    const unread = `${l.reads_set ? "" : setField()}<details class="extra"${val(f.room) === null ? "" : " open"}><summary>My remote shows the room temperature</summary>${roomField()}</details>`;
+    const more = l.problem === "range" ? does("accept_range", `Go on with ${l.command.temperatures[0]} to ${deg(l.command.temperatures.at(-1))} only`)
+      : (l.can_use_table ? does("use_table", "Use only the captured temperatures") : "")
+      + (["no_rule", "no_fit", "no_ifeel"].includes(l.problem) ? does("skip_command", "Skip the command, learn only the room temperature") : "")
+      + (l.problem && l.problem !== "same_set" ? btn("learn-captures", "Show the captured data") : "");
+    const skip = l.can_skip_report ? does("skip_report", l.problem === "inside" ? "Go on without it" : l.step === "ifeel" ? "Skip iFeel and room temperature" : "Skip", l.problem === "inside" ? "primary" : "") : "";
+    const keep = `<button type="button" class="btn primary" id="rl-go" data-act="learn-capture">Keep this press</button>`;
+    // After going back, or when something went wrong, the presses there are can be looked at again.
+    const again = l.problem !== "range" && !l.needed && l.step !== "options" && l.presses.some(p => p.step === l.step) ? does("analyze", l.problem ? "Look again" : "Continue") : "";
+    const list = (title, hint) => { const c = pressChips(l); return c ? `<div class="card"><h4 class="subh">${title}</h4>${c}<p class="hint">${hint}</p></div>` : ""; };
+    if (l.step === "set") return top + bad
+      + list("Set temperatures, iFeel off", l.problem === "range" ? `Still missing: ${deg(l.wanted_set)}.` : l.needed ? `${l.needed} more to go, each different.` : "Enough. You can add more.")
+      + `<div class="card"><ol class="todo"><li>Turn <b>iFeel off</b> on the remote and point it at the receiver.</li>
+        <li>Press <b>temperature up or down</b> once. Start near 22 °C and go up one degree at a time.</li><li>Enter the <b>set</b> temperature it shows now.</li></ol>
+        <div id="heard"></div>${setField()}<div class="btns">${keep}${again}${more}</div></div>`;
+    if (l.step === "ifeel") return top + bad + list("With iFeel on", l.needed ? `${l.needed} more to go.` : "Enough. You can add more.")
+      + `<div class="card"><ol class="todo"><li>Turn <b>iFeel on</b>, and leave it on.</li><li>Press <b>temperature up</b> once, then <b>Keep this press</b>. Do that 3 times.</li></ol>
+        <div id="heard"></div>${unread}<div class="btns">${keep}${again}${more}${skip}${go("set", "Back", "ghost")}</div></div>`;
+    if (l.step === "room" && l.problem === "inside") return top + bad + `<div class="btns">${skip}${more}${go("ifeel", "Back", "ghost")}</div>` + (l.command ? decoded(l.command) : "");
+    if (l.step === "room") return top + bad + (l.problem ? list("Presses", "Remove one that went wrong.") : "")
+      + `<div class="card"><p class="leadp">${l.presses.some(p => p.step === "room") && !l.problem ? "<b>Not found yet.</b> Warm the remote a little more and press again." : "Hold the remote in your hand for a few minutes, so that it gets warmer. Then press <b>temperature up or down</b> once."}</p>
+        <div id="heard"></div>${unread}<div class="btns">${keep}${more}${skip}${go("ifeel", "Back", "ghost")}</div></div>`;
+    const p = l.profile, c = l.command;
+    if (l.step === "options") return top
+      + ifeelNote(`<b>The command${p.reports ? " and the room temperature are" : " is"} decoded.</b> ${c.room ? "iFeel and the room temperature are a part of it. " : p.reports || l.shown.ifeel ? "" : "Turn <b>iFeel off</b> on the remote now. "}You can also teach the other modes and fan speeds. This is optional.`)
+      + `<div class="btns">${go("done", "Go on", "primary")}${go(l.presses.some(x => x.step === "room") ? "room" : "ifeel", "Back", "ghost")}</div>`
+      + (c.linked === false ? ifeelNote("<b>Not every combination is known yet.</b> Stay in one mode and go through <b>all</b> fan speeds, also those you captured in another mode.", true) : "")
+      + list("Modes and fan speeds", "Those you skip stay unknown.")
+      + `<div class="card"><ol class="todo"><li>Press <b>mode</b> or <b>fan</b> once. Go through all modes first, then through all fan speeds in one mode.</li><li>Choose what the remote shows now.</li></ol>
+        <div id="heard"></div><div class="grid2">${optionField("mode", "Mode", REMOTE_MODES, f.mode)}${optionField("fan", "Fan speed", REMOTE_FANS, f.fan)}</div><div class="btns"><button type="button" class="btn" id="rl-go" data-act="learn-capture">Keep this press</button></div></div>`
+      + sect("What was decoded") + `<div class="card"><dl class="facts">${commandFacts(c)}${c.room ? "" : `<dt>Room temperature</dt><dd>${p.reports ? `${esc(rangeText(p))}<small>sent on its own, ${p.bits} bits</small>` : "Skipped"}</dd>`}</dl></div>`;
+    return top + ifeelNote(p.reports ? `<b>It works.</b> The room temperature is sent on its own. ${esc(rangeText(p))}.` : c?.room ? "<b>The command is decoded, with iFeel and the room temperature.</b> They are sent together. The mode, set temperature and fan speed are read from the room&rsquo;s A/C and sent along with each room temperature." : "<b>The command is decoded.</b> Without the room temperature this remote can&rsquo;t be used for iFeel. You can send its commands from its page.")
+      + (c ? sect("Check", "press any button on the remote") + `<div class="card"><div id="heard"></div><p class="hint" style="margin:0">This should say what the remote shows.</p></div>` : "")
+      + (p.reports ? sect("Try the room temperature", "optional") + `<div class="card">${field("rl-emitter", "IR emitter", select("rl-emitter", "r.l", "emitter", d.emitters.map(e => [e.entity_id, e.name]), f.emitter || d.emitters[0]?.entity_id, d.emitters.length ? "" : "No emitter"))}
+        <label class="l" for="rl-try">Room temperature</label><div class="sendrow">${numberField("rl-try", "r.l", "try", f.try ?? "30", IFEEL_TEMP, "temperature to send")}${btn("learn-try", "Send", { off:!d.emitters.length })}</div>
+        <p class="hint">With iFeel on in the A/C. While it heats, 30 °C should make it stop; while it cools, 18 °C should.</p></div>` : "")
+      + (c ? sect("Try the full command", "optional") + `<div class="card">${commandForm(c, "learn-try-command")}</div>` : "")
+      + sect("Save") + `<div class="card">${nameField("rl-name", "r.l", f.name || "", "Name", "Type a name to save the remote, for example the A/C&rsquo;s brand and model.", "TCL Elite")}<div class="btns"><button type="button" class="btn primary" id="rl-go" data-act="learn-save">Save the remote</button>${go(c ? "options" : "room", "Back", "ghost")}</div></div>`
+      + (c ? decoded(c) : "");
+  }
+  // What the receiver hears, live.
+  function heardHtml(l){
+    const when = l.last_heard ? ifeelAgo(new Date(l.last_heard)).toLowerCase() : "", known = l.command && ["options", "done"].includes(l.step);
+    const text = !l.heard ? "Listening. Nothing heard yet." : !l.readable ? `Heard ${l.heard} signal${l.heard > 1 ? "s" : ""}, but none can be read. Hold the remote closer and point it at the receiver.`
+      : l.heard_set != null ? `Heard: set to <b>${deg(l.heard_set)}</b>.`
+      : l.read ? `<b>${esc(readText(l.read, l.command))}</b>` : l.heard_skipped_ifeel ? "<b>iFeel is on.</b> You skipped iFeel, so this isn&rsquo;t a part of what was learned. Turn it off on the remote and press again." : known ? "Heard something that isn&rsquo;t known yet, such as a new mode or fan speed." : `Heard ${l.readable} signal${l.readable > 1 ? "s" : ""}, the last ${when}.`;
+    return `<div class="heard" data-st="${l.readable && (l.read || !known || l.step === "options") ? "on" : l.heard ? "bad" : ""}"><i></i><span>${text}</span>${l.heard ? `<button type="button" class="link" data-act="learn-do" data-do="clear">Forget</button>` : ""}</div>`
+      + (l.known ? ifeelNote(`This is already known: <b>${esc(l.known.name)}</b>, reporting ${deg(l.known.temperature)}. To send it room temperatures you don&rsquo;t need to learn this remote: choose it on the thermostat&rsquo;s iFeel tab.`) : "");
+  }
+  // Everything the step's button needs is there.
+  function ready(l){
+    const f = R.form;
+    if (!l?.step) return !!(f.mode && f.fan);
+    if (l.step === "done") return !!(f.name || "").trim();
+    return !!l.readable && (l.step === "options" ? !!(f.mode && f.fan) : l.reads_set || val(f.set) !== null);
+  }
+
+  /* ---- what the Settings screen calls ---- */
+  const html = () => ({ remote:remoteHtml, import:importHtml, learn:learnHtml })[R.view?.kind]?.() ?? listHtml();
+  const open = () => S.view === "settings" && S.stab === "remotes";
+  // Buttons and what is heard, without a redraw.
+  function update(){
+    const v = R.view; if (!v) return;
+    if (v.kind === "import") { const b = $("#r-go"); if (b) b.disabled = S.busy || !R.draft.data.trim(); }
+    if (v.kind === "remote") { const b = $("#r-save"), c = changes(); if (b) b.disabled = S.busy || !c || !R.draft.name.trim(); }
+    if (v.kind === "learn") {
+      const l = R.learn, h = $("#heard"), b = $("#rl-go");
+      if (h && l) { const t = heardHtml(l); if (h._html !== t) { h.innerHTML = t; h._html = t; } }
+      if (b) b.disabled = S.busy || !ready(l);
+    }
+  }
+  function show(view){
+    R.view = view; R.draft = remoteDraft(view?.kind === "remote" ? remote(view.id) : null); R.cmd = {}; S.error = null;
+    render(); toTop(); $("#r-title")?.focus({ preventScroll:true });
+  }
+  // After the state was read again: leave a remote that is gone, and follow a session started elsewhere.
+  async function loaded(keep){
+    if (R.view?.kind === "remote") { const r = remote(R.view.id); if (!r) R.view = null; else if (!keep) R.draft = remoteDraft(r); }
+    if (D().learning && !R.learn) { try { R.learn = await api("GET", IFEEL_API + "learn"); defaults(); } catch (_) { /* the next load tries again */ } }
+    if (!D().learning) R.learn = null;
+  }
+  // Run a request with the buttons held; show its error on the page.
+  async function run(fn){
+    if (S.busy) return false;
+    S.busy = true; S.error = null; update();
+    let ok = true;
+    try { await fn(); } catch (e) { S.error = errMsg(e); ok = false; }
+    S.busy = false; render();
+    if (!ok) toTop();
+    return ok;
+  }
+  let polling = false;
+  async function poll(){
+    if (polling || S.busy || !open() || R.view?.kind !== "learn" || !R.learn?.step) return;
+    polling = true;
+    try {
+      const l = await api("GET", IFEEL_API + "learn"), was = R.learn;
+      if (!S.busy && R.view?.kind === "learn" && R.learn === was) {
+        R.learn = l;
+        if (!l.step) { R.learn = null; S.data.ifeel.learning = false; S.error = "The learning session has ended. Start again."; render(); }
+        // Moved on in another window: draw the new step. Otherwise only what is heard.
+        else if (["step", "problem", "suspect", "presses"].some(k => JSON.stringify(l[k]) !== JSON.stringify(was[k]))) { defaults(); render(); }
+        else if (open()) update();
+      }
+    } catch (_) { /* offline for a moment: the next poll tries again */ }
+    polling = false;
+  }
+  const learnDo = (action, body = {}) => run(async () => { R.learn = await api("POST", IFEEL_API + "learn/" + action, body); });
+  // The same, when it changes the presses or the step: the fields start again.
+  const learnMove = async (action, body) => { if (await learnDo(action, body)) { defaults(); render(); toTop(); } };
+  const ended = () => { R.learn = null; R.form = {}; R.cmd = {}; };
+  const actions = {
+    "r-list": () => show(null),
+    "r-open": el => show({ kind:"remote", id:el.dataset.id }),
+    "r-import": () => show({ kind:"import" }),
+    "r-learn": () => show({ kind:"learn" }),
+    "r-room": el => { S.tab = "ifeel"; selectThermo(el.dataset.id); },
+    "r-save": async () => {
+      const id = R.view.id, c = changes(); if (!c || !R.draft.name.trim()) return;
+      if (await run(async () => { await api("PATCH", IFEEL_API + "remotes/" + id, c); await load(); R.draft = remoteDraft(remote(id)); })) toast("Remote saved");
+    },
+    "r-ask-delete": () => {
+      const users = usersOf(R.view.id);
+      if (users.length) { S.error = `It is used by ${users.map(t => t.title).join(", ")}. Choose another remote there first.`; render(); toTop(); } else openSheet({ type:"r-delete" });
+    },
+    "r-do-delete": async () => {
+      const id = R.view.id; S.sheet = null;
+      if (await run(async () => { await api("DELETE", IFEEL_API + "remotes/" + id); R.view = null; await load(); })) toast("Remote deleted");
+    },
+    "r-do-import": async () => {
+      const b = { data:R.draft.data, name:R.draft.name.trim() }; let id;
+      if (await run(async () => { id = (await api("POST", IFEEL_API + "remotes", b)).id; await load(); })) { show({ kind:"remote", id }); toast("Remote imported"); }
+    },
+    "r-send": async () => { const id = R.view.id, b = commandBody(); if (await run(() => api("POST", `${IFEEL_API}remotes/${id}/send`, b))) toast("Command sent"); },
+    "r-copy": async el => {
+      const t = $("#" + el.dataset.from); let ok = false;
+      // The clipboard API needs https; Home Assistant often runs without.
+      try { await navigator.clipboard.writeText(t.value); ok = true; } catch (_) { t.select(); try { ok = document.execCommand("copy"); } catch (_e) { /* left selected */ } }
+      toast(ok ? "Copied" : "Selected: copy it with your keyboard");
+    },
+    "learn-start": () => run(async () => {
+      const { mode, fan } = R.form, receiver = $("#rl-receiver").value;
+      R.learn = await api("POST", IFEEL_API + "learn", { receiver, mode, fan }); R.form = {}; R.cmd = {}; S.data.ifeel.learning = true; defaults();
+    }),
+    "learn-capture": () => {
+      const f = R.form, l = R.learn, step = l.step;
+      return learnMove("capture", { step, ...(step === "options" ? { mode:f.mode, fan:f.fan } : { ...(l.reads_set ? {} : { set:val(f.set) }), ...(step === "set" ? {} : { room:val(f.room) }) }) });
+    },
+    "learn-forget": el => learnMove("forget", { id:Number(el.dataset.id) }),
+    "learn-go": el => learnMove("go", { step:el.dataset.step }),
+    "learn-do": el => el.dataset.do === "clear" ? learnDo("clear") : learnMove(el.dataset.do),
+    "learn-try": async () => { const t = val($("#rl-try").value); if (await learnDo("try", { emitter:$("#rl-emitter").value, temperature:t })) toast(`Sent ${deg(t)}`); },
+    "learn-try-command": async () => { if (await learnDo("try_command", commandBody())) toast("Command sent"); },
+    "learn-save": async () => {
+      let id; const forRoom = usable(R.learn.profile);
+      if (await run(async () => { id = (await api("POST", IFEEL_API + "learn/save", { name:R.form.name.trim() })).id; ended(); await load(); })) {
+        show({ kind:"remote", id }); toast(forRoom ? "Saved. Choose it on a thermostat\u2019s iFeel tab" : "Remote saved");
+      }
+    },
+    "learn-captures": async () => { let c; if (await run(async () => { c = (await api("POST", IFEEL_API + "learn/captures", {})).captures; })) openSheet({ type:"r-captures", data:JSON.stringify(c) }); },
+    "learn-ask-end": () => openSheet({ type:"r-end" }),
+    "learn-end": async () => { S.sheet = null; await run(async () => { await api("DELETE", IFEEL_API + "learn"); ended(); S.data.ifeel.learning = false; }); },
+  };
+  // A confirmation or the captured data, as [title, body, footer].
+  const sheet = s => ({
+    "r-delete": () => [`Delete ${remote(R.view?.id)?.name || "this remote"}?`, "<p>To use it again you would have to learn or import it.</p>", `<button class="btn" data-act="sheet-close">Keep it</button><button class="btn danger solid" data-act="r-do-delete">Delete remote</button>`],
+    "r-end": () => ["End learning?", "<p>What you captured so far is lost.</p>", `<button class="btn" data-act="sheet-close">Go on</button><button class="btn danger solid" data-act="learn-end">End learning</button>`],
+    "r-captures": () => ["Captured data", `<p class="hint" style="margin:0 0 8px">Copy this into a bug report.</p><textarea class="in mono" id="capt" rows="8" readonly>${esc(s.data)}</textarea>`, `<button class="btn" data-act="sheet-close">Close</button><button class="btn primary" data-act="r-copy" data-from="capt">${svg(P.copy)}Copy</button>`],
+  })[s.type]?.();
+  function bind(group, key, v){ ({ d:R.draft, l:R.form, c:R.cmd })[group][key] = v; update(); }
+  // Enter in a learning field presses its button.
+  root.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches?.("#rl-set,#rl-room,#rl-name")) { const b = $("#rl-go"); if (b && !b.disabled) b.click(); } });
+  return { html, update, changes, loaded, poll, actions, sheet, bind,
+    // Something is being filled in: a background refresh waits.
+    busy: () => open() && (!!changes() || ["import", "learn"].includes(R.view?.kind)),
+    // One level up, from a remote to the list; false when the list is shown already.
+    up: () => { if (!open() || !R.view) return false; show(null); return true; },
+    openList: learn => { R.view = learn ? { kind:"learn" } : null; R.draft = remoteDraft(null); } };
+})();
+
 // Redraw everything. The page stays where it was and the control that had
 // focus gets it back; code that means to move the page calls toTop or scrollTo after.
 function render(){
   const a = root.activeElement, sel = focusSel(a);
+  const tabsX = $("#dhead .tabs")?.scrollLeft || 0;
   keepScroll(() => {
     renderRail(); renderDetail(); renderSheet(); applyScreen(); syncSpins();
+    // The tab bar stays where it was too, with the current tab in view.
+    const bar = $("#dhead .tabs"), on = bar?.querySelector('[aria-selected="true"]');
+    if (on) { const x = on.offsetLeft - bar.offsetLeft; bar.scrollLeft = Math.min(x, Math.max(tabsX, x + on.offsetWidth - bar.clientWidth)); }
     $("#app").dataset.busy = S.busy ? "1" : "0";
     if (sel && root.activeElement !== a && !(a && a.isConnected)) root.querySelector(sel)?.focus({ preventScroll:true });
   });
@@ -1869,7 +2373,9 @@ function renderDetail(){
       <button type="button" class="btn danger" data-act="delete">${svg(P.trash)}Delete thermostat</button></div>
     <div class="field" style="margin:14px 0 0">${helpLabel("f-ac_control", "A/C control", "ac_control")}
       <select class="in" id="f-ac_control" data-bind="acctl">${AC_CONTROLS.map(([v, l]) => `<option value="${v}" ${d.options.ac_control === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
-      <p class="hint" id="h-ac_control"></p></div></div>`;
+      <p class="hint" id="h-ac_control"></p></div>
+    <div id="ifeelRow" style="margin:14px 0 0"><label class="cbrow" for="f-ifeel_enabled"><input type="checkbox" id="f-ifeel_enabled" data-bind="ifeel" ${d.options.ifeel_enabled ? "checked" : ""}>
+      <span class="rtxt"><span class="rname">iFeel</span><span class="rsub" id="h-ifeel_enabled"></span></span></label></div></div>`;
   panels.general = g;
 
   // Inputs: everything but the master switch, which is on General.
@@ -1900,6 +2406,32 @@ function renderDetail(){
     ${paramRow("trv_offset", "radiator", "Radiator valve offset (°C)", "decimal", "trv_offset", "heat")}
     ${paramRow("ac_restart_delay", "sync", "A/C restart delay (min)", "numeric", "ac_restart_delay")}
     ${paramRow("ac_min_run", "timer", "A/C minimum run time (min)", "numeric", "ac_min_run")}</ul>`;
+
+  // iFeel: what the A/C is told, live, and how it follows from the room's temperature.
+  const feedback = (key, label) => `<div class="field" style="margin:0"><label class="l" for="f-${key}">${label}</label>
+      <select class="in" id="f-${key}" data-bind="opt" data-key="${key}">${FEEDBACKS.map(([v, l]) => `<option value="${v}" ${d.options[key] === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>`;
+  const ifeelChoice = (key, icon, name) => `<li class="row">${rowHead(icon, name, key, { forId:"f-" + key })}
+      <select class="in" id="f-${key}" data-bind="opt" data-key="${key}">${ifeelOptions(key, d.options[key])}</select><p class="hint" id="h-${key}"></p></li>`;
+  panels.ifeel = `<div class="sechead"><h3>iFeel now</h3></div><div class="card" id="ifeelLive">${ifeelLiveHtml(t)}</div>
+    <div class="sechead"><h3>Sent through</h3></div><ul class="rows" role="list">
+    ${ifeelChoice("ifeel_remote", "remote", "Remote")}
+    ${ifeelChoice("ifeel_emitter", "signal", "IR emitter")}
+    ${inputRow(INPUTS.find(i => i.key === "ifeel_confirm"))}
+    ${paramRow("ifeel_interval", "timer", "Repeat every (minutes)", "numeric", "ifeel_interval")}</ul>
+    <div class="sechead"><h3>Test</h3>${helpBtn("ifeel_test")}<span class="rsub">sends a temperature by hand</span></div><div class="card"><div class="sendrow">
+      ${spin(`<input class="in" id="f-ifeel_test" type="number" inputmode="decimal" data-bind="ifeeltest" min="${IFEEL_TEMP.min}" max="${IFEEL_TEMP.max}" step="${IFEEL_TEMP.step}" value="${esc(S.ifeelTest ?? "30")}" aria-label="Test temperature">`, "test temperature")}
+      <button type="button" class="btn tonal" data-act="ifeel-test">Send</button><button type="button" class="btn" data-act="ifeel-test-stop">Stop sending</button></div>
+      <p class="hint" id="h-ifeel_test"></p></div>
+    <div class="sechead"><h3>Feedback</h3>${helpBtn("ifeel")}</div><div class="card"><div class="grid2">${feedback("ifeel_heat_feedback", "While heating")}${feedback("ifeel_cool_feedback", "While cooling")}</div>
+      <p class="hint" id="ifeelHint" style="margin:12px 0 0"></p></div>
+    <ul class="rows" role="list">
+    ${paramRow("ifeel_start", "heat", "Start this far short of the target (°C)", "decimal", "ifeel_start", "heat")}
+    ${paramRow("ifeel_reduce", "band", "Reduce power this far short of the target (°C)", "decimal", "ifeel_reduce")}
+    ${paramRow("ifeel_stop", "power", "Stop this far past the target (°C)", "decimal", "ifeel_stop")}
+    ${paramRow("ifeel_correction", "thermo", "Room sensor correction (°C)", "decimal", "ifeel_correction")}</ul>
+    <div class="sechead"><h3>Advanced</h3><span class="rsub">how the A/C itself behaves</span></div><ul class="rows" role="list">
+    ${paramRow("ifeel_ac_start", "fan", "The A/C starts this far from its setpoint (°C)", "numeric", "ifeel_ac")}
+    ${paramRow("ifeel_ac_stop", "fan", "The A/C stops this far past its setpoint (°C)", "numeric", "ifeel_ac")}</ul>`;
 
   // Weekly Schedule and Override Calendar: the global schedule, or this thermostat's own (which then takes precedence).
   panels.week = `<div class="sechead"><h3>Schedule</h3></div><div class="card"><label class="cbrow" for="f-custom">
@@ -1977,15 +2509,16 @@ function showTab(id, focus){
   toTop();
 }
 // The week schedule needs the full width; everything else reads better narrow.
-const isWideBody = () => (S.view === "settings" && S.stab !== "general") || (S.view === "thermo" && !!S.draft?.custom && (S.tab === "week" || S.tab === "overrides"));
+const isWideBody = () => (S.view === "settings" && !["general", "remotes"].includes(S.stab)) || (S.view === "thermo" && !!S.draft?.custom && (S.tab === "week" || S.tab === "overrides"));
 // Which tab shows the field with error key `k`.
 function tabOfError(k){
   if (k === "name") return null; // in the title, on every tab
   if (k === "devices" || k === "master_entity" || k === "away_delay") return "general";
-  if (k in PARAMS) return "hysteresis";
+  if (k in PARAMS) return PARAMS[k].tab || "hysteresis";
   if (k.startsWith("trv_")) return "inputs";
+  if (IFEEL_CHOICES.includes(k)) return "ifeel";
   const i = INPUTS.find(x => x.key === k);
-  return i?.measure ? i.group : "inputs";
+  return i?.measure ? i.group : i?.tab || "inputs";
 }
 
 /* ---------- collapsible sections ---------- */
@@ -2033,7 +2566,7 @@ function renderSettings(head, body, backBtn){
   const d = S.sdraft || (S.sdraft = newSettingsDraft());
   if (!SET_TABS.some(tb => tb.id === S.stab)) S.stab = "general";
   head.innerHTML = `<div class="dtop">${backBtn}<div class="dtitle"><h2 id="dtitle" tabindex="-1">Settings</h2>
-      <p>Defaults and the heating schedule</p></div></div>
+      <p>Defaults, the heating schedule and the iFeel remotes</p></div></div>
     <div class="dact"><button class="btn" data-act="open-integration">${svg(P.open)}Integration</button></div>
     ${tabBar(SET_TABS, S.stab, "Settings", () => false)}`;
   let h = "";
@@ -2081,12 +2614,14 @@ function renderSettings(head, body, backBtn){
   panels.week = d.schedule ? sch.html() : "";
   panels.overrides = d.schedule ? sch.ovHtml() : "";
   panels.profiles = d.schedule ? sch.profilesHtml() : "";
+  panels.remotes = ifr.html();
   h += SET_TABS.map(tb => `<div class="tabpanel" role="tabpanel" id="tp-${tb.id}" aria-labelledby="tab-${tb.id}" ${S.stab === tb.id ? "" : "hidden"}>${panels[tb.id]}</div>`).join("");
   h += `<div id="saveRoot"></div>`;
   body.innerHTML = h;
   foldable(body, "settings");
   sch.mounted();
   updateSettingsUi();
+  ifr.update();
 }
 // Refresh the hint, live chip and save bar without re-rendering the form.
 function updateSettingsUi(){
@@ -2306,11 +2841,17 @@ function helpVals(){
   const o = S.draft?.options || {}, s = S.sdraft || {};
   const pick = (v, def) => { const n = num(v); return n === null ? def : n; };
   const tg = num(climateOf(cur())?.attributes?.temperature);
+  const target = S.view === "thermo" && tg !== null ? tg : 21, rd = S.view === "thermo" ? pick(climateOf(cur())?.attributes?.current_temperature, target - 0.4) : target - 0.4;
+  const corr = pick(o.ifeel_correction, 0), remote = ifeelRemote(o.ifeel_remote);
   return {
-    target: S.view === "thermo" && tg !== null ? tg : 21,
+    target,
+    // iFeel: the reading, and the room used for it, within the slider's range.
+    read:rd, ifCorr:corr, room: Math.min(target + 2, Math.max(target - 2, rd + corr)), ifKind: remote ? (remote.reports ? "own" : "full") : "",
+    ifAcStart: pick(o.ifeel_ac_start, PARAMS.ifeel_ac_start.def), ifAcStop: pick(o.ifeel_ac_stop, PARAMS.ifeel_ac_stop.def), ifEvery: pick(o.ifeel_interval, PARAMS.ifeel_interval.def),
+    ifStep: remote?.step || 1, ifAcStep: pick(st(o.ac_entity)?.attributes?.target_temp_step, 0) || 1,
     dev: pick(o.deviation, PARAMS.deviation.def), grace: pick(o.window_grace, PARAMS.window_grace.def),
     off: pick(o.cool_offset, PARAMS.cool_offset.def), restart: pick(o.ac_restart_delay, PARAMS.ac_restart_delay.def),
-    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
+    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), ifStart: pick(o.ifeel_start, PARAMS.ifeel_start.def), ifReduce: pick(o.ifeel_reduce, PARAMS.ifeel_reduce.def), ifStop: pick(o.ifeel_stop, PARAMS.ifeel_stop.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
     avgDays: pick(s.outdoor_average_days ?? settings().outdoor_average_days, OUT_AVG.def), heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
     cmdDelay: pick(s.ac_command_delay ?? settings().ac_command_delay, AC_DELAY.def), startup: pick(s.ac_startup_delay ?? settings().ac_startup_delay, AC_STARTUP.def),
   };
@@ -2451,22 +2992,137 @@ function trvFlowSvg(target, off){
     ${arrow(154, 128, 220, 128)}${txt(187, 121, "no", "--text2", 600, 11.5)}</svg>`;
 }
 // The valve offset: a valve measures next to its radiator, warmer than the room.
-function trvOffsetSvg(target, off){
+function trvOffsetSvg(target, off, [from, to] = ["room target", "valve setpoint"]){
   const W = 420, H = 120, L = 20, R = W - 20, set = target + off, vmin = Math.min(target, set) - 2, vmax = Math.max(target, set) + 2;
   const x = v => L + (v - vmin) / (vmax - vmin) * (R - L);
+  // Two marks close together: each label on its own side.
+  const near = Math.abs(x(set) - x(target)) < 110, side = v => !near || set === target ? "middle" : v === Math.min(set, target) ? "end" : "start";
   const mark = (v, c, top, bottom) => `<line x1="${x(v)}" x2="${x(v)}" y1="44" y2="76" style="stroke:var(${c})" stroke-width="2.5"/>`
-    + `<text x="${x(v)}" y="34" font-size="13" font-weight="600" text-anchor="middle" ${sv(c)}>${top}</text>`
-    + `<text x="${x(v)}" y="94" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${bottom}</text>`;
+    + `<text x="${x(v)}" y="34" font-size="13" font-weight="600" text-anchor="${side(v)}" ${sv(c)}>${top}</text>`
+    + `<text x="${x(v)}" y="94" font-size="12.5" text-anchor="${side(v)}" ${sv("--text2")}>${bottom}</text>`;
   const same = Math.abs(off) < 0.05;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Room target ${f1(target)} °C, valve setpoint ${f1(set)} °C">
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${capFirst(from)} ${f1(target)} °C, ${to} ${f1(set)} °C">
     <rect x="${L}" y="52" width="${R - L}" height="16" rx="8" ${sv("--ct-soft2")}/>
     ${same ? "" : `<rect x="${x(Math.min(target, set))}" y="52" width="${Math.abs(x(set) - x(target))}" height="16" ${sv("--ct-heat", ";opacity:.45")}/>`}
     ${same ? mark(target, "--ct-heat-text", "target = valve setpoint", `${f1(target)} °C`)
-      : mark(target, "--text", "room target", `${f1(target)} °C`) + mark(set, "--ct-heat-text", "valve setpoint", `${f1(set)} °C`)}
+      : mark(target, "--text", from, `${f1(target)} °C`) + mark(set, "--ct-heat-text", to, `${f1(set)} °C`)}
     <text x="${R}" y="${H - 4}" font-size="12.5" text-anchor="end" ${sv("--text2")}>temperature →</text></svg>`;
+}
+/* ---- iFeel ---- */
+// What a heating A/C is told for a room at `room` °C, and what that makes it do: the same rules as ifeel.py.
+function ifeelTold(room, v, exact){
+  const sp = Math.round(v.target / v.ifAcStep) * v.ifAcStep, past = Math.round((room - v.target) * 100) / 100, cap = x => Math.max(-5, Math.min(5, x));
+  const to = (x, how) => Math.round(Math[how](Math.round(x / v.ifStep * 1e6) / 1e6) * v.ifStep * 100) / 100, near = x => to(x + v.ifStep / 2, "floor");
+  if (exact) return [near(sp + cap(past)), "exact"];
+  if (past <= -v.ifStart) return [to(sp + cap(Math.min(-v.ifAcStart, past)), "floor"), "start"];
+  if (past <= -Math.min(v.ifReduce, v.ifStart)) return [to(sp - Math.max(0, Math.min(1, v.ifAcStart - v.ifStep)), "ceil"), "more"];
+  if (past >= v.ifStop) return [to(sp + cap(Math.max(v.ifAcStop, past)), "ceil"), "stop"];
+  return [near(sp), "hold"];
+}
+const IFEEL_DOES = { start:"The A/C heats hard", more:"It keeps its power up", hold:"It eases off", stop:"It stops" };
+// The four zones around the target on one temperature scale: [from, to, color, opacity]. Mirrored while cooling.
+function ifeelZones(v, lo, hi){
+  const s = v.cooling ? -1 : 1, c = v.cooling ? "--ct-cool" : "--ct-heat", red = Math.min(v.ifReduce, v.ifStart);
+  const at = [-99, -v.ifStart, -red, v.ifStop, 99].map(d => Math.min(hi, Math.max(lo, v.target + s * d)));
+  return [[c, .8], [c, .42], ["--ct-ok", .3], ["--text2", .35]].map(([col, op], i) => [Math.min(at[i], at[i + 1]), Math.max(at[i], at[i + 1]), col, op]);
+}
+// The zones as a bar, with the room on it. `nums`: numbers in the zones; `told`: what the A/C is told.
+function ifeelScaleSvg(v, room, { nums = false, told = null } = {}){
+  const W = 420, L = 12, R = W - 12, span = Math.max(v.ifStart, v.ifStop) * 2 + 0.2, lo = v.target - span, hi = v.target + span, top = told === null ? 30 : 50, H = top + 62;
+  const x = t => L + (Math.min(hi, Math.max(lo, t)) - lo) / (hi - lo) * (R - L), zones = ifeelZones(v, lo, hi);
+  const rx = x(room), mid = Math.min(R - 62, Math.max(L + 62, rx)), id = `ifz${nums ? 1 : 0}`;
+  // Labels below: the target first, then those that don't touch one that is there.
+  const put = [], label = t => { const p = x(t); if (put.some(q => Math.abs(q - p) < 40)) return ""; put.push(p); return `<text x="${p.toFixed(1)}" y="${top + 40}" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${f1(t)}</text>`; };
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Target ${f1(v.target)} °C, room ${f1(room)} °C${told === null ? "" : `, the A/C is told ${f1(told)} °C`}">
+    <clipPath id="${id}"><rect x="${L}" y="${top}" width="${R - L}" height="22" rx="11"/></clipPath>
+    <g clip-path="url(#${id})">${zones.map(([a, b, c, op]) => `<rect x="${x(a).toFixed(1)}" y="${top}" width="${(x(b) - x(a)).toFixed(1)}" height="22" ${sv(c, `;opacity:${op}`)}/>`).join("")}</g>
+    ${nums ? zones.map(([a, b], i) => x(b) - x(a) < 14 ? "" : `<text x="${((x(a) + x(b)) / 2).toFixed(1)}" y="${top + 16}" font-size="13" font-weight="700" text-anchor="middle" ${sv("--text")}>${i + 1}</text>`).join("") : ""}
+    <line x1="${x(v.target)}" x2="${x(v.target)}" y1="${top - 4}" y2="${top + 26}" style="stroke:var(--text)" stroke-width="2"/>
+    ${label(v.target)}${zones.slice(0, 3).map(z => label(v.cooling ? z[0] : z[1])).join("")}
+    <path d="M${(rx - 6).toFixed(1)} ${top - 12}h12l-6 9z" ${sv("--accent")}/><text x="${mid.toFixed(1)}" y="${top - 17}" font-size="13" font-weight="600" text-anchor="middle" ${sv("--accent")}>room ${f1(room)} °C</text>
+    ${told === null ? "" : `<text x="${mid.toFixed(1)}" y="${top - 35}" font-size="13" font-weight="600" text-anchor="middle" ${sv("--text")}>told ${f1(told)} °C</text>`}
+    <text x="${L}" y="${H - 3}" font-size="12.5" ${sv("--text2")}>target ${f1(v.target)} °C</text><text x="${R}" y="${H - 3}" font-size="12.5" text-anchor="end" ${sv("--text2")}>room temperature →</text></svg>`;
+}
+// What the slider on the feedback help shows: a room temperature, and what it leads to.
+function ifeelTryHtml(v, room){
+  const [told, does] = ifeelTold(room, v);
+  return `${ifeelScaleSvg({ ...v, cooling:false }, room, { nums:true, told })}<p class="hcap"><b>${IFEEL_DOES[does]}.</b> Exact would tell it ${f1(ifeelTold(room, v, true)[0])} °C.</p>`;
+}
+// The room over time with the zones behind it, and what the A/C does. `hl`: the threshold this help is about.
+function ifeelTimeSvg(v, hl){
+  const W = 420, H = 246, L = 46, R = W - 92, T = 10, B = 176, sy = 202, span = Math.max(v.ifStart, v.ifStop, 0.35) * 1.75, lo = v.target - span, hi = v.target + span;
+  const y = t => T + (hi - t) / (hi - lo) * (B - T), X = i => L + i / 240 * (R - L), red = Math.min(v.ifReduce, v.ifStart);
+  let t = v.target - v.ifStart * 1.35, on = false; const pts = [], runs = [];
+  for (let i = 0; i <= 240; i++) {
+    const past = t - v.target; if (past <= -v.ifStart) on = true; else if (past >= v.ifStop) on = false;
+    const does = !on ? "off" : past <= -red ? "hard" : "ease", last = runs.at(-1);
+    if (last?.does === does) last.b = i; else runs.push({ does, a:i, b:i });
+    pts.push(`${X(i).toFixed(1)},${y(t).toFixed(1)}`);
+    t += span * (does === "hard" ? 0.032 : does === "ease" ? 0.017 : -0.02);
+  }
+  const lines = [["ifStart", v.target - v.ifStart, "--ct-heat-text", "start"], ["ifReduce", v.target - red, "--ct-heat-text", "reduce power"], ["ifStop", v.target + v.ifStop, "--text2", "stop"]].sort((a, b) => (b[0] === hl) - (a[0] === hl));
+  const put = [], free = p => put.every(q => Math.abs(q - p) > 13) && !!put.push(p);
+  const line = ([k, at, c, name]) => { const me = k === hl, p = y(at);
+    return `<line x1="${L}" x2="${R}" y1="${p}" y2="${p}" style="stroke:var(${c})" stroke-width="${me ? 2.6 : 1.2}"${me ? "" : ' stroke-dasharray="4 4"'}/>`
+      + (free(p) ? `<text x="${L - 6}" y="${p + 4}" font-size="12.5" font-weight="${me ? 700 : 400}" text-anchor="end" ${sv(c)}>${f1(at)}</text><text x="${R + 6}" y="${p + 4}" font-size="12.5" font-weight="${me ? 700 : 400}" ${sv(c)}>${name}</text>` : ""); };
+  const bars = { hard:1, ease:.5 };
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="The room warms up and cools down between ${f1(v.target - v.ifStart)} and ${f1(v.target + v.ifStop)} °C">
+    ${ifeelZones({ ...v, cooling:false }, lo, hi).map(([a, b, c, op]) => `<rect x="${L}" y="${y(b).toFixed(1)}" width="${R - L}" height="${(y(a) - y(b)).toFixed(1)}" ${sv(c, `;opacity:${(op * .4).toFixed(2)}`)}/>`).join("")}
+    ${lines.map(line).join("")}
+    <line x1="${L}" x2="${R}" y1="${y(v.target)}" y2="${y(v.target)}" style="stroke:var(--text2)" stroke-width="1"/>${free(y(v.target)) ? `<text x="${L - 6}" y="${y(v.target) + 4}" font-size="12.5" text-anchor="end" ${sv("--text2")}>${f1(v.target)}</text><text x="${R + 6}" y="${y(v.target) + 4}" font-size="12.5" ${sv("--text2")}>target</text>` : ""}
+    <polyline points="${pts.join(" ")}" fill="none" style="stroke:var(--text)" stroke-width="2.2" stroke-linejoin="round"/>
+    <text x="${L}" y="${sy - 6}" font-size="12.5" ${sv("--text2")}>A/C power</text><rect x="${L}" y="${sy}" width="${R - L}" height="16" rx="4" ${sv("--line")}/>
+    ${runs.filter(r => bars[r.does]).map(r => { const h = r.does === "hard" ? 16 : 8; return `<rect x="${X(r.a).toFixed(1)}" y="${sy + 16 - h}" width="${Math.max(2, X(Math.min(240, r.b + 1)) - X(r.a)).toFixed(1)}" height="${h}" rx="2" ${sv("--ct-heat", `;opacity:${bars[r.does]}`)}/>`; }).join("")}
+    <text x="${L}" y="${H - 6}" font-size="12.5" ${sv("--text2")}>tall: hard · low: easing off · empty: stopped</text><text x="${W - 8}" y="${H - 6}" font-size="12.5" text-anchor="end" ${sv("--text2")}>time →</text></svg>`;
+}
+// Where an A/C starts and stops: one bar per way, on a shared scale.
+function ifeelSwingSvg(rows, at, atLabel){
+  const W = 420, L = 64, R = W - 26, lh = 48, H = rows.length * lh + 30, lo = Math.min(...rows.map(r => r.lo)) - 0.3, hi = Math.max(...rows.map(r => r.hi)) + 0.3, x = t => L + (t - lo) / (hi - lo) * (R - L);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${rows.map(r => `${r.n}: from ${f1(r.lo)} to ${f1(r.hi)} °C`).join("; ")}">
+    <line x1="${x(at)}" x2="${x(at)}" y1="2" y2="${H - 18}" style="stroke:var(--text)" stroke-width="1.6" stroke-dasharray="4 3"/>
+    ${rows.map((r, i) => { const y = 8 + i * lh; return `<text x="${L - 10}" y="${y + 17}" font-size="13" font-weight="600" text-anchor="end" ${sv("--text")}>${r.n}</text>
+      <rect x="${L}" y="${y + 8}" width="${R - L}" height="8" rx="4" ${sv("--ct-soft2")}/><rect x="${x(r.lo).toFixed(1)}" y="${y}" width="${(x(r.hi) - x(r.lo)).toFixed(1)}" height="24" rx="6" ${sv(r.c, `;opacity:${r.o}`)}/>
+      <text x="${x(r.lo).toFixed(1)}" y="${y + 38}" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${r.l || ""}${f1(r.lo)}</text><text x="${x(r.hi).toFixed(1)}" y="${y + 38}" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${r.h || ""}${f1(r.hi)}</text>`; }).join("")}
+    <text x="${x(at)}" y="${H - 4}" font-size="12.5" font-weight="600" text-anchor="middle" ${sv("--text")}>${atLabel} ${f1(at)} °C</text></svg>`;
+}
+// Small pictures: an A/C unit and an IR emitter.
+const acPic = (x, y, label, c = "--ct-soft2") => `<rect x="${x}" y="${y}" width="104" height="34" rx="8" style="fill:var(${c});stroke:var(--text2)" stroke-width="1.4"/><path d="M${x + 14} ${y + 25}h76" style="stroke:var(--text2)" stroke-width="2.4" stroke-linecap="round"/><text x="${x + 52}" y="${y + 17}" font-size="12.5" font-weight="600" text-anchor="middle" ${sv("--text")}>${label}</text>`;
+const emitterPic = (x, y) => `<rect x="${x}" y="${y}" width="30" height="38" rx="8" ${sv("--accent")}/><circle cx="${x + 15}" cy="${y + 13}" r="5" ${sv("--surface")}/><path d="M${x + 9} ${y + 27}h12" style="stroke:var(--surface)" stroke-width="2.4" stroke-linecap="round"/>`;
+// Why iFeel: the unit sits in the warm air under the ceiling, the sensor where you are.
+function ifeelRoomSvg(target){
+  const up = target + 3;
+  return `<svg viewBox="0 0 420 196" role="img" aria-label="Under the ceiling, where the A/C measures, it is ${f1(up)} °C; where you sit it is ${f1(target)} °C. The thermostat sends the A/C the second one.">
+    <defs><linearGradient id="ifair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--ct-heat)" stop-opacity=".42"/><stop offset=".6" style="stop-color:var(--ct-heat)" stop-opacity=".06"/><stop offset="1" style="stop-color:var(--ct-cool)" stop-opacity=".16"/></linearGradient>
+      <marker id="ifarr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" ${sv("--accent")}/></marker></defs>
+    <rect x="4" y="4" width="412" height="170" rx="12" style="fill:url(#ifair);stroke:var(--line)" stroke-width="1.4"/>
+    ${acPic(22, 18, "A/C", "--surface")}<text x="138" y="32" font-size="13" font-weight="600" ${sv("--ct-heat-text")}>${f1(up)} °C up here</text><text x="138" y="48" font-size="12.5" ${sv("--text2")}>its own sensor</text>
+    <path d="M30 172v-34a8 8 0 0 1 8-8h6a8 8 0 0 1 8 8v10h62v-10a8 8 0 0 1 8-8h6a8 8 0 0 1 8 8v34z" ${sv("--text2", ";opacity:.35")}/><circle cx="83" cy="112" r="11" ${sv("--text2", ";opacity:.55")}/><path d="M66 148v-10a17 14 0 0 1 34 0v10z" ${sv("--text2", ";opacity:.55")}/>
+    <rect x="166" y="128" width="100" height="36" rx="10" style="fill:var(--surface);stroke:var(--accent)" stroke-width="1.6"/><text x="216" y="143" font-size="12.5" text-anchor="middle" ${sv("--text2")}>room sensor</text><text x="216" y="158" font-size="13" font-weight="700" text-anchor="middle" ${sv("--accent")}>${f1(target)} °C</text>
+    <path d="M266 146H334V122" fill="none" style="stroke:var(--accent)" stroke-width="2" marker-end="url(#ifarr)"/>
+    ${emitterPic(319, 80)}<text x="356" y="97" font-size="12.5" ${sv("--text")}>IR</text><text x="356" y="111" font-size="12.5" ${sv("--text")}>emitter</text>
+    <path d="M316 92 C270 86 200 80 132 56" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round" marker-end="url(#ifarr)"/><text x="236" y="70" font-size="13" font-weight="600" ${sv("--accent")}>told by infrared</text>
+    <text x="210" y="192" font-size="12.5" text-anchor="middle" ${sv("--text2")}>an example, while heating</text></svg>`;
+}
+// A remote's message: the temperature on its own, or inside the full command. `now`: the kind in use.
+function ifeelMessageSvg(now){
+  const row = (y, parts, label, kind) => { let x = 12; const on = now === kind;
+    return `<text x="12" y="${y}" font-size="13" font-weight="600" ${sv(on ? "--accent" : "--text")}>${label}${on ? " · your choice" : ""}</text>` + parts.map(([t, w, hot]) => { const s = `<rect x="${x}" y="${y + 10}" width="${w}" height="30" rx="7" style="fill:var(${hot ? "--ct-heat" : "--text2"});opacity:${hot ? .45 : .2}"/><text x="${x + w / 2}" y="${y + 30}" font-size="12.5" font-weight="600" text-anchor="middle" ${sv("--text")}>${t}</text>`; x += w + 6; return s; }).join(""); };
+  return `<svg viewBox="0 0 420 132" role="img" aria-label="Some remotes send the room temperature on its own, others inside a command with the mode, set temperature and fan speed">
+    ${row(16, [["room 21 °C", 96, true]], "On its own", "own")}${row(82, [["mode", 64], ["set to", 64], ["fan", 56], ["iFeel on", 74], ["room 21 °C", 96, true]], "Inside the full command", "full")}</svg>`;
+}
+function ifeelEmitterSvg(){
+  const half = (x, ok) => `${acPic(x + 46, 10, "A/C")}${emitterPic(x + 83, 112)}
+    ${ok ? [0, 1, 2].map(i => `<path d="M${x + 84 - i * 9} ${100 - i * 16}q${14 + i * 9} ${-12 - i * 3} ${28 + i * 18} 0" fill="none" style="stroke:var(--accent)" stroke-width="2.6" stroke-linecap="round"/>`).join("")
+      : `<path d="M${x + 84} 102q14 -12 28 0" fill="none" style="stroke:var(--accent)" stroke-width="2.6" stroke-linecap="round"/><rect x="${x + 36}" y="70" width="124" height="12" rx="3" ${sv("--text2", ";opacity:.6")}/>`}
+    <circle cx="${x + 24}" cy="130" r="12" ${sv(ok ? "--ct-ok" : "--ct-danger")}/><path d="${ok ? `M${x + 18} 130l4 4 8-8` : `M${x + 19} 125l10 10M${x + 29} 125l-10 10`}" fill="none" style="stroke:#fff" stroke-width="2.4" stroke-linecap="round"/>
+    <text x="${x + 98}" y="170" font-size="12.5" text-anchor="middle" ${sv("--text2")}>${ok ? "a clear view" : "something in the way"}</text>`;
+  return `<svg viewBox="0 0 420 178" role="img" aria-label="The emitter needs a clear view of the A/C; a shelf or a door in between blocks it">${half(4, true)}<line x1="210" x2="210" y1="10" y2="168" style="stroke:var(--line)"/>${half(216, false)}</svg>`;
 }
 const fig = (svg, cap, extra = "") => `<div class="hfig">${svg}${extra}${cap ? `<p class="hcap">${cap}</p>` : ""}</div>`;
 const tip = (t, warn) => `<div class="htip${warn ? " warn" : ""}">${t}</div>`;
+// A threshold's drawing with a slider, to see what another value would do. It changes nothing.
+const ifeelThreshold = (v, key, min, max) => fig(`<div id="hfig">${ifeelTimeSvg(v, key)}</div>`, `With a target of ${f1(v.target)} °C, while heating.`,
+  `<div class="htry"><label for="help-if">Try it</label><input type="range" id="help-if" data-bind="help.if" data-key="${key}" min="${min}" max="${max}" step="0.05" value="${v[key]}"><b id="help-ifv">${f1(v[key])} °C</b></div>`);
 // Each entry: title, and body(v) with v from helpVals() (deviation's slider value in v.try).
 const HELP = {
   deviation: { title:"Deviation (hysteresis)", body: v => `
@@ -2590,6 +3246,82 @@ const HELP = {
     <h4>On/off by room sensor</h4>
     <p>The thermostat switches the A/C on and off by the room sensor and the deviation, like the underfloor heating relay. Use it when the A/C's own sensor reads wrong (high on the wall, in the sun) and the room ends up too warm or too cold.</p>
     ${tip("The restart delay and the minimum run time protect the compressor in both.")}` },
+  ifeel: { title:"iFeel feedback", body: v => `
+    <p>An A/C measures the air at its own unit, high on the wall, which is often warmer than the room. With <b>iFeel</b> it works with a temperature it is told instead.</p>
+    ${fig(ifeelRoomSvg(v.target), "The thermostat works the temperature out every minute and sends it by infrared, like the A/C&rsquo;s own remote does.")}
+    <h4>Tight or Exact</h4>
+    ${fig(ifeelSwingSvg([{ n:"Exact", lo:v.target - v.ifAcStart, hi:v.target + v.ifAcStop, c:"--text2", o:.5 }, { n:"Tight", lo:v.target - v.ifStart, hi:v.target + v.ifStop, c:"--ct-heat", o:.75 }], v.target, "target"), "While heating: where the A/C starts (left) and stops (right). The room may go a little past either end, since it reacts slowly.")}
+    <ul><li><b>Exact</b>: it is told the room&rsquo;s temperature, and starts and stops by its own, wide margins.</li>
+      <li><b>Tight</b>: it is told the temperature that makes it do what the room needs, so the room stays closer to the target.</li></ul>
+    <h4>What Tight tells it</h4>
+    ${fig(`<div id="hfig">${ifeelTryHtml(v, v.room)}</div>`, "Slide the room temperature to see what the A/C is told.", `<div class="htry"><label for="help-if">Room</label><input type="range" id="help-if" data-bind="help.if" data-key="room" min="${v.target - 2}" max="${v.target + 2}" step="0.05" value="${v.room}"><b id="help-ifv">${f1(v.room)} °C</b></div>`)}
+    <ol><li>At or below <b>${f1(v.target - v.ifStart)} °C</b>: cold enough to <b>start</b>. The further from the target, the colder it is told, and the harder it works.</li>
+      <li>Up to <b>${f1(v.target - Math.min(v.ifReduce, v.ifStart))} °C</b>: a running A/C keeps its power up. One that has stopped stays off.</li>
+      <li>Near the target: its own setpoint. It <b>eases off</b>.</li>
+      <li>At or above <b>${f1(v.target + v.ifStop)} °C</b>: warm enough to <b>stop</b>.</li></ol>
+    <p>Cooling is the same, mirrored.</p>
+    ${tip("iFeel must be on in the A/C: turn it on once with its remote. Then take the remote away or turn iFeel off on it, since it sends its own temperature too.", true)}
+    <p class="hint">When nothing is sent any more, the A/C goes back to its own sensor (see <i>Repeat every</i>).</p>` },
+  ifeel_start: { title:"Start", body: v => `
+    <p>How far the room may fall <b>short of the target</b> before the A/C is told to start. With a target of ${f1(v.target)} °C it starts at <b>${f1(v.target - v.ifStart)} °C</b> while heating.</p>
+    ${ifeelThreshold(v, "ifStart", 0.1, 1.5)}
+    <ul><li><b>Smaller</b>: the room stays closer to the target, but the A/C starts more often.</li><li><b>Larger</b>: fewer, longer runs, and a cooler room before each one.</li></ul>
+    ${tip("If the A/C starts too often, raise it.")}
+    <p class="hint">Only Tight feedback uses it. Cooling mirrors it: the A/C starts this far above its target.</p>` },
+  ifeel_reduce: { title:"Reduce power", body: v => `
+    <p>How far short of the target a running A/C begins to <b>ease off</b>. Until there it is told it is still too cold, and keeps its power up; after that it is told its own setpoint.</p>
+    ${ifeelThreshold(v, "ifReduce", 0, v.ifStart)}
+    <ul><li><b>Larger</b>: it eases off sooner, and arrives at the target gently.</li><li><b>Smaller</b>: it works hard for longer, and may go past the target.</li><li>More than <b>Start</b> (now ${f1(v.ifStart)} °C) makes no difference.</li></ul>
+    ${tip("An inverter A/C heats on for a while after it was told to ease off. If the room goes too far past the target, raise it.")}
+    <p class="hint">Only Tight feedback uses it.</p>` },
+  ifeel_stop: { title:"Stop", body: v => `
+    <p>How far <b>past the target</b> the room may go before the A/C is told to stop. With a target of ${f1(v.target)} °C it stops at <b>${f1(v.target + v.ifStop)} °C</b> while heating.</p>
+    ${ifeelThreshold(v, "ifStop", 0.1, 1.5)}
+    <ul><li><b>Smaller</b>: less warming past the target, but more stops and starts.</li><li><b>Larger</b>: the A/C can run on at low power, which suits an inverter.</li></ul>
+    ${tip("If the room gets too warm before the A/C stops, lower it.")}
+    <p class="hint">Only Tight feedback uses it.</p>` },
+  ifeel_remote: { title:"Remote", body: v => `
+    <p>How this A/C&rsquo;s own remote tells it the room temperature. Choose the one that matches your A/C. There are two kinds:</p>
+    ${fig(ifeelMessageSvg(v.ifKind), "What one infrared message holds.")}
+    <ul><li><b>On its own</b>: only the temperature is sent. Nothing else in the A/C changes.</li>
+      <li><b>Inside the full command</b>: the mode, set temperature and fan speed go along. They are read from the room&rsquo;s A/C just before, so they stay as they are. Nothing is sent while the A/C is off.</li></ul>
+    ${tip("Is yours not in the list? Learn it from the remote, or import it, in <b>Settings &rarr; iFeel remotes</b>.")}` },
+  ifeel_emitter: { title:"IR emitter", body: () => `
+    <p>The infrared device that sends the temperature, for example a Shelly IR Controller. Like a remote, it has to <b>see</b> the A/C.</p>
+    ${fig(ifeelEmitterSvg(), "Infrared doesn&rsquo;t go through furniture or doors.")}
+    ${tip("Not sure that it arrives? Send a temperature under <b>Test</b> and watch the A/C, or set a <b>Confirmation</b>.")}` },
+  "in:ifeel_confirm": { title:"Confirmation", body: () => `
+    <p>An entity that shows the temperature <b>the A/C itself works with</b>, often its climate entity. It tells you whether what was sent has arrived.</p>
+    ${fig(timelineSvg([{ n:"Sent", bars:[[0, 34, "--accent", "23 °C"], [34, 100, "--accent", "21 °C"]] }, { n:"A/C shows", bars:[[0, 48, "--ct-heat", "23 °C"], [48, 100, "--ct-heat", "21 °C"]] }, { n:"Confirmed", bars:[[0, 34, "--ct-ok", "yes"], [34, 48, "--text2", "", true], [48, 100, "--ct-ok", "yes"]] }],
+      [{ t:34, l:"sent", a:"end" }, { t:48, l:"the A/C follows", c:"--ct-ok-text", a:"start" }]), "It arrived: the A/C shows the new temperature a little later.")}
+    ${fig(timelineSvg([{ n:"Sent", bars:[[0, 26, "--accent", "23 °C"], [26, 100, "--accent", "21 °C"]] }, { n:"A/C shows", bars:[[0, 100, "--ct-heat", "still 23 °C"]] }, { n:"Confirmed", bars:[[0, 26, "--ct-ok", "yes"], [26, 66, "--text2", "waiting", true], [66, 100, "--ct-danger", "no"]] }],
+      [{ t:26, l:"sent", a:"end" }, { t:66, l:"+3 min", c:"--ct-warn-text" }]), "It didn&rsquo;t arrive: after 3 minutes it counts as not confirmed.")}
+    ${tip("Don&rsquo;t choose an entity that shows your room sensor: it says nothing about the A/C. Some climate entities do, when their integration is set to use a room sensor in place of the A/C&rsquo;s own.", true)}
+    <p class="hint">Optional, and only for you to see: sending goes on either way.</p>` },
+  ifeel_interval: { title:"Repeat every", body: v => { const dots = (a, b) => { const out = []; for (let x = a; x < b - 2; x += Math.max(5, v.ifEvery * 4.4)) out.push([x, x + 2.4, "--accent", ""]); return out; }; return `
+    <p>The temperature is sent <b>when it changes</b>, and again every <b>${f1(v.ifEvery)} min</b> while it stays the same.</p>
+    ${fig(timelineSvg([{ n:"Told", bars:[[0, 30, "--ct-heat", "21 °C"], [30, 58, "--ct-heat", "22 °C"]] }, { n:"Sent", bars:[...dots(0, 30), ...dots(30, 58)] }, { n:"A/C uses", bars:[[0, 88, "--ct-ok", "what it was told"], [88, 100, "--text2", "own", true]] }],
+      [{ t:30, l:"changes", a:"middle" }, { t:58, l:"sending ends", a:"middle" }, { t:88, l:"goes back", c:"--ct-warn-text", a:"middle" }]),
+      "Not to scale. When nothing comes any more, the A/C goes back to its own sensor. A Gree Fairy did so after 11 minutes.")}
+    <ul><li><b>Short</b>: a message that got lost is made up for sooner.</li><li><b>Long</b>: fewer signals, but one lost message counts for more.</li></ul>
+    ${tip("Stay well below the time after which your A/C goes back to its own sensor.")}`; } },
+  ifeel_test: { title:"Test", body: () => `
+    <p>Sends a temperature of your choice, to see whether the A/C takes it.</p>
+    ${fig(timelineSvg([{ n:"Told", bars:[[0, 24, "--text2", "room", true], [24, 72, "--accent", "30 °C (test)"], [72, 100, "--text2", "room", true]] }, { n:"A/C", bars:[[0, 34, "--ct-heat", "heats"], [34, 80, "--text2", "stops", true], [80, 100, "--ct-heat", "heats"]] }],
+      [{ t:24, l:"you send", a:"middle" }, { t:72, l:"the next one is sent", a:"middle" }]), "A heating A/C that is told 30 °C thinks the room is warm, and stops.")}
+    <table class="hrec"><tr><th>The A/C is</th><th>Send</th><th>It should</th></tr><tr><td>heating</td><td>30 °C</td><td>stop</td></tr><tr><td>heating</td><td>18 °C</td><td>work hard</td></tr><tr><td>cooling</td><td>18 °C</td><td>stop</td></tr><tr><td>cooling</td><td>30 °C</td><td>work hard</td></tr></table>
+    ${tip("An A/C takes a minute or more to react. While the thermostat runs the A/C, its next temperature ends the test within a minute; otherwise the test stops after 5 minutes.")}` },
+  ifeel_correction: { title:"Room sensor correction", body: v => { const ex = !v.ifCorr, c = ex ? -0.5 : v.ifCorr; return `
+    <p>Added to the room sensor&rsquo;s reading before it is used for iFeel. Use it when the sensor reads too low or too high for where you sit.</p>
+    ${fig(trvOffsetSvg(v.read, c, ["sensor reads", "used for iFeel"]), ex ? "An example with −0.5 °C. It is 0 now: the reading is used as it is." : `With your correction of ${c > 0 ? "+" : "−"}${f1(Math.abs(c))} °C.`)}
+    <ul><li><b>Negative</b>: the sensor reads too high, for example next to a lamp or a TV.</li><li><b>Positive</b>: it reads too low, for example on an outside wall.</li></ul>
+    ${tip("It changes only what the A/C is told. The room temperature shown, the heat demand and the other devices keep using the sensor as it is.")}`; } },
+  ifeel_ac: { title:"How the A/C behaves", body: v => `
+    <p>The A/C&rsquo;s own margins: how far the temperature it is told must be from its setpoint to make it <b>start</b>, and to make it <b>stop</b>.</p>
+    ${fig(ifeelSwingSvg([{ n:"Told", lo:25 - v.ifAcStart, hi:25 + v.ifAcStop, c:"--ct-heat", o:.5, l:"starts at ", h:"stops at " }], 25, "setpoint"), "While heating, for a setpoint of 25 °C. In between, it keeps doing what it was doing.")}
+    <p>They depend on the A/C. A Gree Fairy, measured while heating, started when told <b>23</b> (2 from its setpoint) and stopped when told <b>26</b> (1 past it). Those are the defaults.</p>
+    <table class="hrec"><tr><th>If the A/C</th><th>Raise</th></tr><tr><td>doesn&rsquo;t start when it is told to</td><td>the first</td></tr><tr><td>doesn&rsquo;t stop when it is told to</td><td>the second</td></tr></table>
+    <p class="hint"><b>Tight</b> feedback uses them; <b>Exact</b> doesn&rsquo;t.</p>` },
   season: { title:"Season", body: v => `
     <p>Whether heating, and cooling, may run at all is decided by the first of these that is set:</p>
     <ol><li><b>A master switch.</b> Heating: the thermostat's own, else the master heat switch here. Cooling: the master cool switch. It runs while the switch is on.</li>
@@ -2676,6 +3408,11 @@ function inputHint(key, text, err){
   return c ? `<b>${esc(c.name)}</b>` : "";
 }
 
+function updateIfeelHint(){
+  const h = $("#ifeelHint"), a = climateOf(cur())?.attributes, o = S.draft?.options;
+  if (h && o) h.innerHTML = ifeelText(o, a?.temperature, climateOf(cur())?.state === "auto" ? num(o.cool_offset) : 0);
+}
+
 // Refresh hints, validity and the save bar without re-rendering the form.
 function updateDraftUi(){
   const t = cur(), d = S.draft; if (!t || !d) return;
@@ -2722,6 +3459,32 @@ function updateDraftUi(){
   const acc = $("#f-ac_control"), hasAc = acUsed && !!(d.text.ac_entity || "").trim();
   if (acc) acc.disabled = !hasAc;
   const ach = $("#h-ac_control"); if (ach) ach.textContent = hasAc ? (AC_CONTROLS.find(c => c[0] === d.options.ac_control) || AC_CONTROLS[0])[2] : "Set the A/C on the Inputs tab to use it.";
+  // iFeel: its checkbox needs an A/C that regulates itself; its tab shows while it is on.
+  const canIfeel = ifeelCan(d), useIfeel = ifeelOn(d);
+  { const r = $("#ifeelRow"); if (r) r.hidden = !acUsed; const cb = $("#f-ifeel_enabled"); if (cb) cb.disabled = !canIfeel; }
+  const ifh = $("#h-ifeel_enabled"); if (ifh) ifh.textContent = !hasAc ? "Set the A/C on the Inputs tab to use it." : !canIfeel ? "Only for an A/C that regulates itself."
+    : useIfeel ? "The A/C follows this room\u2019s temperature sensor. Set it up on the iFeel tab." : "Make the A/C follow this room\u2019s temperature sensor instead of its own. Needs an infrared emitter that the A/C can receive.";
+  if (ifh && useIfeel && (errs.ifeel_remote || errs.ifeel_emitter)) ifh.textContent = "Choose the remote and the IR emitter on the iFeel tab.";
+  for (const k of IFEEL_CHOICES) {
+    const h = $("#h-" + k), s = $("#f-" + k); if (s) s.setAttribute("aria-invalid", errs[k] ? "true" : "false");
+    const html = errs[k] ? `<span class="bad">${esc(errs[k])}</span> ` : k === "ifeel_emitter" ? (ifeelData().emitters.length ? "It needs a clear view of the A/C." : "Home Assistant has no infrared emitter yet. Add one first, for example a Shelly IR Controller.")
+      : ifeelRemote(d.options[k])?.needs_settings ? "It sends the mode, set temperature and fan speed along, read from this room&rsquo;s A/C. Nothing is sent while the A/C is off. " : "";
+    if (h) h.innerHTML = html + (k === "ifeel_remote" ? `<button type="button" class="link" data-act="remotes">Manage the remotes</button>` : "");
+  }
+  // What the confirming entity shows now, to tell the A/C's own reading from the room sensor's.
+  { const h = $("#h-ifeel_confirm"), eid = (d.text.ifeel_confirm || "").trim(), s = !errs.ifeel_confirm && st(eid), v = s && num((eid.startsWith("climate.") ? s.attributes.current_temperature : s.state) ?? NaN);
+    if (h && !errs.ifeel_confirm) h.innerHTML = !eid ? "Optional. Often the A/C&rsquo;s climate entity." : inputHint("ifeel_confirm", eid, null) + (v == null ? "" : ` · shows ${deg(v)} now`); }
+  // A test goes through what is saved.
+  { const runs = ifeelOn(t) && t.loaded && !!t.options.ifeel_remote && !IFEEL_CHOICES.some(k => d.options[k] !== t.options[k]), h = $("#h-ifeel_test");
+    for (const b of root.querySelectorAll('[data-act="ifeel-test"],[data-act="ifeel-test-stop"]')) b.disabled = !runs || S.busy;
+    if (h) h.textContent = runs ? "Pick one far from the real one, to see the A/C react: while it heats, 30 °C makes it stop and 18 °C makes it work. iFeel must be on in the A/C. It stops after 5 minutes, or when the thermostat sends the next temperature, within a minute." : "Save first: a test is sent with the saved remote and IR emitter."; }
+  for (const [k, p] of Object.entries(PARAMS)) if (p.tab === "ifeel") {
+    const h = $("#h-" + k); if (h) h.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : "";
+    const inp = $("#p-" + k); if (inp) inp.setAttribute("aria-invalid", errs[k] ? "true" : "false");
+    // Only Tight feedback uses the thresholds and the A/C's own margins.
+    if (!["ifeel_correction", "ifeel_interval"].includes(k)) inp?.closest(".row").classList.toggle("off", !Object.keys(IFEEL_MODES).some(m => d.options[m] === "tight"));
+  }
+  updateIfeelHint();
   // Room owners: their options need at least one owner; the delay needs "Turn Away on".
   const owned = d.options.room_owners.length > 0;
   for (const id of ["f-away_on_leave", "f-home_on_return"]) { const cb = $("#" + id); if (cb) cb.disabled = !owned; }
@@ -2810,7 +3573,7 @@ function renderSheet(){
     title = "Delete this thermostat?";
     body = `<p><b>${esc(t.title)}</b>, its device and its entities will be removed. The relay is left in its current state, and your input entities are not touched.</p>`;
     foot = `<button class="btn" data-act="sheet-close">Keep it</button><button class="btn danger solid" data-act="do-delete" ${S.busy ? "disabled" : ""}>${S.busy ? "Deleting…" : "Delete thermostat"}</button>`;
-  }
+  } else [title, body, foot] = ifr.sheet(s);
   const err = s.error ? `<div class="serr" role="alert">${esc(s.error)}</div>` : "";
   r.innerHTML = `<div class="scrim" data-act="sheet-close"></div>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1" ${fresh ? "" : 'style="animation:none"'}>
@@ -2860,7 +3623,7 @@ const isDirty = () => {
 async function load(){
   const data = await api("GET", "magnolia_thermostat/state");
   // Keep unsaved edits; otherwise follow changes made elsewhere (options dialog, number entities).
-  const t0 = thermo(S.sel), keep = !!(t0 && S.draft && Object.keys(draftChanges(S.draft, t0)).length), keepSettings = settingsDirty();
+  const t0 = thermo(S.sel), keep = !!(t0 && S.draft && Object.keys(draftChanges(S.draft, t0)).length), keepSettings = settingsDirty(), keepRemote = !!ifr.changes();
   S.data = data; S.loading = false; S.loadErr = null;
   if (!keepSettings) S.sdraft = newSettingsDraft();
   if (!thermo(S.sel)) S.sel = S.data.thermostats[0]?.entry_id || null;
@@ -2874,6 +3637,7 @@ async function load(){
     sc.modes = clone(modes);
     sc.days = sc.days.map(dd => dd.map(g => modes[g.m] ? g : { ...g, m:"off" }).filter((g, i, a) => i === 0 || g.m !== a[i - 1].m));
   }
+  await ifr.loaded(keepRemote);
 }
 async function initialLoad(){
   S.loading = true; S.loadErr = null; render();
@@ -2941,6 +3705,7 @@ function updateLive(){
     sc.innerHTML = statusHtml(t);
     if (same) [...sc.querySelectorAll("[data-act]")].find(same)?.focus({ preventScroll:true });
   }
+  { const il = $("#ifeelLive"); if (il) il.innerHTML = ifeelLiveHtml(t); updateIfeelHint(); }
   const ha = root.querySelector("[data-headact]"); if (ha) ha.textContent = actionText(t);
   const band = $("#bandHint"); if (band && S.draft) band.innerHTML = bandText(S.draft.options, c?.attributes?.temperature, !!(S.draft.text.ac_entity || "").trim());
 }
@@ -3017,10 +3782,17 @@ function setRail(open){
 }
 try { if (localStorage.getItem(RAIL_KEY) === "1") wrap.dataset.rail = "0"; } catch (_) { /* private mode */ }
 applyRail();
-function goBack(){ if (S.screen !== "detail") return; S.screen = "list"; render(); }
+function goBack(){ if (S.screen !== "detail" || ifr.up()) return; S.screen = "list"; render(); }
 
 /* ---------- actions ---------- */
 const ACT = {
+  ...ifr.actions,
+  "remotes": () => { S.stab = "remotes"; ifr.openList(); openSettings(); },
+  "ifeel-test": async () => {
+    const t = cur(), v = num($("#f-ifeel_test").value); let r;
+    if (await act(async () => { r = await api("POST", IFEEL_API + "test/" + t.entry_id, { temperature:v }); })) toast(r?.waiting ? `${deg(v)} is sent in a few seconds` : `Sent ${deg(v)}`); else toTop();
+  },
+  "ifeel-test-stop": async () => { const t = cur(); if (await act(() => api("DELETE", IFEEL_API + "test/" + t.entry_id))) toast("Stopped"); else toTop(); },
   "select": el => selectThermo(el.dataset.id),
   "back": goBack,
   "retry": initialLoad,
@@ -3129,6 +3901,7 @@ function stepSpin(btn){
   const dec = (String(inp.step).split(".")[1] || "").length, up = Number(btn.dataset.delta) > 0, v = num(inp.value);
   // From empty, start at the nearest end; otherwise snap to the step grid, then move one step.
   let n = v === null ? (up ? min : max) : (up ? Math.floor(v / step + 1e-9) + 1 : Math.ceil(v / step - 1e-9) - 1) * step;
+  if (!inp.value.trim() && inp.dataset.def) n = Number(inp.dataset.def);
   if (!Number.isFinite(n)) n = 0;
   n = Math.min(max, Math.max(min, n));
   const out = n.toFixed(dec);
@@ -3175,6 +3948,15 @@ function bind(el){
     case "device": if (d) { d.options[key] = el.checked; updateDraftUi(); } break;
     case "totals": if (d && d.options.totals_enabled !== el.checked) { d.options.totals_enabled = el.checked; renderDetail(); } break;
     case "acctl": if (d) { d.options.ac_control = v; updateDraftUi(); } break;
+    case "opt": if (d) { d.options[key] = v; updateDraftUi(); } break;
+    case "ifeel": if (d && d.options.ifeel_enabled !== el.checked) {
+      d.options.ifeel_enabled = el.checked;
+      // Turned on with nothing chosen yet: fill in what there is only one of. Turned off again: forget it, unless it is saved.
+      for (const k of IFEEL_CHOICES) if (!cur().options[k] && (!el.checked || !d.options[k])) { d.options[k] = el.checked ? ifeelGuess(k) : ""; const s = $("#f-" + k); if (s) s.value = d.options[k]; }
+      updateDraftUi();
+    } break;
+    case "ifeeltest": S.ifeelTest = v; break;
+    case "r.d": case "r.l": case "r.c": ifr.bind(b[2], key, v); break;
     case "owner": if (d) {
       const eid = el.dataset.eid, has = d.options.room_owners.includes(eid);
       if (el.checked && !has) d.options.room_owners.push(eid);
@@ -3203,6 +3985,11 @@ function bind(el){
     case "n.area": if (n) { n.area_id = v; updateNewUi(); } break;
     case "n.input": if (n) { n.text[key] = v; updateNewUi(); } break;
     case "n.param": if (n) { n.options[key] = v; updateNewUi(); } break;
+    case "help.if": if (S.sheet?.type === "help") {
+      const x = Number(v), f = $("#hfig"), vals = { ...helpVals(), [key]:x };
+      if (f) f.innerHTML = key === "room" ? ifeelTryHtml(vals, x) : ifeelTimeSvg(vals, key);
+      const b = $("#help-ifv"); if (b) b.textContent = `${f1(x)} °C`;
+    } break;
     case "help.dev": if (S.sheet?.type === "help") {
       S.sheet.try = Number(v); const f = $("#hfig"); if (f) f.innerHTML = hystSvg(S.sheet.try, helpVals().target);
       const b = $("#help-devv"); if (b) b.textContent = `± ${f1(S.sheet.try)} °C`;
@@ -3316,7 +4103,7 @@ root.addEventListener("keydown", e => {
 });
 
 /* ---------- lifecycle ---------- */
-let ro = null, started = false, timer = null;
+let ro = null, started = false, timer = null, pollTimer = null;
 // 100dvh is too tall when Home Assistant puts the panel below a top inset (the
 // iOS app): its bottom, with the save bar, ends below the screen. Fill only
 // the space from the panel's top to the bottom of the visible viewport.
@@ -3342,11 +4129,13 @@ return {
     measure(); requestAnimationFrame(measure);
     // Pick up thermostats added or changed elsewhere (options dialog, number entities).
     if (!timer) timer = setInterval(() => {
-      const typing = root.activeElement && root.activeElement.matches("input,select");
-      if (!S.sheet && !typing && !isDirty() && !sch.busy()) refreshStructure();
+      const typing = root.activeElement && root.activeElement.matches("input,select,textarea");
+      if (!S.sheet && !typing && !isDirty() && !sch.busy() && !ifr.busy()) refreshStructure();
     }, 15000);
+    // While a remote is learned: what the receiver hears.
+    if (!pollTimer) pollTimer = setInterval(ifr.poll, 1000);
   },
-  stop(){ removeEventListener("resize", measure); removeEventListener("orientationchange", measure); if (ro) { ro.disconnect(); ro = null; } if (timer) { clearInterval(timer); timer = null; } },
+  stop(){ removeEventListener("resize", measure); removeEventListener("orientationchange", measure); if (ro) { ro.disconnect(); ro = null; } clearInterval(timer); clearInterval(pollTimer); timer = pollTimer = null; },
 };
 }
 

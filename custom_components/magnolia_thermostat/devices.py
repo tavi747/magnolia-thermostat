@@ -15,6 +15,11 @@ from .const import (
     CONF_AC_LIGHT,
     CONF_FLOOR_ENABLED,
     CONF_HEATER,
+    CONF_IFEEL,
+    CONF_IFEEL_CONFIRM,
+    CONF_IFEEL_EMITTER,
+    CONF_IFEEL_INTERVAL,
+    CONF_IFEEL_REMOTE,
     CONF_THERMOSTAT_REQUEST,
 )
 
@@ -55,3 +60,13 @@ def in_use(options: dict[str, Any], key: str) -> bool:
 def device_flags(options: dict[str, Any]) -> dict[str, bool]:
     """Whether the underfloor heating and the A/C are in use: a change adds or removes entities."""
     return {"floor_on": floor_on(options), "ac_on": ac_on(options)}
+
+
+def ifeel_config(options: dict[str, Any]) -> dict[str, Any] | None:
+    """How iFeel reaches the room's A/C; None while it is off, or not set up."""
+    if not options.get(CONF_IFEEL) or not in_use(options, CONF_AC):
+        return None
+    if not options.get(CONF_IFEEL_REMOTE) or not options.get(CONF_IFEEL_EMITTER):
+        return None
+    keys = (CONF_AC, CONF_IFEEL_REMOTE, CONF_IFEEL_EMITTER, CONF_IFEEL_CONFIRM, CONF_IFEEL_INTERVAL)
+    return {key: options.get(key) for key in keys}

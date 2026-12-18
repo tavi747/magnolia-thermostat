@@ -74,6 +74,13 @@ heating, A/C cooling, radiator valves) can be turned off on its own.
   loaded and the A/C reports a state. Then it sends only what differs from the
   period: the A/C's mode, setpoint, fan and light are compared with it first.
 
+* With iFeel on (for an A/C that regulates itself), the thermostat also tells the
+  A/C which temperature to work with, by infrared (see ifeel.py for the
+  temperature and ir/sender.py for sending it). It decides one at each evaluation
+  while it runs the A/C. Nothing else about the A/C's control changes. With no
+  room reading there is none: the reports then stop within a few minutes, and the
+  A/C goes back to its own sensor.
+
 Whether heating, and cooling, may run at all is decided by the first of these
 that is set:
 
@@ -152,6 +159,8 @@ from homeassistant.helpers.start import async_at_started
 import homeassistant.util.dt as dt_util
 
 from .ac import ac_setpoint, as_number, pick_fan_mode
+from .ifeel import Feedback, report
+from .ir.protocol.profile import ProfileError
 from .trv import trv_command
 from .const import (
     ATTR_AC_ENTITY,
@@ -162,6 +171,8 @@ from .const import (
     ATTR_COOL_DEMAND,
     ATTR_COOL_TARGET,
     ATTR_FAN_LEVEL,
+    ATTR_IFEEL_ACTION,
+    ATTR_IFEEL_TEMPERATURE,
     ATTR_LIGHT,
     ATTR_HEAT_DEMAND,
     ATTR_NEXT_SWITCH,
@@ -206,6 +217,18 @@ from .const import (
     CONF_CUSTOM_SCHEDULE,
     CONF_DEVIATION,
     CONF_FLOOR_ENABLED,
+    CONF_IFEEL,
+    CONF_IFEEL_AC_START,
+    CONF_IFEEL_AC_STOP,
+    CONF_IFEEL_COOL,
+    CONF_IFEEL_CORRECTION,
+    CONF_IFEEL_HEAT,
+    CONF_IFEEL_REDUCE,
+    CONF_IFEEL_START,
+    CONF_IFEEL_STOP,
+    DEFAULT_IFEEL_COOL,
+    DEFAULT_IFEEL_HEAT,
+    IFEEL_NUMBERS,
     CONF_OUTDOOR,
     CONF_OUTDOOR_AVERAGE,
     CONF_OUTDOOR_FALLBACK,
@@ -366,6 +389,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._outdoor_cool: bool | None = None
         # Follows the room owners; set up once the entity is added.
         self._room_owners: RoomOwners | None = None
+        # iFeel: the temperature the A/C is told, and what that makes it do (or
+        # why it isn't told one).
+        self._ifeel_value: float | None = None
+        self._ifeel_action: str | None = None
         # Radiator valves: whether they may heat now (None before the first
         # evaluation), and per valve the mode and setpoint last sent and the
         # commands awaiting confirmation.
@@ -738,6 +765,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_TRV_SETPOINT: self._trv_setpoint() if self._trv_heat else None,
                 }
             )
+        if self._ifeel_used:
+            attributes[ATTR_IFEEL_TEMPERATURE] = self._ifeel_value
+            attributes[ATTR_IFEEL_ACTION] = self._ifeel_action
         # The A/C's state only while A/C heating or cooling is checked under Devices:
         # unchecked, the dashboard card treats the room as having no A/C.
         if self._ac and (self._ac_heat_available or self._ac_cool_available):
@@ -1068,6 +1098,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ac_mode = HVACMode.COOL
                 self._ac_mode = ac_mode
                 await self._async_drive_ac(ac_state, ac_mode)
+            await self._async_drive_ifeel(held is None)
 
             if held is None and self._ac_light and (self._ac_heat_available or self._ac_cool_available):
                 await self._async_drive_light()
@@ -1301,6 +1332,81 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 fresh, device=trv, verify=verify, paced=False,
             ):
                 sent[ATTR_TEMPERATURE] = setpoint
+
+    @property
+    def _ifeel_used(self) -> bool:
+        """iFeel is on, for an A/C that is in use and regulates itself."""
+        return (
+            bool(self._option(CONF_IFEEL, False))
+            and (self._ac_heat_available or self._ac_cool_available)
+            and self._ac_self_regulates
+        )
+
+    def _ifeel_feedback(self, cooling: bool) -> Feedback:
+        def number(key: str) -> float:
+            return float(self._option(key, IFEEL_NUMBERS[key][0]))
+
+        return Feedback(
+            mode=self._option(CONF_IFEEL_COOL, DEFAULT_IFEEL_COOL)
+            if cooling
+            else self._option(CONF_IFEEL_HEAT, DEFAULT_IFEEL_HEAT),
+            start=number(CONF_IFEEL_START),
+            reduce=number(CONF_IFEEL_REDUCE),
+            stop=number(CONF_IFEEL_STOP),
+            ac_start=number(CONF_IFEEL_AC_START),
+            ac_stop=number(CONF_IFEEL_AC_STOP),
+        )
+
+    async def _async_drive_ifeel(self, may_command: bool) -> None:
+        """Tell the A/C which temperature to work with, while the thermostat runs it.
+
+        Otherwise the sender isn't given one, and stops by itself.
+        """
+        if self._ifeel_used:
+            self._ifeel_value, self._ifeel_action = await self._async_report_ifeel(may_command)
+        else:
+            self._ifeel_value = self._ifeel_action = None
+
+    async def _async_report_ifeel(self, may_command: bool) -> tuple[float | None, str]:
+        """Return the temperature the A/C is told, and what that makes it do (or why there is none)."""
+        sender = self._entry.runtime_data.ifeel
+        if sender is None:
+            return None, "no_remote"
+        room = self._attr_current_temperature
+        if room is None:
+            return None, "no_room"
+        ac_state = self.hass.states.get(self._ac) if self._ac else None
+        # The setpoint the A/C got from here: one changed on its remote is not
+        # followed, or the feedback would cancel that change.
+        setpoint = self._ac_sent.get(ATTR_TEMPERATURE)
+        if (
+            not may_command
+            or self._ac_mode not in (HVACMode.HEAT, HVACMode.COOL)
+            or not self._ac_owned
+            or setpoint is None
+            or ac_state is None
+            or ac_state.state == HVACMode.OFF
+        ):
+            return None, "idle"
+        if not sender.available:
+            return None, "no_sender"
+
+        cooling = self._ac_mode == HVACMode.COOL
+        correction = float(self._option(CONF_IFEEL_CORRECTION, IFEEL_NUMBERS[CONF_IFEEL_CORRECTION][0]))
+        profile = sender.profile
+        value, action = report(
+            room + correction,
+            self._cool_target() if cooling else self._target(),
+            setpoint,
+            cooling,
+            self._ifeel_feedback(cooling),
+            profile.step,
+        )
+        try:
+            await sender.async_report(max(profile.minimum, min(profile.maximum, value)), self._context)
+        except ProfileError:  # a remote that was learned with a few temperatures only
+            return None, "cannot_send"
+        return sender.reported, action
 
     async def _async_drive_light(self) -> None:
         """Set the A/C's panel light to the period's state, once.

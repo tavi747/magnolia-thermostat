@@ -10,6 +10,7 @@ from aiohttp import web
 import voluptuous as vol
 
 from homeassistant.components.http import HomeAssistantView
+from homeassistant.components.infrared import async_get_emitters
 from homeassistant.config_entries import SOURCE_USER, ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
@@ -38,6 +39,9 @@ from .const import (
     CONF_SEASON,
     CONF_HEATER,
     CONF_HOME_ON_RETURN,
+    CONF_IFEEL_CONFIRM,
+    CONF_IFEEL_EMITTER,
+    CONF_IFEEL_REMOTE,
     CONF_OUTDOOR,
     CONF_OUTDOOR_AVERAGE,
     CONF_OUTDOOR_AVERAGE_DAYS,
@@ -78,6 +82,8 @@ from .const import (
     OPTIONAL_SENSOR_KEYS,
 )
 from .data import hub_entry, is_hub, thermostat_entries
+from .ifeel_api import async_register_ifeel_api, ifeel_state
+from .ifeel_remotes import usable_remotes
 from .away import room_owners
 from .schedule import (
     away_mode,
@@ -102,6 +108,7 @@ INPUT_FILTERS: dict[str, tuple[tuple[str, ...], str | None]] = {
     CONF_HEATER: (("switch", "light"), None),
     CONF_AC: (("climate",), None),
     CONF_AC_LIGHT: (("switch", "light"), None),
+    CONF_IFEEL_CONFIRM: (("climate", "sensor"), "temperature"),
     **{
         key: (("sensor",), device_class.value)
         for key, device_class in OPTIONAL_SENSOR_CLASSES.items()
@@ -127,9 +134,9 @@ def matches_device_class(state: Any, device_class: str | None) -> bool:
     """Whether a state fits an input that needs this device class.
 
     A sensor with the device class fits. So does one without any device class
-    whose unit belongs to that class.
+    whose unit belongs to that class, and a climate entity shows a temperature.
     """
-    if not device_class:
+    if not device_class or (device_class == "temperature" and state.domain == "climate"):
         return True
     actual = state.attributes.get("device_class")
     if actual == device_class:
@@ -171,6 +178,11 @@ DEVICE_ERRORS = {
     "trv_own_thermostat": "A radiator valve can't be one of these thermostats",
     "trv_is_ac": "A radiator valve can't also be the room's A/C",
     "trv_already_configured": "A radiator valve is already controlled by another thermostat or used as its A/C",
+    "ifeel_no_remote": "iFeel needs a remote: choose which one the A/C understands",
+    "ifeel_bad_remote": "This remote can't tell an A/C the room temperature. Choose another one",
+    "ifeel_no_emitter": "iFeel needs an IR emitter that the A/C can receive",
+    "ifeel_already_configured": "Another thermostat already sends this kind of report through this IR emitter. "
+    "The A/Cs would receive each other's temperature",
 }
 
 
@@ -180,6 +192,7 @@ def async_register_api(hass: HomeAssistant) -> None:
     hass.http.register_view(ThermostatsView(hass))
     hass.http.register_view(ThermostatDetailView(hass))
     hass.http.register_view(SettingsView(hass))
+    async_register_ifeel_api(hass)
 
 
 def _remap_custom(
@@ -311,8 +324,17 @@ class _ThermostatView(HomeAssistantView):
         }
         if CONF_TRVS in raw:
             raw[CONF_TRVS] = self._validate_trvs(raw[CONF_TRVS])
+        entry = self.hass.config_entries.async_get_entry(exclude_entry_id) if exclude_entry_id else None
+        saved = entry.options if entry else {}
+        emitter = raw.get(CONF_IFEEL_EMITTER)
+        # A saved one may be missing for now.
+        if emitter and emitter != saved.get(CONF_IFEEL_EMITTER) and emitter not in async_get_emitters(self.hass):
+            raise _BadRequest(f"{emitter} is not an IR emitter")
+        remote = raw.get(CONF_IFEEL_REMOTE)
+        if remote and remote != saved.get(CONF_IFEEL_REMOTE) and remote not in usable_remotes(self.hass):
+            raise _BadRequest(DEVICE_ERRORS["ifeel_bad_remote"])
         try:
-            options = settings_schema()(raw)
+            options = settings_schema(self.hass, saved)(raw)
         except vol.Invalid as err:
             raise _BadRequest(f"Invalid settings: {err}") from err
 
@@ -512,6 +534,7 @@ class ThermostatStateView(_ThermostatView):
                 "candidates": candidates,
                 "areas": areas,
                 "settings": settings,
+                "ifeel": ifeel_state(self.hass),
             }
         )
 

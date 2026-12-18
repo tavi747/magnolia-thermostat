@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.components.infrared import DOMAIN as INFRARED_DOMAIN, async_get_emitters
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -18,6 +20,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er, selector
 
 from .const import (
+    AC_CONTROL_ON_OFF,
     AC_CONTROL_SETPOINT,
     AC_CONTROLS,
     CONF_AC,
@@ -29,6 +32,13 @@ from .const import (
     CONF_AC_MIN_RUN,
     CONF_AC_RESTART_DELAY,
     CONF_COOL_OFFSET,
+    CONF_IFEEL,
+    CONF_IFEEL_COOL,
+    CONF_IFEEL_CONFIRM,
+    CONF_IFEEL_EMITTER,
+    CONF_IFEEL_HEAT,
+    CONF_IFEEL_INTERVAL,
+    CONF_IFEEL_REMOTE,
     CONF_FLOOR_ENABLED,
     CONF_CURRENT,
     CONF_AC_CURRENT,
@@ -61,19 +71,26 @@ from .const import (
     DEFAULT_AC_RESTART_DELAY,
     DEFAULT_COOL_OFFSET,
     DEFAULT_DEVIATION,
+    DEFAULT_IFEEL_COOL,
+    DEFAULT_IFEEL_HEAT,
+    DEFAULT_IFEEL_INTERVAL,
     DEFAULT_TRV_OFFSET,
     DEFAULT_WINDOW_GRACE,
     DOMAIN,
     ENTRY_TYPE_HUB,
     HUB_TITLE,
     HUB_UNIQUE_ID,
+    IFEEL_FEEDBACKS,
+    IFEEL_NUMBERS,
     MAX_AC_MIN_RUN,
     MAX_AC_RESTART_DELAY,
     MAX_COOL_OFFSET,
     MAX_DEVIATION,
+    MAX_IFEEL_INTERVAL,
     MAX_TRV_OFFSET,
     MAX_WINDOW_GRACE,
     MIN_AC_MIN_RUN,
+    MIN_IFEEL_INTERVAL,
     MIN_AC_RESTART_DELAY,
     MIN_COOL_OFFSET,
     MIN_DEVIATION,
@@ -83,6 +100,8 @@ from .const import (
     SCHEDULE_KEYS,
 )
 from .data import is_hub
+from .devices import ac_on
+from .ifeel_remotes import usable_remotes
 
 # Optional measurement inputs and the sensor device class each must have.
 OPTIONAL_SENSOR_CLASSES: dict[str, SensorDeviceClass] = {
@@ -111,7 +130,46 @@ def _sensor_selector(device_class: SensorDeviceClass) -> selector.EntitySelector
     )
 
 
-def settings_schema() -> vol.Schema:
+def _ifeel_schema(hass: HomeAssistant, saved: Mapping[str, Any]) -> dict[vol.Marker, Any]:
+    """The remote and IR emitter for iFeel. A saved one that is gone stays, so the rest can be changed."""
+    remotes = {key: profile.name for key, profile in usable_remotes(hass).items()}
+    if (remote := saved.get(CONF_IFEEL_REMOTE)) and remote not in remotes:
+        remotes[remote] = remote
+    emitters = async_get_emitters(hass)
+    if (emitter := saved.get(CONF_IFEEL_EMITTER)) and emitter not in emitters:
+        emitters = [*emitters, emitter]
+    return {
+        vol.Required(CONF_IFEEL, default=False): selector.BooleanSelector(),
+        vol.Optional(CONF_IFEEL_REMOTE): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=k, label=name) for k, name in remotes.items()],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Optional(CONF_IFEEL_EMITTER): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=INFRARED_DOMAIN, include_entities=emitters)
+        ),
+        vol.Required(CONF_IFEEL_INTERVAL, default=DEFAULT_IFEEL_INTERVAL): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_IFEEL_INTERVAL,
+                max=MAX_IFEEL_INTERVAL,
+                step=1,
+                unit_of_measurement="min",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Optional(CONF_IFEEL_CONFIRM): selector.EntitySelector(
+            selector.EntitySelectorConfig(
+                filter=[
+                    selector.EntityFilterSelectorConfig(domain="climate"),
+                    selector.EntityFilterSelectorConfig(domain="sensor", device_class="temperature"),
+                ]
+            )
+        ),
+    }
+
+
+def settings_schema(hass: HomeAssistant, saved: Mapping[str, Any] | None = None) -> vol.Schema:
     """Schema for the entities and parameters, shared by setup and options."""
     schema: dict[vol.Marker, Any] = {
         vol.Optional(CONF_MASTER): selector.EntitySelector(
@@ -209,6 +267,25 @@ def settings_schema() -> vol.Schema:
             )
         ),
     }
+    schema.update(_ifeel_schema(hass, saved or {}))
+    for key, default in ((CONF_IFEEL_HEAT, DEFAULT_IFEEL_HEAT), (CONF_IFEEL_COOL, DEFAULT_IFEEL_COOL)):
+        schema[vol.Required(key, default=default)] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(IFEEL_FEEDBACKS),
+                translation_key="ifeel_feedback",
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        )
+    for key, (default, low, high, step) in IFEEL_NUMBERS.items():
+        schema[vol.Required(key, default=default)] = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=low,
+                max=high,
+                step=step,
+                unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        )
     # Any sensor: helpers that add up sensors often have no device class.
     measurement = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
     for key in OPTIONAL_SENSOR_CLASSES:
@@ -226,13 +303,23 @@ def device_errors(
     A thermostat needs a heating relay, an A/C or a radiator valve. Each relay,
     A/C and valve may have one thermostat only (two controllers would fight),
     and none can be one of this integration's own thermostats. A valve can't
-    also be the room's A/C.
+    also be the room's A/C. iFeel needs a remote that sends the room temperature and
+    an IR emitter, and no other room may send the same kind of report through it.
     """
     trvs = list(options.get(CONF_TRVS) or [])
     if not options.get(CONF_HEATER) and not options.get(CONF_AC) and not trvs:
         return {"base": "no_device"}
     errors: dict[str, str] = {}
     ac = options.get(CONF_AC)
+    self_regulates = options.get(CONF_AC_CONTROL) != AC_CONTROL_ON_OFF
+    ifeel = bool(options.get(CONF_IFEEL) and ac and ac_on(options) and self_regulates)
+    remote, emitter = options.get(CONF_IFEEL_REMOTE), options.get(CONF_IFEEL_EMITTER)
+    if ifeel and not remote:
+        errors[CONF_IFEEL_REMOTE] = "ifeel_no_remote"
+    elif ifeel and remote not in usable_remotes(hass):
+        errors[CONF_IFEEL_REMOTE] = "ifeel_bad_remote"
+    if ifeel and not emitter:
+        errors[CONF_IFEEL_EMITTER] = "ifeel_no_emitter"
     ent_reg = er.async_get(hass)
     if ac and (reg := ent_reg.async_get(ac)) is not None and reg.platform == DOMAIN:
         errors[CONF_AC] = "own_thermostat"
@@ -247,6 +334,14 @@ def device_errors(
             errors[CONF_HEATER] = "already_configured"
         if ac and other.options.get(CONF_AC) == ac:
             errors[CONF_AC] = "ac_already_configured"
+        if (
+            ifeel
+            and emitter
+            and other.options.get(CONF_IFEEL)
+            and other.options.get(CONF_IFEEL_EMITTER) == emitter
+            and other.options.get(CONF_IFEEL_REMOTE) == remote
+        ):
+            errors[CONF_IFEEL_EMITTER] = "ifeel_already_configured"
         taken = {other.options.get(CONF_AC), *(other.options.get(CONF_TRVS) or [])}
         if CONF_TRVS not in errors and taken.intersection(trvs):
             errors[CONF_TRVS] = "trv_already_configured"
@@ -288,7 +383,7 @@ class MagnoliaThermostatConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_NAME): selector.TextSelector(),
                 vol.Optional(CONF_AREA): selector.AreaSelector(),
             }
-        ).extend(settings_schema().schema)
+        ).extend(settings_schema(self.hass).schema)
         suggested: dict[str, Any] = {}
         return self.async_show_form(
             step_id="user",
@@ -350,7 +445,8 @@ class MagnoliaThermostatOptionsFlow(OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                settings_schema(), user_input or self.config_entry.options
+                settings_schema(self.hass, self.config_entry.options),
+                user_input or self.config_entry.options,
             ),
             errors=errors,
         )
