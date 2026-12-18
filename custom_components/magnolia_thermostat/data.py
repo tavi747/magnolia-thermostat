@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
@@ -13,7 +13,10 @@ from homeassistant.util import dt as dt_util
 from homeassistant.helpers import entity_registry as er
 
 from .const import CONF_ENTRY_TYPE, DOMAIN, ENTITY_KEYS, ENTRY_TYPE_HUB
-from .devices import device_flags
+from .devices import device_flags, ifeel_config
+
+if TYPE_CHECKING:
+    from .ir.sender import IFeelSender
 
 # hass.data key: when Home Assistant finished starting. None while it starts;
 # missing when the integration was set up after start (no hold then).
@@ -75,6 +78,8 @@ class ThermostatRuntime:
     # Set by the Apply schedule button: the next evaluation applies the current
     # period as if it had just started.
     apply_period: bool = False
+    # Sends the A/C its temperature. None while iFeel is off or has no usable remote.
+    ifeel: IFeelSender | None = None
 
 
 MagnoliaThermostatConfigEntry = ConfigEntry[ThermostatRuntime]
@@ -103,11 +108,13 @@ def hub_entry(hass: HomeAssistant) -> ConfigEntry | None:
 def entity_options(options: dict[str, Any]) -> dict[str, Any]:
     """Return the options that decide which entities exist: changing one reloads the entry.
 
-    These are the input entities, and whether the underfloor heating and the A/C are in use.
+    These are the input entities, whether the underfloor heating and the A/C are in use,
+    and how iFeel reaches the A/C.
     """
     return {
         **{key: options.get(key) for key in ENTITY_KEYS},
         **device_flags(options),
+        "ifeel": ifeel_config(options),
     }
 
 

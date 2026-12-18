@@ -30,6 +30,7 @@ from .data import (
     thermostat_entries,
     track_startup,
 )
+from .ifeel_remotes import create_sender, migrate_ifeel
 from .outdoor import OutdoorAverageTracker
 from .schedule import default_schedule, merge_custom_modes, merge_custom_profiles, normalize_profiles
 from .panel import async_setup_panel
@@ -70,6 +71,7 @@ async def async_setup_entry(
 ) -> bool:
     """Set up a thermostat from a config entry."""
     _merge_shared(hass)
+    migrate_ifeel(hass)
     if is_hub(entry):
         # The panel is registered in async_setup. The hub keeps the average
         # outdoor temperature, once Home Assistant (and its recorder) runs.
@@ -84,7 +86,13 @@ async def async_setup_entry(
         return True
 
     _migrate_away(hass, entry)
-    entry.runtime_data = ThermostatRuntime(entity_options=entity_options(entry.options))
+    sender = create_sender(hass, entry)
+    entry.runtime_data = ThermostatRuntime(
+        entity_options=entity_options(entry.options), ifeel=sender
+    )
+    if sender is not None:
+        sender.start()
+        entry.async_on_unload(sender.stop)
 
     device_registry = dr.async_get(hass)
     identifiers = {(DOMAIN, entry.entry_id)}

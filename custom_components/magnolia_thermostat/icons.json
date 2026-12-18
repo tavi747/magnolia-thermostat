@@ -30,6 +30,12 @@
         "state": {
           "off": "mdi:thermometer-check"
         }
+      },
+      "ifeel_confirmed": {
+        "default": "mdi:check-circle-outline",
+        "state": {
+          "off": "mdi:alert-circle-outline"
+        }
       }
     },
     "switch": {
@@ -76,6 +82,12 @@
       },
       "energy_today": {
         "default": "mdi:calendar-today"
+      },
+      "ifeel_temperature": {
+        "default": "mdi:home-thermometer"
+      },
+      "ifeel_last_sent": {
+        "default": "mdi:remote"
       }
     },
     "number": {

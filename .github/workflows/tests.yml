@@ -20,6 +20,17 @@ jobs:
       - run: pip install pytest
       - run: python -m pytest -q tests
 
+  home_assistant:
+    name: Tests in Home Assistant
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install homeassistant infrared-protocols pytest pytest-asyncio
+      - run: python -m pytest -q tests_ha
+
   panel:
     name: Panel tests
     runs-on: ubuntu-latest

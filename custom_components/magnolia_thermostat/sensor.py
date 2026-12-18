@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -15,7 +16,9 @@ from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    EntityCategory,
     Platform,
+    UnitOfTemperature,
 )
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -29,8 +32,9 @@ from .const import (
     DOMAIN,
     TOTAL_SENSOR_KEYS,
 )
-from .data import MagnoliaThermostatConfigEntry
+from .data import MagnoliaThermostatConfigEntry, remove_stale_entity
 from .devices import in_use
+from .ifeel_entity import IFeelEntity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -122,6 +126,14 @@ async def async_setup_entry(
 
     async_add_entities(MeasurementSensor(entry, d) for d in configured)
 
+    if entry.runtime_data.ifeel is not None:
+        async_add_entities(
+            [IFeelTemperatureSensor(entry, "ifeel_temperature"), IFeelLastSentSensor(entry, "ifeel_last_sent")]
+        )
+    else:
+        for key in ("ifeel_temperature", "ifeel_last_sent"):
+            remove_stale_entity(hass, Platform.SENSOR, entry.entry_id, key)
+
 
 class MeasurementSensor(SensorEntity):
     """Shows the value of one measurement input on the thermostat's device."""
@@ -179,3 +191,42 @@ class MeasurementSensor(SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Name the entity this sensor shows."""
         return {ATTR_SOURCE_ENTITY: self._source}
+
+
+class IFeelTemperatureSensor(IFeelEntity, SensorEntity):
+    """The temperature the A/C is told. Unknown while it isn't told one."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self) -> bool:
+        """Available while the IR emitter is."""
+        return self._sender.available
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the temperature being reported."""
+        return self._sender.reported
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the settings that go with the temperature, or why it isn't sent now."""
+        if self._sender.climate_entity is None:
+            return None
+        settings, reason = self._sender.settings()
+        sent = None if settings is None else {"mode": settings.mode, "set": settings.set, "fan": settings.fan}
+        return {"sent_with": sent, "not_sent_because": reason}
+
+
+class IFeelLastSentSensor(IFeelEntity, SensorEntity):
+    """When the IR emitter last accepted a report. It can't tell whether the A/C received it."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the time of the last report."""
+        return self._sender.last_sent

@@ -10,7 +10,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
-from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN, Platform
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN, EntityCategory, Platform
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -30,6 +30,7 @@ from .const import (
 )
 from .data import MagnoliaThermostatConfigEntry, remove_stale_entity
 from .devices import in_use
+from .ifeel_entity import IFeelEntity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -89,6 +90,11 @@ async def async_setup_entry(
         entities.append(DemandBinarySensor(entry, "cool_demand"))
     else:
         remove_stale_entity(hass, Platform.BINARY_SENSOR, entry.entry_id, "cool_demand")
+    sender = entry.runtime_data.ifeel
+    if sender is not None and sender.confirm_entity:
+        entities.append(IFeelConfirmedSensor(entry, "ifeel_confirmed"))
+    else:
+        remove_stale_entity(hass, Platform.BINARY_SENSOR, entry.entry_id, "ifeel_confirmed")
     async_add_entities(entities)
 
 
@@ -168,3 +174,14 @@ class DemandBinarySensor(_ThermostatBinarySensor):
     def is_on(self) -> bool:
         """Return the hysteresis memory."""
         return getattr(self._entry.runtime_data, self._key)
+
+
+class IFeelConfirmedSensor(IFeelEntity, BinarySensorEntity):
+    """On: the A/C shows the temperature it was told. Off: it doesn't. Unknown: nothing to compare, or too early."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return whether the A/C shows the temperature."""
+        return self._sender.confirmed
