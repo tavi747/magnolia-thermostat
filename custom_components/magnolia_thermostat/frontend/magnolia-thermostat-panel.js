@@ -3639,7 +3639,8 @@ function renderSheet(){
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1" ${fresh ? "" : 'style="animation:none"'}>
       <div class="grab"></div><h2 id="sheetTitle">${esc(title)}</h2><div class="sbody">${err}${body}</div><div class="sfoot">${foot}</div></div>`;
   if (!fresh) { const sc = $(".scrim"); if (sc) sc.style.animation = "none"; }
-  if (fresh) setTimeout(() => { const f = (s.type !== "help" && r.querySelector("input.in")) || r.querySelector(".sheet"); f && f.focus({ preventScroll:true }); }, 30);
+  // Not when a field of the sheet already has the focus: what is being entered would go to the first one.
+  if (fresh) setTimeout(() => { if (S.sheet !== s || (r.contains(root.activeElement) && root.activeElement.matches("input, select, textarea"))) return; const f = (s.type !== "help" && r.querySelector("input.in")) || r.querySelector(".sheet"); f && f.focus({ preventScroll:true }); }, 30);
 }
 // A new thermostat needs a device to drive: an underfloor heating relay, an A/C or a radiator valve.
 const newHasDevice = n => ["heater_entity", "ac_entity", TRV.key].some(k => (n.text[k] || "").trim());

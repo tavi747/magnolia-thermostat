@@ -20,7 +20,8 @@ async function withCard(run, { config = {}, width = 380 } = {}) {
     const page = await browser.newPage({ viewport:{ width, height:420 }, deviceScaleFactor: SHOTS ? 2 : 1 });
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
-    await page.clock.install({ time: NOW });
+    // Started earlier: the clock runs until it is paused, and it cannot be paused in its past.
+    await page.clock.install({ time: new Date(NOW.getTime() - 60000) });
     await page.clock.pauseAt(NOW);
     await page.setContent("<!DOCTYPE html><html><body style='margin:0;background:#111;font-family:Roboto,sans-serif;--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b'></body></html>");
     // Laid out like Home Assistant's own card and icons.

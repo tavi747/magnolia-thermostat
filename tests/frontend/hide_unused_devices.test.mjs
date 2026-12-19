@@ -171,6 +171,29 @@ test("a new thermostat can't be created without a device, and says why", async (
   }
 });
 
+test("a new sheet focuses its first field, but never takes the focus from another one", async () => {
+  const { browser, page, errors, root } = await open();
+  const focused = () => root.evaluate(el => el.shadowRoot.activeElement?.id);
+  // Opens the sheet and, in the same step, focuses a field in it: before the sheet sets the focus itself.
+  const openNew = id => root.evaluate((el, id) => {
+    el.shadowRoot.querySelector('[data-act="new"]').click();
+    if (id) el.shadowRoot.getElementById(id).focus();
+  }, id);
+  try {
+    await openNew();
+    await page.waitForTimeout(150);
+    assert.equal(await focused(), "n-name");
+    await root.locator('.sfoot [data-act="sheet-close"]').click();
+
+    await openNew("n-in-heater_entity");
+    await page.waitForTimeout(150);
+    assert.equal(await focused(), "n-in-heater_entity");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("Settings hide the A/C-only fields while no room uses an A/C", async () => {
   for (const [opts, hidden] of [[{}, false], [{ ac_heat_enabled:false, ac_cool_enabled:false }, true], [{ ac_entity:"" }, true]]) {
     const { browser, errors, root } = await open(state(opts));
