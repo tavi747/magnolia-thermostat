@@ -125,6 +125,7 @@
   --ct-ok:var(--success-color,#43a047);
   --ct-presence:#ff1744;
   --ct-away:#2BA89A;
+  --ct-empty:#ff7b7b;
   --ct-icon-heat:#e53935;
   --ct-icon-cool:#1e88e5;
   --ct-icon-dry:#26a69a;
@@ -205,6 +206,18 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .own ha-icon{--mdc-icon-size:16px;flex:none}
 .own.home{color:var(--primary-text-color)}
 .own.out{background:color-mix(in srgb,var(--ct-away) 20%,transparent);color:var(--ct-away)}
+/* Nobody in the room: a countdown until the target is lowered, then the lowered target, flashing light red. */
+.empty{--ce:color-mix(in srgb,var(--ct-empty) 80%,var(--primary-text-color));display:flex;align-items:center;gap:3px;font-size:12px;font-weight:500;padding:3px 8px 3px 5px;border-radius:12px;
+  background:rgba(127,127,127,.12);color:var(--primary-text-color);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.empty ha-icon{--mdc-icon-size:16px;flex:none}
+.empty.low{background:color-mix(in srgb,var(--ct-empty) 24%,transparent);color:var(--ce);animation:ct-empty-flash 1.4s ease-in-out infinite}
+.empty:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+@keyframes ct-empty-flash{50%{opacity:.35}}
+.still .empty.low{animation:none}
+@media (prefers-reduced-motion:reduce){.empty.low{animation:none}}
+/* It leaves the room's name its place on a narrow card: the dot alone says Presence meanwhile. */
+@container (max-width:400px){.empty{padding:3px 8px}.empty ha-icon{display:none}}
+@container (max-width:370px){.empty:not(.hidden)~.pres span:last-child{display:none}}
 /* Narrow cards: smaller buttons, so the target keeps room. */
 @container (max-width:340px){.ctl,.ctl .temp,.ctl .btns{gap:5px}.ctl button{width:36px;height:40px;border-radius:10px}.ctl .set{height:40px}.ctl button ha-icon{--mdc-icon-size:20px}}
 @keyframes ct-spin{to{transform:rotate(360deg)}}
@@ -794,12 +807,14 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 
     connectedCallback() {
       if (this._built && !this._scene) this._startScene();
+      if (this._built && this._hass) this._renderEmpty();
     }
 
     disconnectedCallback() {
       if (this._scene) this._scene.destroy();
       this._scene = null;
       clearTimeout(this._sendTimer);
+      clearTimeout(this._emptyTimer);
       for (const key of Object.keys(this._opt)) this._settle(key, false);
     }
 
@@ -866,6 +881,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       <div class="name"></div>
       <div class="chips">
         <div class="win" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
+        <div class="empty hidden" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
         <div class="own hidden" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
         <div class="status pres" role="button" tabindex="0"><span class="dot"></span><span>Presence</span></div>
         <div class="status req" role="button" tabindex="0"><span class="dot"></span><span class="rtxt">Request</span></div>
@@ -904,6 +920,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         status: $(".status.main"), req: $(".req"), pres: $(".pres"), rtxt: $(".rtxt"), stxt: $(".stxt"), illus: $(".illus"), canvas: $("canvas"), tiles: $(".tiles"),
         ctl: $(".ctl"), mode: $(".mode"), minus: $(".minus"), plus: $(".plus"), set: $(".set"), tv: $(".tv"), tl: $(".set .tl"), ovr: $(".ovr"), apply: $(".apply"), away: $(".away"),
         own: $(".own"), ownIcon: $(".own ha-icon"), ownText: $(".own span"),
+        empty: $(".empty"), emptyIcon: $(".empty ha-icon"), emptyText: $(".empty span"),
       };
       const more = (id) => id && this._fire("hass-more-info", { entityId: id });
       const key = (fn) => (e) => {
@@ -933,6 +950,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const openPres = () => more(this._roles().presence);
       this._el.pres.addEventListener("click", openPres);
       this._el.pres.addEventListener("keydown", key(openPres));
+      this._el.empty.addEventListener("click", openPres);
+      this._el.empty.addEventListener("keydown", key(openPres));
       // The room owners chip opens the first owner at home, else the first one.
       const openOwner = () => {
         const a = (this._hass.states[this._config.entity] || {}).attributes || {};
@@ -955,6 +974,39 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._tileKey = null;
       this._built = true;
       if (this.isConnected) this._startScene();
+    }
+
+    // Nobody in the room: counts down to when the thermostat lowers its target
+    // (raises it while it cools), then shows the target it works with.
+    _renderEmpty() {
+      clearTimeout(this._emptyTimer);
+      const el = this._el;
+      const st = this._hass.states[this._config.entity];
+      const a = (st && st.attributes) || {};
+      const active = this._config.show_presence !== false && isKnown(st) && st.state !== "off";
+      const setback = num(a.presence_setback) || 0, set = num(a.temperature);
+      const low = active && setback > 0 && set != null;
+      const at = a.presence_setback_at ? new Date(a.presence_setback_at) : null;
+      const counting = active && !low && !!at && !isNaN(at);
+      el.empty.classList.toggle("hidden", !low && !counting);
+      el.empty.classList.toggle("low", low);
+      if (low) {
+        const cools = st.state === "cool" || a.hvac_action === "cooling";
+        const target = cools ? num(a.cool_target) ?? set + setback : Math.max(set - setback, num(a.min_temp) ?? 5);
+        const text = `${target.toFixed(1)}°`;
+        el.emptyIcon.setAttribute("icon", cools ? "mdi:thermometer-chevron-up" : "mdi:thermometer-chevron-down");
+        el.emptyText.textContent = text;
+        el.empty.title = `Nobody in the room: the target is ${text} until someone is back`;
+      } else if (counting) {
+        const left = at - Date.now(), s = Math.max(0, Math.ceil(left / 1000));
+        const two = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+        el.emptyIcon.setAttribute("icon", "mdi:timer-sand");
+        el.emptyText.textContent = h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+        el.empty.title = `Nobody in the room: the target changes at ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, to save energy`;
+        // Right when the next second starts; at 0 the thermostat reports the new target.
+        if (s > 0 && this.isConnected) this._emptyTimer = setTimeout(() => this._renderEmpty(), left - (s - 1) * 1000 + 5);
+      } else return;
+      el.empty.setAttribute("aria-label", `${el.empty.title}. ${el.emptyText.textContent}`);
     }
 
     _startScene() {
@@ -1008,6 +1060,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       el.pres.setAttribute("aria-pressed", presOn ? "true" : "false");
       el.pres.title = !isKnown(pres) ? "Presence unavailable" : presOn ? "Presence detected" : "No presence detected";
 
+      this._renderEmpty();
+
       // room owners: who is home, or that they are all out
       const owners = this._owners(a);
       el.own.classList.toggle("hidden", !c.show_owners || !owners.list.length);
@@ -1052,17 +1106,20 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       // It follows the room owners too: outlined while they are all out and
       // Away is off, pulsing while it waits out its delay before turning on.
       const awayAt = !awayOn && owners.allAway && sa.away_at ? new Date(sa.away_at) : null;
-      const waiting = !!awayAt && !isNaN(awayAt);
+      const timed = !!awayAt && !isNaN(awayAt);
+      // Or it waits for the presence sensor to say that the room is empty.
+      const waiting = timed || (!awayOn && owners.allAway && sa.away_waits_for_room === true);
       el.away.classList.toggle("out", !awayOn && owners.allAway);
       el.away.classList.toggle("wait", waiting);
       el.away.setAttribute("aria-checked", awayOn ? "true" : "false");
       el.away.firstElementChild.setAttribute("icon",
         awayOn ? "mdi:home-export-outline"
           : waiting ? "mdi:home-clock-outline" : owners.allAway ? "mdi:home-alert-outline" : "mdi:home-account");
-      const atText = waiting ? awayAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+      const atText = timed ? awayAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
       el.away.title = awayOn
         ? (sa.away_source === "presence" ? "Away: on, since all room owners left. Select to turn it off and resume the schedule" : "Away: on. Select when you are back, to resume the schedule")
-        : waiting ? `All room owners are away: Away turns on at ${atText}. Select to turn it on now`
+        : timed ? `All room owners are away: Away turns on at ${atText}. Select to turn it on now`
+        : waiting ? "All room owners are away: Away turns on once the presence sensor sees that the room is empty. Select to turn it on now"
         : owners.allAway ? "All room owners are away. Select to turn Away on and use the away temperature"
         : "Away: select when you leave the room, to use the away temperature";
       el.away.disabled = !awaySt || !isKnown(awaySt);

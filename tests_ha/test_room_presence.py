@@ -1,5 +1,6 @@
 """Room presence: an empty room lowers its target, in the periods that react to it."""
 
+import asyncio
 import time
 
 import pytest
@@ -87,6 +88,18 @@ async def test_an_empty_room_lowers_the_target_after_the_delay(hass, api, floor)
     assert hass.states.get(FLOOR).state == "on"
 
 
+async def test_the_target_is_lowered_right_when_the_delay_ends(hass, api, floor):
+    # Half a second of the 10 minutes is left; nothing else happens meanwhile.
+    await add_office(hass, api, all_day("active"), presence="off", empty_for=10 - 0.5 / 60)
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 0
+    assert hass.states.get(ROOM).attributes["presence_setback_at"] is not None
+    await asyncio.sleep(1)
+    await hass.async_block_till_done()
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 2.0
+    assert hass.states.get(ROOM).attributes["presence_setback_at"] is None
+    assert hass.states.get(FLOOR).state == "off"
+
+
 async def test_a_temperature_that_does_not_react_keeps_its_target(hass, api, floor):
     # Sleep doesn't react unless it is checked.
     await add_office(hass, api, all_day("sleep"), presence="off", empty_for=60)
@@ -111,3 +124,44 @@ async def test_unavailable_sensor_or_zero_setback_change_nothing(hass, api, floo
     await hass.async_block_till_done()
     assert hass.states.get(ROOM).attributes["presence_setback"] == 0
     assert hass.states.get(FLOOR).state == "on"
+
+
+async def test_away_waits_for_an_empty_room_also_after_a_restart(hass, api, floor):
+    hass.states.async_set("person.ana", "home")
+    entry = await add_office(hass, api, all_day("active"), presence="on")
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "room_owners": ["person.ana"]})
+    await hass.async_block_till_done()
+
+    # Her phone is off while she is in the room: the room stays on its schedule.
+    hass.states.async_set("person.ana", "not_home")
+    await hass.async_block_till_done()
+    shown = hass.states.get(ROOM).attributes
+    assert shown["away"] is False
+    assert shown["away_waits_for_room"] is True
+    assert shown["away_at"] is None
+    left_at = shown["owners_left_at"]
+    assert left_at is not None
+
+    # The thermostat starts again (a reload restores the same way as a restart): it still waits.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    shown = hass.states.get(ROOM).attributes
+    assert shown["away"] is False
+    assert shown["away_waits_for_room"] is True
+    assert shown["owners_left_at"] == left_at
+
+    # Nobody for a moment: Away has a time. Nobody for 10 minutes: Away is on.
+    hass.states.async_set(PRESENCE, "off")
+    await hass.async_block_till_done()
+    shown = hass.states.get(ROOM).attributes
+    assert shown["away"] is False
+    assert shown["away_waits_for_room"] is False
+    assert shown["away_at"] is not None
+    hass.states.async_set(PRESENCE, "on")
+    hass.states.async_set(PRESENCE, "off", timestamp=time.time() - 601)
+    await hass.async_block_till_done()
+    shown = hass.states.get(ROOM).attributes
+    assert shown["away"] is True
+    assert shown["away_source"] == "presence"
+    assert shown["owners_left_at"] is None
+    assert shown["temperature"] == 15.0

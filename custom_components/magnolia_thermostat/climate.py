@@ -274,7 +274,9 @@ from .const import (
     ATTR_AWAY_AT,
     ATTR_AWAY_SINCE,
     ATTR_AWAY_SOURCE,
+    ATTR_AWAY_WAITS,
     ATTR_OWNERS_HOME,
+    ATTR_OWNERS_LEFT_AT,
     ATTR_ROOM_OWNERS,
     signal_settings,
     signal_state,
@@ -415,6 +417,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._presence_reacts = False
         self._setback = 0.0
         self._setback_at: datetime | None = None
+        self._cancel_setback_timer: CALLBACK_TYPE | None = None
 
     # ------------------------------------------------------------ parameters
 
@@ -548,6 +551,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         await super().async_added_to_hass()
         self._after_restart = started_with_hass(self.hass)
 
+        owners_left_at: datetime | None = None
         if (last_state := await self.async_get_last_state()) is not None:
             if last_state.state in tuple(HVACMode):
                 self._attr_hvac_mode = HVACMode(last_state.state)
@@ -567,6 +571,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             runtime.away = last_state.attributes.get(ATTR_AWAY) is True
             runtime.away_source = last_state.attributes.get(ATTR_AWAY_SOURCE)
             runtime.away_since = last_state.attributes.get(ATTR_AWAY_SINCE)
+            owners_left_at = dt_util.parse_datetime(str(last_state.attributes.get(ATTR_OWNERS_LEFT_AT)))
         self._check_mode()
 
         self._update_current_temperature()
@@ -601,9 +606,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         )
         self.async_on_remove(self._cancel_window_grace_timer)
         self.async_on_remove(self._stop_ac_wait)
+        self.async_on_remove(self._stop_setback_timer)
         self.async_on_remove(self._stop_outdoor_tracking)
         self._track_outdoor()
-        self._room_owners = RoomOwners(self.hass, self._entry, self.async_write_ha_state)
+        self._room_owners = RoomOwners(self.hass, self._entry, self.async_write_ha_state, owners_left_at)
         self._room_owners.start()
         self.async_on_remove(self._room_owners.stop)
         # Evaluate once Home Assistant has started (immediately when it already
@@ -778,13 +784,15 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             ATTR_HEAT_SOURCE: self._heat_allowed()[1],
         }
         if self._room_owners is not None and self._room_owners.owners:
-            away_at = self._room_owners.away_at
+            away_at, left_at = self._room_owners.away_at, self._room_owners.left_at
             attributes.update(
                 {
                     ATTR_ROOM_OWNERS: self._room_owners.owners,
                     ATTR_OWNERS_HOME: self._room_owners.home(),
                     # While all owners are out and Away waits out its delay.
                     ATTR_AWAY_AT: None if away_at is None or self._entry.runtime_data.away else away_at.isoformat(),
+                    ATTR_AWAY_WAITS: self._room_owners.waits_for_room and not self._entry.runtime_data.away,
+                    ATTR_OWNERS_LEFT_AT: None if left_at is None or self._entry.runtime_data.away else left_at.isoformat(),
                 }
             )
         if self._presence:
@@ -934,6 +942,24 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._presence_delay,
             self._presence_reacts and self._attr_hvac_mode != HVACMode.OFF,
         )
+        # Lower it right when the delay ends (the card counts down to it), not
+        # at the next periodic evaluation.
+        self._stop_setback_timer()
+        if self._setback_at is not None:
+            self._cancel_setback_timer = async_track_point_in_utc_time(
+                self.hass, self._async_setback_due, self._setback_at
+            )
+
+    async def _async_setback_due(self, _now: datetime) -> None:
+        """The room has been empty for the presence delay."""
+        self._cancel_setback_timer = None
+        await self._async_control()
+
+    @callback
+    def _stop_setback_timer(self) -> None:
+        if self._cancel_setback_timer is not None:
+            self._cancel_setback_timer()
+            self._cancel_setback_timer = None
 
     def _set_target(self) -> float:
         """The target set by the schedule or by hand, before the empty room lowers it."""

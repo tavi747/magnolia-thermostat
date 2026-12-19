@@ -69,7 +69,8 @@ AWAY_MODE: Final = "away"
 # schedule temperature the room uses while Away is on, however it was set.
 CONF_ROOM_OWNERS: Final = "room_owners"
 # Whether the room turns Away on by itself when they are all away (on by
-# default), after CONF_AWAY_DELAY minutes (0 = at once).
+# default), after CONF_AWAY_DELAY minutes (0 = at once) and, with a presence
+# sensor, once the room has been empty for CONF_PRESENCE_DELAY minutes.
 CONF_AWAY_ON_LEAVE: Final = "away_on_leave"
 CONF_HOME_ON_RETURN: Final = "home_on_return"
 CONF_AWAY_DELAY: Final = "away_delay"  # minutes
@@ -374,6 +375,10 @@ ATTR_AWAY_SINCE: Final = "away_since"
 ATTR_ROOM_OWNERS: Final = "room_owners"
 ATTR_OWNERS_HOME: Final = "owners_home"
 ATTR_AWAY_AT: Final = "away_at"
+# With a presence sensor: whether Away waits for the room to be empty. And when
+# the last owner left (ISO), while Away is still to be turned on, for a restart.
+ATTR_AWAY_WAITS: Final = "away_waits_for_room"
+ATTR_OWNERS_LEFT_AT: Final = "owners_left_at"
 
 # Sidebar panel
 PANEL_URL_PATH: Final = "magnolia-thermostat"
