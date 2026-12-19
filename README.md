@@ -43,7 +43,7 @@ A thermostat can also drive an A/C: any Home Assistant `climate` entity that hea
 
 For example, to heat the living room with the A/C only, turn off **Underfloor heating** for it.
 
-<img src="docs/images/panel-devices.png" alt="The Devices section of a thermostat: Underfloor heating, A/C heating, A/C cooling, Radiator valves and A/C control" width="560">
+<img src="docs/images/panel-devices.png" alt="The Devices section of a thermostat: Underfloor heating, A/C heating, A/C cooling, Radiator valves, A/C control and iFeel" width="560">
 
 The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** when it can cool, and **Auto** when it can do both. When the schedule turns a thermostat on, it uses Auto if it has it, else Heat (or Cool).
 
@@ -85,6 +85,8 @@ After Home Assistant restarts, the A/C counts as having just started or stopped.
 
 The tab shows the room, the target, the temperature sent and whether the A/C confirmed it, and these settings:
 
+<img src="docs/images/panel-ifeel.png" alt="The iFeel tab of the living room: the room at 21.4 °C, the target 22 °C, 19 °C sent to the A/C and confirmed, and where the room is between starting and stopping">
+
 | Setting | Default | Meaning |
 |---|---|---|
 | Remote | – | How the A/C's own remote sends the temperature: a built-in one (Gree), or one you learned (see [iFeel remotes](#ifeel-remotes)). |
@@ -106,7 +108,11 @@ Turn iFeel on in the A/C with its remote first, then take the remote's batteries
 
 **Settings → iFeel remotes** lists the remotes that the rooms can choose from. A Gree remote is built in. For another one, select **Learn a remote** and follow the steps: you press buttons on the A/C's own remote, pointed at an infrared receiver in Home Assistant, and enter what it shows. Nothing is sent to the A/C while learning, unless you try it at the end. You can leave the page and come back for up to 2 hours.
 
+<img src="docs/images/settings-remotes.png" alt="Settings, iFeel remotes tab: the built-in Gree remote and a learned TCL remote, with Learn a remote and Import a remote">
+
 A remote's page shows what was decoded and which rooms use it. A learned remote can be renamed, sent a command with, deleted once no room uses it, and copied as text to **Import a remote** in another Home Assistant.
+
+<img src="docs/images/settings-remote.png" alt="A learned remote's page: what it sends, where each setting sits in the command, and which thermostats use it">
 
 Some remotes send the room temperature only together with the mode, set temperature and fan speed. Those three are then read from the room's A/C, and nothing is sent while the A/C is off.
 
