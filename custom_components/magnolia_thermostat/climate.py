@@ -329,7 +329,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         | ClimateEntityFeature.TURN_ON
         | ClimateEntityFeature.TURN_OFF
     )
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_precision = PRECISION_TENTHS
     _attr_target_temperature_step = TEMP_STEP
     _attr_min_temp = MIN_TEMP
@@ -356,8 +356,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
 
         self._attr_hvac_mode = HVACMode.OFF
-        self._attr_target_temperature = DEFAULT_TARGET_TEMP
-        self._attr_current_temperature: float | None = None
+        self._attr_native_target_temperature = DEFAULT_TARGET_TEMP
+        self._attr_native_current_temperature: float | None = None
 
         self._control_lock = asyncio.Lock()
         self._cancel_window_timer: CALLBACK_TYPE | None = None
@@ -556,7 +556,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             if last_state.state in tuple(HVACMode):
                 self._attr_hvac_mode = HVACMode(last_state.state)
             if (target := _as_float(last_state.attributes.get(ATTR_TEMPERATURE))) is not None:
-                self._attr_target_temperature = target
+                self._attr_native_target_temperature = target
             self._heat_demand = bool(last_state.attributes.get(ATTR_HEAT_DEMAND, False))
             # The last outdoor reading, until the sensor reports again after a restart.
             self._outdoor_temperature = _as_float(last_state.attributes.get(ATTR_OUTDOOR_TEMPERATURE))
@@ -726,7 +726,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._require_override()
         if (mode := kwargs.get(ATTR_HVAC_MODE)) is not None and mode in self.hvac_modes:
             self._attr_hvac_mode = HVACMode(mode)
-        self._attr_target_temperature = float(temperature)
+        self._attr_native_target_temperature = float(temperature)
         self.async_write_ha_state()
         await self._async_control()
 
@@ -887,7 +887,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._attr_hvac_mode = HVACMode.OFF
         else:
             self._attr_hvac_mode = self._on_mode()
-            self._attr_target_temperature = float(mode["temp"])
+            self._attr_native_target_temperature = float(mode["temp"])
         self._schedule_state = {
             "name": mode["name"],
             "color": mode["color"],
@@ -898,7 +898,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     def _update_current_temperature(self) -> None:
         """Copy the room temperature from the sensor."""
         state = self.hass.states.get(self._sensor)
-        self._attr_current_temperature = _as_float(state.state if state else None)
+        self._attr_native_current_temperature = _as_float(state.state if state else None)
 
     def _trv_heating(self, entity_id: str) -> bool:
         """The valve reports it is heating (open), or, when it reports no action, that it is in a heating mode."""
@@ -963,7 +963,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
     def _set_target(self) -> float:
         """The target set by the schedule or by hand, before the empty room lowers it."""
-        return float(self._attr_target_temperature or DEFAULT_TARGET_TEMP)
+        return float(self._attr_native_target_temperature or DEFAULT_TARGET_TEMP)
 
     def _target(self) -> float:
         """The heating target: the set target, lowered while the room is empty."""
@@ -1111,7 +1111,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._update_outdoor_temperature()
             self._update_outdoor_allowed()
             self._update_presence()
-            temperature = self._attr_current_temperature
+            temperature = self._attr_native_current_temperature
             target = self._target()
             deviation = self._deviation
             mode = self._attr_hvac_mode
@@ -1459,7 +1459,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         sender = self._entry.runtime_data.ifeel
         if sender is None:
             return None, "no_remote"
-        room = self._attr_current_temperature
+        room = self._attr_native_current_temperature
         if room is None:
             return None, "no_room"
         ac_state = self.hass.states.get(self._ac) if self._ac else None

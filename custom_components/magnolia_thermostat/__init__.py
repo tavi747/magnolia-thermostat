@@ -99,12 +99,12 @@ async def async_setup_entry(
         entry.async_on_unload(sender.stop)
 
     device_registry = dr.async_get(hass)
-    identifiers = {(DOMAIN, entry.entry_id)}
-    is_new_device = device_registry.async_get_device(identifiers=identifiers) is None
+    identifier = (DOMAIN, entry.entry_id)
+    is_new_device = device_registry.async_get_device_by_identifier(identifier, entry.entry_id) is None
 
     device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
-        identifiers=identifiers,
+        identifiers={identifier},
         name=entry.title,
         manufacturer="Magnolia Thermostat",
         model="Virtual thermostat",

@@ -4,7 +4,6 @@ The tests in ../tests need no Home Assistant; these do (see .github/workflows/te
 """
 
 import asyncio
-import os
 from pathlib import Path
 import sys
 import types
@@ -20,16 +19,10 @@ from homeassistant.components.infrared import (
 )
 from homeassistant.components.infrared.const import DATA_COMPONENT
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry
 from homeassistant.setup import async_setup_component
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-if os.name == "nt":
-    # Home Assistant looks for "custom_components/" in a path to tell whose call is deprecated.
-    # On Windows it doesn't find it, and then raises where it would only log.
-    device_registry.report_usage = lambda *_, **__: None
 
 DOMAIN = "magnolia_thermostat"
 EMITTER = "infrared.blaster"
