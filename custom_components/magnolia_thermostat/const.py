@@ -96,8 +96,20 @@ CONF_AREA: Final = "area"
 CONF_MASTER: Final = "master_entity"
 CONF_THERMOSTAT_REQUEST: Final = "thermostat_request_entity"
 CONF_WINDOW: Final = "window_entity"
-# Occupancy of the room (optional). Shown only, for now: no control logic uses it.
+# Occupancy of the room (optional): a binary sensor, on while someone is in the room.
 CONF_PRESENCE: Final = "presence_entity"
+# With a presence sensor: once nobody has been detected for CONF_PRESENCE_DELAY
+# minutes, the heating target is lowered (and the cooling target raised) by
+# CONF_PRESENCE_SETBACK °C, in the periods whose temperature reacts to room
+# presence (see schedule.py). 0 °C: never. Applied live.
+CONF_PRESENCE_SETBACK: Final = "presence_setback"
+CONF_PRESENCE_DELAY: Final = "presence_delay"  # minutes
+DEFAULT_PRESENCE_SETBACK: Final = 2.0
+MIN_PRESENCE_SETBACK: Final = 0.0
+MAX_PRESENCE_SETBACK: Final = 10.0
+DEFAULT_PRESENCE_DELAY: Final = 10
+MIN_PRESENCE_DELAY: Final = 0
+MAX_PRESENCE_DELAY: Final = 120
 CONF_SENSOR: Final = "temperature_entity"
 CONF_HEATER: Final = "heater_entity"  # underfloor heating relay (optional)
 CONF_AC: Final = "ac_entity"  # A/C climate entity, heats and cools (optional)
@@ -324,6 +336,12 @@ ATTR_TRV_ENTITIES: Final = "trv_entities"
 ATTR_TRV_HEAT: Final = "trv_heat"
 ATTR_TRV_SETPOINT: Final = "trv_setpoint"
 ATTR_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
+# With a presence sensor: how many °C the target is lowered by now because the
+# room is empty (0: not lowered), whether the period in effect reacts to room
+# presence, and while the room is empty but the delay runs, when it starts (ISO).
+ATTR_PRESENCE_SETBACK: Final = "presence_setback"
+ATTR_PRESENCE_REACTS: Final = "presence_reacts"
+ATTR_PRESENCE_SETBACK_AT: Final = "presence_setback_at"
 # While "Use average temperature" is on: the average outdoor temperature that
 # decides, over how many days, and since when there is history (ISO time; later
 # than the days ask while the recorder doesn't keep that much).

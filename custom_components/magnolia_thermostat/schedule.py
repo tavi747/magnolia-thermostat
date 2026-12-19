@@ -2,7 +2,9 @@
 
 Each temperature also has an A/C fan level, used while an A/C runs in its periods
 (None leaves the A/C's fan as it is), and a state for the A/C's panel light,
-"on" or "off", set at the start of its periods (None leaves the light as it is).
+"on" or "off", set at the start of its periods (None leaves the light as it is),
+and whether it reacts to room presence: in its periods, a room with a presence
+sensor lowers its target while it is empty (see presence.py).
 
 The schedule is edited in the panel's Settings screen and kept in the hub entry's
 options. Times are minutes after midnight in 15-minute steps; a day is a list of
@@ -35,6 +37,10 @@ MODE_OFF = "off"
 FAN_LEVELS = ("auto", "quiet", "low", "medium", "high")
 # States of the A/C's panel light (see climate.py).
 LIGHT_STATES = ("on", "off")
+# Schedules saved before "React to room presence" existed: these temperatures
+# start with it off (a presence sensor may miss a sleeper; Away is low already),
+# the others with it on.
+_PRESENCE_OFF = ("sleep", "away", MODE_OFF)
 
 STEP_MINUTES = 15
 MIN_TEMP = 5.0
@@ -69,10 +75,10 @@ def off_profile() -> dict[str, Any]:
 
 DEFAULT_SCHEDULE: dict[str, Any] = {
     "modes": {
-        "active": {"name": "Active", "temp": 22.0, "color": "#F0883E", "fan": "auto", "light": None},
-        "sleep": {"name": "Sleep", "temp": 19.0, "color": "#6E7BDB", "fan": "low", "light": None},
-        "away": {"name": "Away", "temp": 15.0, "color": "#2BA89A", "fan": "auto", "light": None},
-        "off": {"name": "Off", "temp": None, "color": "#9AA0A6", "fan": None, "light": None},
+        "active": {"name": "Active", "temp": 22.0, "color": "#F0883E", "fan": "auto", "light": None, "presence": True},
+        "sleep": {"name": "Sleep", "temp": 19.0, "color": "#6E7BDB", "fan": "low", "light": None, "presence": False},
+        "away": {"name": "Away", "temp": 15.0, "color": "#2BA89A", "fan": "auto", "light": None, "presence": False},
+        "off": {"name": "Off", "temp": None, "color": "#9AA0A6", "fan": None, "light": None, "presence": False},
     },
     "profiles": [
         {"id": "workday", "name": "Workday", "segs": _WORKDAY},
@@ -146,8 +152,8 @@ def remap_segs(segs: list[dict[str, Any]], mapping: dict[str, str]) -> list[dict
 
 
 def _mode_key(mode: dict[str, Any]) -> tuple[Any, ...]:
-    """What a temperature does: its target, fan and light."""
-    return (mode.get("temp"), mode.get("fan"), mode.get("light"))
+    """What a temperature does: its target, fan, light and whether it reacts to presence."""
+    return (mode.get("temp"), mode.get("fan"), mode.get("light"), reacts_to_presence(mode))
 
 
 def merge_custom_modes(
@@ -319,7 +325,19 @@ def _modes(raw: Any) -> dict[str, dict[str, Any]]:
         light = mode.get("light")
         if light is not None and light not in LIGHT_STATES:
             raise ValueError(f"Light of {name} must be on or off")
-        out[mode_id] = {"name": name, "temp": temp, "color": color.upper(), "fan": fan, "light": light}
+        presence = mode.get("presence", mode_id not in _PRESENCE_OFF)
+        if not isinstance(presence, bool):
+            raise ValueError(f"React to room presence of {name} must be true or false")
+        if mode_id == MODE_OFF:
+            presence = False
+        out[mode_id] = {
+            "name": name,
+            "temp": temp,
+            "color": color.upper(),
+            "fan": fan,
+            "light": light,
+            "presence": presence,
+        }
     missing = [m for m in FIXED_MODES if m not in out]
     if missing:
         raise ValueError(f"Missing temperatures: {', '.join(missing)}")
@@ -493,6 +511,18 @@ def away_mode(options: Any, schedule: dict[str, Any]) -> str:
     if isinstance(chosen, str) and chosen in schedule.get("modes", {}):
         return chosen
     return AWAY_MODE
+
+
+def reacts_to_presence(mode: dict[str, Any], mode_id: str | None = None) -> bool:
+    """Whether a temperature lowers its target while the room is empty.
+
+    Saved before the setting existed, it reacts unless it is Sleep, Away or Off
+    (`mode_id`, when known, decides that).
+    """
+    value = mode.get("presence")
+    if isinstance(value, bool):
+        return value
+    return mode_id not in _PRESENCE_OFF if mode_id is not None else True
 
 
 def current_period(schedule: dict[str, Any], now: datetime, away: str | None = None) -> tuple[Any, ...]:

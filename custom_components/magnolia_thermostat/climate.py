@@ -161,6 +161,7 @@ import homeassistant.util.dt as dt_util
 from .ac import ac_setpoint, as_number, pick_fan_mode
 from .ifeel import Feedback, report
 from .ir.protocol.profile import ProfileError
+from .presence import presence_setback
 from .trv import trv_command
 from .const import (
     ATTR_AC_ENTITY,
@@ -184,6 +185,9 @@ from .const import (
     ATTR_OUTDOOR_AVERAGE_DAYS,
     ATTR_OUTDOOR_AVERAGE_SINCE,
     ATTR_OUTDOOR_TEMPERATURE,
+    ATTR_PRESENCE_REACTS,
+    ATTR_PRESENCE_SETBACK,
+    ATTR_PRESENCE_SETBACK_AT,
     ATTR_COOL_ALLOWED,
     ATTR_COOL_SOURCE,
     ATTR_HEAT_ALLOWED,
@@ -196,6 +200,8 @@ from .const import (
     CONF_TRV_OFFSET,
     CONF_TRVS,
     DEFAULT_TRV_OFFSET,
+    DEFAULT_PRESENCE_DELAY,
+    DEFAULT_PRESENCE_SETBACK,
     AC_CONTROL_ON_OFF,
     CONF_AC,
     CONF_AC_CONTROL,
@@ -239,6 +245,9 @@ from .const import (
     CONF_HEATER,
     CONF_MASTER,
     CONF_SENSOR,
+    CONF_PRESENCE,
+    CONF_PRESENCE_DELAY,
+    CONF_PRESENCE_SETBACK,
     CONF_THERMOSTAT_REQUEST,
     CONF_WINDOW,
     CONF_WINDOW_GRACE,
@@ -273,7 +282,7 @@ from .const import (
 from .away import RoomOwners
 from .data import MagnoliaThermostatConfigEntry, ac_hold_until, hub_entry, started_with_hass
 from .outdoor import outdoor_average
-from .schedule import away_mode, default_schedule, schedule_for, scheduled_mode
+from .schedule import away_mode, default_schedule, reacts_to_presence, schedule_for, scheduled_mode
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -334,6 +343,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._master: str | None = options.get(CONF_MASTER) or None
         self._thermostat_request: str | None = options.get(CONF_THERMOSTAT_REQUEST) or None
         self._window: str = options[CONF_WINDOW]
+        self._presence: str | None = options.get(CONF_PRESENCE) or None
         self._sensor: str = options[CONF_SENSOR]
         self._heater: str | None = options.get(CONF_HEATER) or None
         self._ac: str | None = options.get(CONF_AC) or None
@@ -399,6 +409,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._trv_heat: bool | None = None
         self._trv_sent: dict[str, dict[str, Any]] = {}
         self._trv_verify: dict[str, dict[str, tuple[Any, datetime, int]]] = {}
+        # Room presence: whether the period in effect reacts to it, how many °C
+        # the target is lowered by now, and while the empty room's delay runs,
+        # when that starts.
+        self._presence_reacts = False
+        self._setback = 0.0
+        self._setback_at: datetime | None = None
 
     # ------------------------------------------------------------ parameters
 
@@ -446,6 +462,20 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return float(self._option(CONF_TRV_OFFSET, DEFAULT_TRV_OFFSET))
         except (TypeError, ValueError):
             return DEFAULT_TRV_OFFSET
+
+    @property
+    def _presence_setback_option(self) -> float:
+        try:
+            return float(self._option(CONF_PRESENCE_SETBACK, DEFAULT_PRESENCE_SETBACK))
+        except (TypeError, ValueError):
+            return DEFAULT_PRESENCE_SETBACK
+
+    @property
+    def _presence_delay(self) -> float:
+        try:
+            return float(self._option(CONF_PRESENCE_DELAY, DEFAULT_PRESENCE_DELAY))
+        except (TypeError, ValueError):
+            return DEFAULT_PRESENCE_DELAY
 
     def _trv_setpoint(self) -> float:
         """The setpoint the valves get while they heat: the target plus the valve offset."""
@@ -542,7 +572,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._update_current_temperature()
 
         inputs = [self._window, self._sensor]
-        inputs += [e for e in (self._master, self._thermostat_request, self._heater, self._ac) if e]
+        inputs += [e for e in (self._master, self._thermostat_request, self._presence, self._heater, self._ac) if e]
         inputs += self._trvs
         self.async_on_remove(
             async_track_state_change_event(self.hass, inputs, self._async_input_changed)
@@ -757,6 +787,14 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_AWAY_AT: None if away_at is None or self._entry.runtime_data.away else away_at.isoformat(),
                 }
             )
+        if self._presence:
+            attributes.update(
+                {
+                    ATTR_PRESENCE_SETBACK: self._setback,
+                    ATTR_PRESENCE_REACTS: self._presence_reacts,
+                    ATTR_PRESENCE_SETBACK_AT: self._setback_at.isoformat() if self._setback_at else None,
+                }
+            )
         if self._trvs:
             attributes.update(
                 {
@@ -819,10 +857,13 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._schedule_state = {}
             self._fan_level = None
             self._light = None
+            self._presence_reacts = False
             return
         mode = schedule["modes"].get(mode_id) or {"name": mode_id, "temp": None, "color": None}
         self._fan_level = mode.get("fan")
         self._light = mode.get("light")
+        # Also while Override is on: the period in effect decides.
+        self._presence_reacts = mode.get("temp") is not None and reacts_to_presence(mode, mode_id)
         # A period starts when the time passes the end of the previous one (not
         # at start-up). Saving a schedule that changes the current period's
         # settings starts it again too (see api.py).
@@ -882,14 +923,33 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         state = self.hass.states.get(self._window)
         return state is None or state.state != STATE_OFF
 
-    def _target(self) -> float:
+    def _update_presence(self) -> None:
+        """Lower the target while the room has been empty for the presence delay."""
+        state = self.hass.states.get(self._presence) if self._presence else None
+        self._setback, self._setback_at = presence_setback(
+            state.state if state else None,
+            state.last_changed if state else None,
+            dt_util.utcnow(),
+            self._presence_setback_option,
+            self._presence_delay,
+            self._presence_reacts and self._attr_hvac_mode != HVACMode.OFF,
+        )
+
+    def _set_target(self) -> float:
+        """The target set by the schedule or by hand, before the empty room lowers it."""
         return float(self._attr_target_temperature or DEFAULT_TARGET_TEMP)
 
+    def _target(self) -> float:
+        """The heating target: the set target, lowered while the room is empty."""
+        return max(round(self._set_target() - self._setback, 2), MIN_TEMP)
+
     def _cool_target(self) -> float:
-        """The temperature the A/C cools to: the target in Cool mode, target + offset otherwise."""
-        if self._attr_hvac_mode == HVACMode.COOL:
-            return self._target()
-        return round(self._target() + self._cool_offset, 2)
+        """The temperature the A/C cools to: the target in Cool mode, target + offset otherwise.
+
+        Raised while the room is empty, by as much as the heating target is lowered.
+        """
+        base = self._set_target() if self._attr_hvac_mode == HVACMode.COOL else self._set_target() + self._cool_offset
+        return min(round(base + self._setback, 2), MAX_TEMP)
 
     def _outdoor_allows(self, ac_mode: str, ac_state: State | None) -> bool:
         """In Auto, may the A/C start heating or cooling, given the outdoor temperature?
@@ -1024,6 +1084,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._update_current_temperature()
             self._update_outdoor_temperature()
             self._update_outdoor_allowed()
+            self._update_presence()
             temperature = self._attr_current_temperature
             target = self._target()
             deviation = self._deviation

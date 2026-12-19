@@ -55,7 +55,9 @@
           "total_power_entity": "Total power (optional)",
           "total_current_entity": "Total current (optional)",
           "total_energy_month_entity": "Total energy this month (optional)",
-          "total_energy_today_entity": "Total energy today (optional)"
+          "total_energy_today_entity": "Total energy today (optional)",
+          "presence_setback": "Lower temperature when the room is empty",
+          "presence_delay": "Empty room delay"
         },
         "data_description": {
           "name": "Also used as the device and thermostat name.",
@@ -89,7 +91,9 @@
           "ifeel_confirm_mode": "Use the configured A/C, another entity, or disable confirmation.",
           "ifeel_confirm": "Only for custom confirmation: an entity showing the temperature the A/C works with.",
           "ifeel_heat_feedback": "Tight: the A/C is told the temperature that makes it start, slow down or stop as the room needs. Exact: it is told the room's temperature.",
-          "ifeel_correction": "Added to the room sensor's reading before it is used for iFeel. From -5 to +5 °C."
+          "ifeel_correction": "Added to the room sensor's reading before it is used for iFeel. From -5 to +5 °C.",
+          "presence_setback": "With a presence sensor: once nobody has been detected for the delay, the heating target is lowered (and the cooling target raised) by this much, in the periods whose temperature reacts to room presence. 0 turns it off. From 0 to 10 °C.",
+          "presence_delay": "How long nobody must be detected before the target is lowered. From 0 to 120 minutes."
         }
       },
       "hub": {
@@ -169,7 +173,9 @@
           "total_power_entity": "Total power (optional)",
           "total_current_entity": "Total current (optional)",
           "total_energy_month_entity": "Total energy this month (optional)",
-          "total_energy_today_entity": "Total energy today (optional)"
+          "total_energy_today_entity": "Total energy today (optional)",
+          "presence_setback": "Lower temperature when the room is empty",
+          "presence_delay": "Empty room delay"
         },
         "data_description": {
           "master_entity": "Heating runs only while it is on. Without it, the global settings decide: their master heat switch, else the outdoor temperature, else the manual season.",
@@ -201,7 +207,9 @@
           "ifeel_confirm_mode": "Use the configured A/C, another entity, or disable confirmation.",
           "ifeel_confirm": "Only for custom confirmation: an entity showing the temperature the A/C works with.",
           "ifeel_heat_feedback": "Tight: the A/C is told the temperature that makes it start, slow down or stop as the room needs. Exact: it is told the room's temperature.",
-          "ifeel_correction": "Added to the room sensor's reading before it is used for iFeel. From -5 to +5 °C."
+          "ifeel_correction": "Added to the room sensor's reading before it is used for iFeel. From -5 to +5 °C.",
+          "presence_setback": "With a presence sensor: once nobody has been detected for the delay, the heating target is lowered (and the cooling target raised) by this much, in the periods whose temperature reacts to room presence. 0 turns it off. From 0 to 10 °C.",
+          "presence_delay": "How long nobody must be detected before the target is lowered. From 0 to 120 minutes."
         }
       }
     },
@@ -269,6 +277,12 @@
       },
       "trv_offset": {
         "name": "Radiator valve offset"
+      },
+      "presence_setback": {
+        "name": "Lower temperature when empty"
+      },
+      "presence_delay": {
+        "name": "Empty room delay"
       }
     },
     "switch": {
