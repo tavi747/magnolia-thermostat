@@ -2371,7 +2371,7 @@ function renderDetail(){
       : `<p class="hint" style="margin:0">There are no people in Home Assistant yet. Add them under Settings &rarr; People, each with a device that tells whether they are home.</p>`}
     <h4 class="subh">When all room owners are away</h4>
     <label class="cbrow" for="f-away_on_leave"><input type="checkbox" id="f-away_on_leave" data-bind="awayflag" data-key="away_on_leave" ${d.options.away_on_leave ? "checked" : ""}>
-      <span class="rtxt"><span class="rname">Turn on &ldquo;Away&rdquo; mode automatically</span><span class="rsub">Once the last of them has left home, after the delay below.</span></span></label>
+      <span class="rtxt"><span class="rname">Turn on &ldquo;Away&rdquo; mode automatically</span><span class="rsub">Once the last of them has left home, after the delay below.${presenceSet(d) ? ` It waits while the presence sensor detects someone, and until the room has been empty for the \u201cRoom empty for\u201d time.` : ""}</span></span></label>
     <div class="awaydelay" id="awayDelayRow">
     ${rowHead("timer", "Delay (minutes)", "away_delay", { forId:"f-away_delay" })}
     <div class="spin" role="group" aria-label="Delay before Away turns on">
@@ -2747,7 +2747,7 @@ function statusHtml(t){
   // Away: nobody is in the room. Hidden while the room is off, unless it is away already.
   const awayEnt = t.entities.away, away = a.away === true, showAway = !!awayEnt && (away || mode !== "off");
   const owners = a.room_owners || [], home = a.owners_home || [];
-  const ownersText = !owners.length ? "" : home.length ? `Home: ${home.map(personName).join(", ")}` : `All room owners away${a.away_at && !away ? " · Away at " + fmtNext(a.away_at) : ""}`;
+  const ownersText = !owners.length ? "" : home.length ? `Home: ${home.map(personName).join(", ")}` : `All room owners away${away ? "" : a.away_at ? " · Away at " + fmtNext(a.away_at) : a.away_waits_for_room ? " · Away once the room is empty" : ""}`;
   const ownersTip = owners.map(o => `${personName(o)}: ${personState(o).text}`).join("\n");
   const back = owners.length && t.options.home_on_return !== false ? "a room owner is back" : "you turn Away off";
   const dot = `<i class="sdot" style="background:${esc(a.schedule_color || "var(--text2)")}"></i>`;
@@ -3270,6 +3270,8 @@ const HELP = {
     ${fig(timelineSvg([{ n:"Owner 1", bars:[[0, 20, "--ct-ok", "home"]] }, { n:"Owner 2", bars:[[0, 40, "--ct-ok", "home"]] }, { n:"Away", bars:v.away ? [[40, 64, "--text2", "delay", true], [64, 100, "--accent", "on"]] : [[40, 100, "--accent", "on"]] }],
       v.away ? [{ t:40, l:"last one leaves", a:"end" }, { t:64, l:`+${f1(v.away)} min: Away on`, c:"--accent", a:"start" }] : [{ t:40, l:"last one leaves: Away on at once", c:"--accent", a:"start" }]),
       v.away ? "If one of them comes back during the delay, Away isn't turned on." : "With 0 there is no delay.")}
+    <h4>With a presence sensor</h4>
+    <p>Away also waits until the room is empty: the sensor has seen nobody for <b>Room empty for</b> (on the Hysteresis tab, ${f1(v.emptyFor)} min). So the room stays on its schedule for someone whose phone is off, or for a guest. A sensor that is unavailable counts as someone being there.</p>
     <h4>Turned off by hand</h4>
     ${fig(timelineSvg([{ n:"Owners", bars:[[0, 76, "--text2", "all away", true], [76, 100, "--ct-ok", "home"]] }, { n:"Away", bars:[[0, 34, "--accent", "on"], [34, 76, "--text2", "off, stays off", true]] }],
       [{ t:34, l:"you turn it off", a:"end" }, { t:76, l:"one is back", c:"--ct-ok-text", a:"start" }]),

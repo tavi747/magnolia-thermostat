@@ -30,6 +30,7 @@ class State:
         self.domain = entity_id.split(".", 1)[0]
         self.state = state
         self.attributes = attributes or {}
+        self.last_changed = sys.modules["homeassistant.util"].dt.utcnow()
 
 
 class States:
@@ -49,7 +50,10 @@ class FakeHass:
         self.timers: list[tuple[datetime, Callable[[datetime], None]]] = []
 
     def set_state(self, entity_id: str, state: str, attributes: dict[str, Any] | None = None) -> None:
-        self.states._states[entity_id] = State(entity_id, state, attributes)
+        new, old = State(entity_id, state, attributes), self.states.get(entity_id)
+        if old is not None and old.state == state:
+            new.last_changed = old.last_changed
+        self.states._states[entity_id] = new
         for ids, cb in list(self._listeners):
             if entity_id in ids:
                 cb(None)

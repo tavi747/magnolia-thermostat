@@ -234,7 +234,7 @@ It happens only in the periods whose temperature has **React to room presence** 
 
 On a thermostat's **General** tab, under **Room owners**, check the people (Home Assistant `person` entities) who use the room. Each shows whether they are home now. A person with no device tracker is not offered, since their home state cannot be followed. A room owner who loses their last tracker stays listed and checked, marked *No tracker · Away paused*: Away isn't turned on by itself until they have a tracker again or you uncheck them and save. Then, **when all room owners are away**:
 
-- **Turn on "Away" mode automatically** (on by default): Away turns on once the last of them has left home and the delay below is over. A person in another zone counts as away; one whose state is unknown or unavailable counts as neither, and nothing happens until it is known. If one of them comes back during the delay, Away stays off. Untick it for a room that should only go Away when you say so.
+- **Turn on "Away" mode automatically** (on by default): Away turns on once the last of them has left home and the delay below is over. A person in another zone counts as away; one whose state is unknown or unavailable counts as neither, and nothing happens until it is known. If one of them comes back during the delay, Away stays off. In a room with a presence sensor, Away also [waits until the room is empty](#away-and-the-presence-sensor). Untick it for a room that should only go Away when you say so.
 - **Delay (minutes)** (0 to 30, with − and + buttons; only while the box above is ticked): 0 means no delay.
 - **Turn Away off when one of them is back** (on by default): the schedule resumes, however Away was turned on.
 
@@ -242,9 +242,17 @@ On a thermostat's **General** tab, under **Room owners**, check the people (Home
 
 Rooms keep their setting when updating: those saved by 0.6.47 or 0.6.48, which had no checkbox, have it ticked, and a delay longer than 30 minutes becomes 30. The ? next to the delay shows both on timelines.
 
-The owners act only when they come and go. Turning Away off by hand while they are all out lasts until one of them is back and they all leave again; turning it on by hand while someone is home works as before. After a restart, Away stays as it was. Choosing room owners while they are all out turns Away on (after the delay).
+The owners act only when they come and go. Turning Away off by hand while they are all out lasts until one of them is back and they all leave again; turning it on by hand while someone is home works as before. After a restart, Away stays as it was, and if it was still to be turned on, it still is. Choosing room owners while they are all out turns Away on (after the delay).
 
-The climate entity has the attributes `room_owners`, `owners_home` (those at home) and `away_at` (while they are all out and Away waits out its delay, when it turns on). The thermostat's page shows them on its status, for example *Home: Alex* or *All room owners away · Away at 14:05*.
+##### Away and the presence sensor
+
+Someone can be in the room while its owners look away: a phone that is off, or a guest. In a room with a **presence sensor**, Away therefore isn't turned on by itself while the sensor detects someone. It turns on once the delay above is over **and** the sensor has seen nobody for **Room empty for** (10 minutes by default, on the **Hysteresis** tab), so a sensor that misses someone for a moment doesn't turn Away on.
+
+- A presence sensor that is unavailable or unknown counts as someone being there: Away waits until it works again.
+- Only turning Away on automatically waits. The Away switch, the card and automations turn it on at once.
+- Once Away is on, someone detected in the room doesn't turn it off.
+
+The climate entity has the attributes `room_owners`, `owners_home` (those at home) and `away_at` (while they are all out and Away waits out its delay, when it turns on), `away_waits_for_room` (while Away waits for the room to be empty) and `owners_left_at` (when the last one left, until Away turns on). The thermostat's page shows them on its status, for example *Home: Alex* or *All room owners away · Away at 14:05* (or *Away once the room is empty*).
 
 To return a thermostat to its schedule right away, press **Apply schedule** (on its page, next to Override, or the `button.<name>_apply_schedule` entity, also usable in automations). It turns Override off and applies the period that is active now as if it had just started: the thermostat takes the period's target and mode, and the A/C gets the period's mode, setpoint and fan, taking over an A/C set by hand (with On/off control it is switched off instead when the room needs nothing).
 
@@ -325,8 +333,9 @@ The card shows:
   An icon whose device the thermostat doesn't have is hidden. Change an icon with `icons`, for example `icons: {floor: mdi:heating-coil}`. Change the colors with the CSS variables `--ct-icon-heat`, `--ct-icon-cool`, `--ct-icon-dry` and `--ct-icon-fan`.
 - **− / +** around the target, on a row of their own, to change the target temperature. Quick taps are sent as a single change.
 - **Buttons** on the row below: a power button to turn the thermostat on (Auto when it has it, else Heat) or off, and the Override, Apply schedule and Away buttons that apply.
-- **Away** (the house button): turns the room's [Away](#away) switch on or off. It is filled while the room is away, and the target shows the away temperature's name, such as *Away · until you're back*. It follows the [room owners](#room-owners) too: while they are all out and Away is off, it is outlined, with a clock that pulses while Away waits out its delay (its tooltip says when it turns on). It is hidden while the thermostat is off (unless the room is away already).
+- **Away** (the house button): turns the room's [Away](#away) switch on or off. It is filled while the room is away, and the target shows the away temperature's name, such as *Away · until you're back*. It follows the [room owners](#room-owners) too: while they are all out and Away is off, it is outlined, with a clock that pulses while Away waits out its delay or for the room to be empty (its tooltip says which, and when it turns on). It is hidden while the thermostat is off (unless the room is away already).
 - **Room owners** (the chip at the top, next to Presence): who of the room's owners is home (*Alex*, or *3 home*), or *All away*, in the Away color. Its tooltip lists each owner's state; select it to open the first owner at home. Hidden when the room has no owners.
+- **Empty room** (the chip to the left of the room owners): once the presence sensor sees nobody, it counts down until the thermostat lowers its target (see [Empty room](#empty-room)). At 0:00 it shows the lowered target, flashing in light red, until someone is back. Hidden while someone is in the room, in periods that don't react to room presence, and with `show_presence: false`. The flashing stops with `animations: false` or when your device asks for reduced motion.
 - **Apply schedule** (the calendar button next to Override): turns Override off and applies the current schedule period now, including the A/C's mode, setpoint and fan. It appears when the thermostat has the Apply schedule button entity.
 
 The card finds the window, relay, master switch and measurement sensors on the thermostat's device, so `entity` is the only required option. Select a tile or the window indicator to open its entity.
