@@ -44,7 +44,7 @@ const STATES = Object.fromEntries([
     heat_demand:true, cool_demand:false, cool_target:24, ac_entity:"climate.living_room_ac", ac_owned:true, ac_mode:"heat", ac_resume_at:null, ac_stop_at:null,
     fan_level:"auto", ac_light:"off", outdoor_temperature:4.6, outdoor_average:3.8, outdoor_average_days:3, outdoor_average_since:iso(-3 * 86400000),
     cool_allowed:false, cool_source:"outdoor", schedule_mode:"Active", schedule_color:"#F0883E", next_switch:"2026-12-09T15:00:00Z",
-    room_owners:["person.alex", "person.sam"], owners_home:["person.alex"], away_at:null } },
+    room_owners:["person.alex", "person.sam"], owners_home:["person.alex"], away_at:null, ifeel_temperature:19, ifeel_action:"start" } },
   { entity_id:"climate.living_room_ac", state:"heat", attributes:{ friendly_name:"Living room A/C", current_temperature:21.9, temperature:22, hvac_action:"heating", hvac_modes:["off", "heat", "cool", "dry", "fan_only"], fan_mode:"auto", fan_modes:["auto", "low", "medium", "high"] } },
   sw("switch.living_room_floor", "Living room floor heating", "on", "mdi:heating-coil"),
   sensor("sensor.living_room_temperature", "Living room temperature", 21.4, "°C", "temperature"),
@@ -62,6 +62,10 @@ const STATES = Object.fromEntries([
   sensor("sensor.living_room_total_power", "Living room total power", 1820, "W", "power"),
   sensor("sensor.living_room_total_energy_month", "Living room total energy this month", 86.2, "kWh", "energy"),
   sw("switch.living_room_ac_display", "Living room A/C display", "off", "mdi:led-on"),
+  // iFeel: the temperature the thermostat tells the living room's A/C.
+  sensor("sensor.living_room_ifeel_temperature", "Living room iFeel temperature", 19, "°C", "temperature"),
+  { entity_id:"sensor.living_room_ifeel_last_sent", state:iso(-42000), attributes:{ friendly_name:"Living room iFeel last sent", device_class:"timestamp" } },
+  bin("binary_sensor.living_room_ifeel_confirmed", "Living room iFeel confirmed by A/C", "on"),
   // Magnolia's own entities for the living room (the card finds them on the device).
   sw("switch.living_room_override", "Living room Override", "off"),
   sw("switch.living_room_away", "Living room Away", "off"),
@@ -164,7 +168,10 @@ const STATE = {
       energy_today_entity:"sensor.living_room_floor_energy_today", energy_month_entity:"sensor.living_room_floor_energy_month",
       ac_power_entity:"sensor.living_room_ac_power", ac_energy_today_entity:"sensor.living_room_ac_energy_today", ac_energy_month_entity:"sensor.living_room_ac_energy_month",
       totals_enabled:true, total_power_entity:"sensor.living_room_total_power", total_energy_month_entity:"sensor.living_room_total_energy_month",
-      cool_offset:2, ac_restart_delay:5, ac_min_run:2, ac_control:"self", room_owners:["person.alex", "person.sam"] }, { cool_demand:"binary_sensor.living_room_cool_demand" }),
+      cool_offset:2, ac_restart_delay:5, ac_min_run:2, ac_control:"self", room_owners:["person.alex", "person.sam"],
+      ifeel_enabled:true, ifeel_remote:"gree", ifeel_emitter:"infrared.living_room_ir", ifeel_confirm_mode:"auto" },
+      { cool_demand:"binary_sensor.living_room_cool_demand", ifeel_temperature:"sensor.living_room_ifeel_temperature",
+        ifeel_last_sent:"sensor.living_room_ifeel_last_sent", ifeel_confirmed:"binary_sensor.living_room_ifeel_confirmed" }),
     thermostat("e_office", "Office", "office", "climate.office", { window_entity:"binary_sensor.office_window", temperature_entity:"sensor.office_temperature",
       ac_entity:"climate.office_ac", ac_heat_enabled:true, ac_cool_enabled:true, room_owners:["person.sam"] }),
   ],
@@ -173,6 +180,16 @@ const STATE = {
   settings:{ default_master_entity:"input_boolean.heating", cool_master_entity:"input_boolean.cooling", season:"heat", schedule:schedule(),
     outdoor_entity:"sensor.outdoor_temperature", outdoor_fallback_entity:"sensor.weather_temperature", outdoor_average:true, outdoor_average_days:3,
     ac_heat_below:20, ac_cool_above:18, ac_command_delay:10, ac_startup_delay:2 },
+  // iFeel remotes: the built-in Gree one and one learned from a TCL remote.
+  ifeel:{ learning:false,
+    remotes:[
+      { id:"gree", name:"Gree iFeel", built_in:true, minimum:1, maximum:50, step:1, temperatures:null, bits:16, checks:0, reports:true, command:null, needs_settings:false, error:null, data:null },
+      { id:"tcl", name:"TCL Elite", built_in:false, minimum:1, maximum:50, step:1, temperatures:null, bits:32, checks:1, reports:true, needs_settings:false, error:null, data:{ format:1, name:"TCL Elite" },
+        command:{ temperatures:Array.from({ length:16 }, (_, i) => i + 16), modes:["heat", "cool"], fans:["auto", "low", "medium", "high"], ifeel:true, parts:6, bits:201, unknown:150,
+          fields:[{ what:"set", where:"part 1, bits 9–12" }, { what:"ifeel", where:"part 2, bit 11" }, { what:"mode", where:"part 1, bits 1–4" }, { what:"fan", where:"part 1, bits 5–6" }, { what:"checksum", where:"part 2, bits 25–32" }] } },
+    ],
+    emitters:[{ entity_id:"infrared.living_room_ir", name:"Living room IR emitter" }, { entity_id:"infrared.office_ir", name:"Office IR emitter" }],
+    receivers:[{ entity_id:"infrared.living_room_ir_receiver", name:"Living room IR receiver" }] },
 };
 // The entities offered for each input, as the integration's API filters them.
 const pick = (domains, cls) => Object.values(STATES).filter(s => domains.includes(s.entity_id.split(".")[0]) && (!cls || s.attributes.device_class === cls)
@@ -185,6 +202,7 @@ C.temperature_entity = C.outdoor_entity = C.outdoor_fallback_entity = pick(["sen
 C.heater_entity = C.ac_light_entity = pick(["switch", "light"]);
 C.ac_entity = C.trv_entities = pick(["climate"]);
 C.room_owners = pick(["person"]);
+C.ifeel_confirm = [{ entity_id:"climate.living_room_ac", name:"Living room A/C" }];
 for (const [cls, keys] of Object.entries({ power:["power", "ac_power", "total_power"], current:["current", "ac_current", "total_current"], voltage:["voltage", "ac_voltage"],
   energy:["energy_today", "energy_month", "ac_energy_today", "ac_energy_month", "total_energy_today", "total_energy_month"] }))
   for (const k of keys) C[`${k}_entity`] = pick(["sensor"], cls);
@@ -207,7 +225,7 @@ async function openPanel(width = 1440, height = 900){
     el.style.display = "block"; el.style.height = h + "px";
     document.body.appendChild(el);
     el.hass = { states, themes:{ darkMode:true }, user:{ is_admin:true }, locale:{ language:"en" }, language:"en",
-      callApi: async method => method === "GET" ? JSON.parse(JSON.stringify(state)) : {}, callService: async () => {} };
+      callApi: async (method, path) => method !== "GET" ? {} : path.endsWith("/learn") ? { step:null } : JSON.parse(JSON.stringify(state)), callService: async () => {} };
   }, { states:STATES, state:STATE, h:height });
   const root = p.locator("magnolia-thermostat-panel");
   await root.locator("#tab-status").waitFor();
@@ -316,6 +334,14 @@ const SHOTS = [
     await p.setViewportSize({ width:1440, height:TALL }); await p.waitForTimeout(300);
     await section(p, root, "Temperatures", "settings-temperatures");
     await section(p, root, "Week schedule", "settings-week");
+  }],
+  ["panel-ifeel", async () => {
+    const { p, root } = await room("Living room"); await tab(root, "ifeel"); await save(p, "panel-ifeel");
+  }],
+  ["settings-remotes", async () => {
+    const { p, root } = await settings("remotes"); await save(p, "settings-remotes");
+    await root.locator('#tp-remotes [data-act="r-open"][data-id="tcl"]').click(); await p.waitForTimeout(300);
+    await save(p, "settings-remote");
   }],
   ["settings-overrides", async () => { const { p, root } = await settings("overrides"); await save(p, "settings-overrides"); }],
   ["settings-profiles", async () => { const { p } = await settings("profiles"); await save(p, "settings-profiles"); }],
