@@ -472,7 +472,7 @@ class ThermostatStateView(_ThermostatView):
 
         thermostats: list[dict[str, Any]] = []
         for entry in thermostat_entries(self.hass):
-            device = dev_reg.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+            device = dev_reg.async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
             entities: dict[str, str] = {}
             for reg in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
                 key = reg.unique_id.removeprefix(f"{entry.entry_id}_")
@@ -617,7 +617,7 @@ class ThermostatDetailView(_ThermostatView):
             return self._bad(bad)
 
         dev_reg = dr.async_get(self.hass)
-        device = dev_reg.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+        device = dev_reg.async_get_device_by_identifier((DOMAIN, entry.entry_id), entry.entry_id)
         if device is not None and (name is not None or area_change):
             changes: dict[str, Any] = {}
             if name is not None:
