@@ -297,8 +297,6 @@ type: custom:magnolia-thermostat-card
 entity: climate.bathroom
 ```
 
-<img src="docs/images/card-graphical.png" alt="The card for a living room that is heating with the underfloor heating" width="420"> <img src="docs/images/card-window.png" alt="The card for a bathroom with the window open" width="350">
-
 <img src="docs/images/card-icons.png" alt="The card's icon view: underfloor heating and A/C heating, window closed" width="420">
 
 The card shows:
@@ -313,7 +311,8 @@ The card shows:
   - **Window**: the window sensor's own icon. Blue and flashing while open, grey when closed. The window chip in the header is hidden in this view.
 
   An icon whose device the thermostat doesn't have is hidden. Change an icon with `icons`, for example `icons: {floor: mdi:heating-coil}`. Change the colors with the CSS variables `--ct-icon-heat`, `--ct-icon-cool`, `--ct-icon-dry` and `--ct-icon-fan`.
-- **− / +** to change the target temperature, and a power button to turn the thermostat on (Auto when it has it, else Heat) or off. Quick taps are sent as a single change.
+- **− / +** around the target, on a row of their own, to change the target temperature. Quick taps are sent as a single change.
+- **Buttons** on the row below: a power button to turn the thermostat on (Auto when it has it, else Heat) or off, and the Override, Apply schedule and Away buttons that apply.
 - **Away** (the house button): turns the room's [Away](#away) switch on or off. It is filled while the room is away, and the target shows the away temperature's name, such as *Away · until you're back*. It follows the [room owners](#room-owners) too: while they are all out and Away is off, it is outlined, with a clock that pulses while Away waits out its delay (its tooltip says when it turns on). It is hidden while the thermostat is off (unless the room is away already).
 - **Room owners** (the chip at the top, next to Presence): who of the room's owners is home (*Alex*, or *3 home*), or *All away*, in the Away color. Its tooltip lists each owner's state; select it to open the first owner at home. Hidden when the room has no owners.
 - **Apply schedule** (the calendar button next to Override): turns Override off and applies the current schedule period now, including the A/C's mode, setpoint and fan. It appears when the thermostat has the Apply schedule button entity.
