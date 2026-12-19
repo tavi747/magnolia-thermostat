@@ -345,18 +345,9 @@ const SHOTS = [
   }],
   ["settings-overrides", async () => { const { p, root } = await settings("overrides"); await save(p, "settings-overrides"); }],
   ["settings-profiles", async () => { const { p } = await settings("profiles"); await save(p, "settings-profiles"); }],
-  ["card", async () => {
-    const { p, el } = await card({ ...LIVING, fields:["temperature", "humidity", "target", "outdoor", "power", "energy_month", "cost_month", "fan"] });
-    await around(p, el, "card-graphical", 24);
-  }],
   ["card-icons", async () => {
     const { p, el } = await card({ ...LIVING, view:"icons", fields:["temperature", "target", "outdoor", "ac"] });
     await around(p, el, "card-icons", 24);
-  }],
-  ["card-window", async () => {
-    const { p, el } = await card({ entity:"climate.bathroom", entities:{ master:"input_boolean.heating", window:"binary_sensor.bathroom_window", heater:"switch.bathroom_floor",
-      power:"sensor.bathroom_floor_power", energy_month:"sensor.bathroom_floor_energy_month" }, fields:["temperature", "target", "power", "energy_month"] }, 420);
-    await around(p, el, "card-window", 24);
   }],
 ];
 
