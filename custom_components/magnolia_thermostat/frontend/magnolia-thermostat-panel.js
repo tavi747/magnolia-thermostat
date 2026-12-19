@@ -415,6 +415,8 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .mtemp.none{margin:0;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 12px;gap:0}
 .sch .mtemp.none b{font-weight:600;font-size:14.5px}
 .sch .mtemp.none small{color:var(--text2);font-size:12px}
+.sch .mpres{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);cursor:pointer}
+.sch .mpres input{width:16px;height:16px;margin:0;accent-color:var(--c);cursor:pointer}
 .sch .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sch .opt{position:relative;display:flex;align-items:center;gap:6px;height:34px;padding:0 8px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--text2);font-size:13px;min-width:0}
 .sch .opt .i{width:15px;height:15px;flex:none;pointer-events:none}
@@ -753,6 +755,8 @@ const SET_TABS = [
 const acOn = d => d.options.ac_heat_enabled !== false || d.options.ac_cool_enabled !== false;
 // Whether any room uses an A/C. Without one, the A/C-only Settings (master cool switch, the pause
 // between A/C commands, the wait after a restart, each temperature's fan and light) are hidden.
+// Saved before "React to room presence" existed: Sleep, Away and Off start without it.
+const reacts = (k, m) => typeof m.presence === "boolean" ? m.presence : !["sleep", "away", "off"].includes(k);
 const anyAc = data => (data?.thermostats || []).some(t => !!t.options.ac_entity && acOn(t));
 // Totals are used only while their checkbox is on.
 // So are the A/C input and the A/C measurements, which need A/C heating or cooling.
@@ -792,6 +796,8 @@ const PARAMS = {
   ac_restart_delay: { min:2, max:60, step:1, def:5 },
   ac_min_run: { min:1, max:5, step:1, def:2 },
   trv_offset: { min:-5, max:5, step:0.5, def:0 },
+  presence_setback: { min:0, max:10, step:0.5, def:2 },
+  presence_delay: { min:0, max:120, step:1, def:10, whole:true },
   ifeel_start: { min:0.1, max:3, step:0.05, def:0.5, tab:"ifeel" },
   ifeel_reduce: { min:0, max:3, step:0.05, def:0.25, tab:"ifeel" },
   ifeel_stop: { min:0.1, max:3, step:0.05, def:0.5, tab:"ifeel" },
@@ -801,7 +807,11 @@ const PARAMS = {
   ifeel_interval: { min:1, max:9, step:1, def:2, tab:"ifeel", whole:true },
 };
 // A parameter whose settings are hidden now: not checked, and kept as saved when it is invalid.
-const paramOff = (k, d) => (AC_PARAMS.includes(k) && !acOn(d)) || (PARAMS[k].tab === "ifeel" && !ifeelOn(d));
+const paramOff = (k, d) => (AC_PARAMS.includes(k) && !acOn(d)) || (PARAMS[k].tab === "ifeel" && !ifeelOn(d)) || (PRESENCE_PARAMS.includes(k) && !presenceSet(d));
+// Lowering the target while the room is empty needs a presence sensor.
+const PRESENCE_PARAMS = ["presence_setback", "presence_delay"];
+const presenceSet = d => !!(d.text?.presence_entity ?? d.options?.presence_entity ?? "").trim();
+const anyPresence = data => (data?.thermostats || []).some(t => !!t.options.presence_entity);
 // iFeel: what the A/C is told, while heating and while cooling.
 const FEEDBACKS = [["tight", "Tight"], ["exact", "Exact"]];
 // How it is told: a remote (its signal) and the IR emitter that sends it.
@@ -1366,7 +1376,8 @@ const sch = (() => {
         ${m.temp == null ? `<label class="opt dis" title="Off has no A/C fan speed">${svg(P.fan)}<select disabled aria-label="${nm} A/C fan"><option>—</option></select></label>`
           : `<label class="opt" title="A/C fan speed in this temperature's periods">${svg(P.fan)}<select data-sx="fan" data-k="${k}" aria-label="${nm} A/C fan">${FAN_LEVELS.map(([v, l]) => opt(v, l)).join("")}</select></label>`}
         <label class="opt" title="A/C panel light at the start of this temperature's periods">${svg(P.bulb)}<select data-sx="light" data-k="${k}" aria-label="${nm} A/C panel light">${LIGHT_STATES.map(([v, l]) => opt(v, v ? l.replace("Light ", "").replace(/^./, x => x.toUpperCase()) : "Unchanged")).join("")}</select></label>
-      </div></div>`;
+      </div>
+      ${m.temp == null || !anyPresence(S.data) ? "" : `<label class="mpres" title="In this temperature's periods, a room with a presence sensor lowers its target while it is empty"><input type="checkbox" data-sx="presence" data-k="${k}" ${reacts(k, m) ? "checked" : ""}><span>React to room presence</span></label>`}</div>`;
     }).join("") + (n < 20 ? `<button class="addmode" data-sa="addmode"><b aria-hidden="true">+</b>Add temperature</button>` : "");
     // Select the saved fan and light (set after, so option labels stay simple).
     for (const sel of $("#sch-modes").querySelectorAll("select[data-sx]")) sel.value = modes[sel.dataset.k][sel.dataset.sx] || "";
@@ -1858,6 +1869,7 @@ const sch = (() => {
     }
     if (x === "fan") { sc().modes[e.target.dataset.k].fan = e.target.value || null; edit(); }
     if (x === "light") { sc().modes[e.target.dataset.k].light = e.target.value || null; edit(); }
+    if (x === "presence") { sc().modes[e.target.dataset.k].presence = e.target.checked; edit(); }
     if (x === "cp" && U.pop) cpCount();
     if (x === "ovcopy" && e.target.value) replaceOverrides(e.target.value);
   });
@@ -1884,7 +1896,7 @@ const sch = (() => {
       const temp = Math.min(35, Math.max(5, Math.round((Number(U.pop.querySelector("#sch-nftemp").value) || 20) * 2) / 2));
       const id = "m" + Date.now().toString(36), i = +U.pop.dataset.i;
       if (Object.values(sc().modes).some(m => m.name.toLowerCase() === name.toLowerCase())) { toastUndo(`There is already a temperature called ${name}`); return; }
-      const mode = { name, temp, color:U.pop.querySelector("#sch-nfcol").value, fan:null, light:null };
+      const mode = { name, temp, color:U.pop.querySelector("#sch-nfcol").value, fan:null, light:null, presence:true };
       const use = () => { mutate(d, () => { segsOf(d)[i].m = id; setSegs(d, merge(segsOf(d))); }); edit(); };
       closePop();
       // On a thermostat, the temperature goes to the central ones in Settings at once.
@@ -2416,6 +2428,8 @@ function renderDetail(){
     ${paramRow("window_grace", "window", "Window grace time (s)", "numeric", "window_grace")}
     ${paramRow("cool_offset", "snow", "Cooling offset (°C, A/C)", "decimal", "cool_offset", "cool")}
     ${paramRow("trv_offset", "radiator", "Radiator valve offset (°C)", "decimal", "trv_offset", "heat")}
+    ${paramRow("presence_setback", "person", "Lower temp by, room empty (°C)", "decimal", "presence_setback", "heat")}
+    ${paramRow("presence_delay", "timer", "Room empty for (min)", "numeric", "presence_delay")}
     ${paramRow("ac_restart_delay", "sync", "A/C restart delay (min)", "numeric", "ac_restart_delay")}
     ${paramRow("ac_min_run", "timer", "A/C minimum run time (min)", "numeric", "ac_min_run")}</ul>`;
 
@@ -2866,7 +2880,7 @@ function helpVals(){
     ifStep: remote?.step || 1, ifAcStep: pick(st(o.ac_entity)?.attributes?.target_temp_step, 0) || 1,
     dev: pick(o.deviation, PARAMS.deviation.def), grace: pick(o.window_grace, PARAMS.window_grace.def),
     off: pick(o.cool_offset, PARAMS.cool_offset.def), restart: pick(o.ac_restart_delay, PARAMS.ac_restart_delay.def),
-    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), ifStart: pick(o.ifeel_start, PARAMS.ifeel_start.def), ifReduce: pick(o.ifeel_reduce, PARAMS.ifeel_reduce.def), ifStop: pick(o.ifeel_stop, PARAMS.ifeel_stop.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
+    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), setback: pick(o.presence_setback, PARAMS.presence_setback.def), emptyFor: pick(o.presence_delay, PARAMS.presence_delay.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), ifStart: pick(o.ifeel_start, PARAMS.ifeel_start.def), ifReduce: pick(o.ifeel_reduce, PARAMS.ifeel_reduce.def), ifStop: pick(o.ifeel_stop, PARAMS.ifeel_stop.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
     avgDays: pick(s.outdoor_average_days ?? settings().outdoor_average_days, OUT_AVG.def), heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
     cmdDelay: pick(s.ac_command_delay ?? settings().ac_command_delay, AC_DELAY.def), startup: pick(s.ac_startup_delay ?? settings().ac_startup_delay, AC_STARTUP.def),
   };
@@ -3189,6 +3203,16 @@ const HELP = {
     <ul><li><b>0</b>: the valves get the target itself.</li><li><b>+0.5 – +2 °C</b>: the room stays below the target while the valves are satisfied.</li><li><b>Negative</b>: the room ends up warmer than the target.</li></ul>
     ${tip("Compare the room sensor with the valve's own reading after an hour of heating, and set the offset to the gap. Some valves can also use an external sensor or a calibration of their own: then leave this at 0.")}
     <p class="hint">From ${PARAMS.trv_offset.min} to +${PARAMS.trv_offset.max} °C, in steps of ${PARAMS.trv_offset.step}. Now: ${f1(v.trvOff)} °C.</p>` },
+  presence_setback: { title:"Lower temperature when the room is empty", body: v => `
+    <p>With a <b>presence sensor</b> on the Inputs tab, the room can save energy while nobody is in it. Once the sensor has seen nobody for the <i>room empty</i> time, the heating target is <b>lowered</b> by this much, and the A/C&rsquo;s cooling target <b>raised</b> by as much. As soon as someone is detected again, the target goes back.</p>
+    <p>Only in the periods whose temperature has <b>React to room presence</b> checked, in Settings. A presence sensor may miss someone asleep or sitting still, so leave it unchecked for temperatures like <b>Sleep</b>: the room then never drops below the temperature you set.</p>
+    <ul><li><b>0</b>: never lower the target.</li><li><b>1 – 3 °C</b>: suits most rooms; the room warms up again quickly.</li><li>Up to ${PARAMS.presence_setback.max} °C.</li></ul>
+    ${tip("An unavailable or unknown presence sensor counts as someone being there: the target is not lowered.")}
+    <p class="hint">From ${PARAMS.presence_setback.min} to ${PARAMS.presence_setback.max} °C, in steps of ${PARAMS.presence_setback.step}. Now: ${f1(v.setback)} °C, so a target of ${f1(v.target)} °C becomes ${f1(v.target - v.setback)} °C.</p>` },
+  presence_delay: { title:"Room empty for", body: v => `
+    <p>How long the presence sensor must see <b>nobody</b> before the target is lowered. A short trip out of the room, or a sensor that loses someone for a moment, then changes nothing.</p>
+    <ul><li><b>0</b>: lower the target as soon as nobody is detected.</li><li><b>10 – 30 min</b>: suits most rooms.</li><li>Up to ${PARAMS.presence_delay.max} minutes.</li></ul>
+    <p class="hint">Now: ${f1(v.emptyFor)} min.</p>` },
   timing: { title:"Window and A/C timing", body: v => {
     const sec = `${f1(v.grace)} s`, run = `${f1(v.minrun)} min`, rest = `${f1(v.restart)} min`;
     return `
@@ -3459,6 +3483,20 @@ function updateDraftUi(){
     const off = num(d.options.trv_offset), tg = num(climateOf(t)?.attributes?.temperature);
     toh.innerHTML = errs.trv_offset ? `<span class="bad">${esc(errs.trv_offset)}</span>` : !trvUsed ? TRV_OFF : !trvs.length ? "Used only with radiator valves (set them on the Inputs tab)."
       : tg !== null && off !== null ? `The valves heat to <b>${fmtT(tg + off)} °C</b> with the current target of ${fmtT(tg)} °C.` : "";
+  }
+  // Lowering the target while the room is empty: only with a presence sensor.
+  {
+    const has = presenceSet(d), a = climateOf(t)?.attributes || {};
+    for (const k of PRESENCE_PARAMS) { const po = $("#p-" + k); if (po) { po.disabled = !has; const r = po.closest(".row"); if (r) r.hidden = !has; } }
+    const sh = $("#h-presence_setback");
+    if (sh) {
+      const back = num(a.presence_setback), at = a.presence_setback_at ? new Date(a.presence_setback_at) : null;
+      sh.innerHTML = errs.presence_setback ? `<span class="bad">${esc(errs.presence_setback)}</span>`
+        : !has ? "" : back ? `The room is empty: the target is lowered by <b>${fmtT(back)} °C</b> now.`
+        : at ? `The room is empty: the target is lowered at ${esc(at.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }))}.`
+        : a.presence_reacts === false ? "Not now: the temperature in effect doesn't react to room presence (Settings)." : "Only in the periods whose temperature reacts to room presence (Settings).";
+    }
+    const dh = $("#h-presence_delay"); if (dh) dh.innerHTML = errs.presence_delay ? `<span class="bad">${esc(errs.presence_delay)}</span>` : "";
   }
   { const po = $("#p-trv_offset"); if (po) { po.disabled = !trvUsed; const r = po.closest(".row"); if (r) { r.hidden = !trvUsed; r.classList.toggle("off", !trvs.length); } } }
   const acUsed = acOn(d), floorUsed = floorOn(d);

@@ -65,6 +65,8 @@ from .const import (
     CONF_THERMOSTAT_REQUEST,
     CONF_TRV_ENABLED,
     CONF_TRV_OFFSET,
+    CONF_PRESENCE_DELAY,
+    CONF_PRESENCE_SETBACK,
     CONF_TRVS,
     CONF_VOLTAGE,
     CONF_WINDOW,
@@ -77,6 +79,8 @@ from .const import (
     DEFAULT_IFEEL_HEAT,
     DEFAULT_IFEEL_INTERVAL,
     DEFAULT_TRV_OFFSET,
+    DEFAULT_PRESENCE_DELAY,
+    DEFAULT_PRESENCE_SETBACK,
     DEFAULT_WINDOW_GRACE,
     DOMAIN,
     ENTRY_TYPE_HUB,
@@ -90,6 +94,8 @@ from .const import (
     MAX_DEVIATION,
     MAX_IFEEL_INTERVAL,
     MAX_TRV_OFFSET,
+    MAX_PRESENCE_DELAY,
+    MAX_PRESENCE_SETBACK,
     MAX_WINDOW_GRACE,
     MIN_AC_MIN_RUN,
     MIN_IFEEL_INTERVAL,
@@ -97,6 +103,8 @@ from .const import (
     MIN_COOL_OFFSET,
     MIN_DEVIATION,
     MIN_TRV_OFFSET,
+    MIN_PRESENCE_DELAY,
+    MIN_PRESENCE_SETBACK,
     MIN_WINDOW_GRACE,
     AWAY_KEYS,
     SCHEDULE_KEYS,
@@ -252,6 +260,24 @@ def settings_schema(hass: HomeAssistant, saved: Mapping[str, Any] | None = None)
                 max=MAX_TRV_OFFSET,
                 step=0.5,
                 unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_PRESENCE_SETBACK, default=DEFAULT_PRESENCE_SETBACK): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_PRESENCE_SETBACK,
+                max=MAX_PRESENCE_SETBACK,
+                step=0.5,
+                unit_of_measurement=UnitOfTemperature.CELSIUS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_PRESENCE_DELAY, default=DEFAULT_PRESENCE_DELAY): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_PRESENCE_DELAY,
+                max=MAX_PRESENCE_DELAY,
+                step=1,
+                unit_of_measurement="min",
                 mode=selector.NumberSelectorMode.BOX,
             )
         ),

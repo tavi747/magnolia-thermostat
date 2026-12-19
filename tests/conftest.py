@@ -77,7 +77,7 @@ def _install_stubs() -> None:
     except ImportError:
         pass
     _module("homeassistant")
-    _module("homeassistant.const", STATE_HOME="home", STATE_UNAVAILABLE="unavailable", STATE_UNKNOWN="unknown")
+    _module("homeassistant.const", STATE_HOME="home", STATE_OFF="off", STATE_ON="on", STATE_UNAVAILABLE="unavailable", STATE_UNKNOWN="unknown")
     _module(
         "homeassistant.core",
         CALLBACK_TYPE=Callable[[], None],

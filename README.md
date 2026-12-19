@@ -220,6 +220,16 @@ For example, Bedroom North is Active from 08:00 to 22:30. Its occupant leaves at
 - Turning Away **off** returns the thermostat to its schedule at once: it applies the period in effect now as if it had just started, so the A/C gets that period's setpoint, fan and light. **Apply schedule** turns Away off too.
 - Away is remembered across restarts. The climate entity's `away_source` attribute tells who set it last (`manual` for the switch, the card and automations, `presence` for the room owners) and `away_since` when.
 
+#### Empty room
+
+A room with a **presence sensor** can save energy while nobody is in it. Once the sensor has seen nobody for **Room empty for** (10 minutes by default), the heating target is lowered by **Lower temp by, room empty** (2 °C by default), and the A/C's cooling target raised by as much. The radiator valves and iFeel follow the lowered target. When someone is detected again, the target goes back at once. Both settings are on the thermostat's **Hysteresis** tab, shown only while the room has a presence sensor.
+
+It happens only in the periods whose temperature has **React to room presence** checked, on its card under **Settings → Temperatures** (shown once a thermostat has a presence sensor). A presence sensor may miss someone asleep or sitting still, so leave it unchecked for a temperature like **Sleep**: the room then never goes below the temperature you set. New temperatures react; in schedules saved before this setting existed, **Sleep** and **Away** don't and the others do. **Off** never does.
+
+- The thermostat still shows the target you set: the lowering is in the climate entity's `presence_setback` attribute (°C, 0 while not lowered), with `presence_reacts` (whether the period in effect reacts) and `presence_setback_at` (while the room is empty and the delay runs, when the target drops).
+- A presence sensor that is unavailable or unknown counts as someone being there.
+- It applies while Override is on too, and while the room is Away, in both cases following the temperature of the period in effect or the away temperature.
+
 #### Room owners
 
 On a thermostat's **General** tab, under **Room owners**, check the people (Home Assistant `person` entities) who use the room. Each shows whether they are home now. A person with no device tracker is not offered, since their home state cannot be followed. A room owner who loses their last tracker stays listed and checked, marked *No tracker · Away paused*: Away isn't turned on by itself until they have a tracker again or you uncheck them and save. Then, **when all room owners are away**:
@@ -247,7 +257,9 @@ Each thermostat has these fields:
 | Master heating switch (optional) | An `input_boolean`: the thermostat heats only while it is on. Without it, Settings decide (see [Heating and cooling allowed](#heating-and-cooling-allowed)). |
 | Physical thermostat request (optional) | A `binary_sensor` that is on when the wall thermostat calls for heat. When set, the relay runs only while the wall thermostat calls for heat **and** the room wants heat. Leave it empty and the thermostat drives the relay directly, by the room temperature and the deviation. |
 | Window sensor | A `binary_sensor` that is on when the window is open. |
-| Presence sensor (optional) | A `binary_sensor` that is on when someone is in the room. Shown on the device and the card; it does not affect control yet. |
+| Presence sensor (optional) | A `binary_sensor` that is on when someone is in the room. Shown on the device and the card, and lowers the target while the room is empty (see [Empty room](#empty-room)). |
+| Lower temp by, room empty | With a presence sensor: how much the target drops once the room has been empty for the delay below. From 0 (never) to 10 °C. Default 2 °C. |
+| Room empty for | With a presence sensor: how long nobody must be detected first. From 0 to 120 minutes. Default 10 min. |
 | Room temperature sensor | A temperature `sensor`. |
 | Underfloor heating relay (optional) | The `switch` or `light` that drives the underfloor heating. |
 | A/C (optional) | The `climate` entity of the room's A/C. A thermostat needs a relay, an A/C or a radiator valve. |

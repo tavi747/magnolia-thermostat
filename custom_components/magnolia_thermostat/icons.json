@@ -102,6 +102,12 @@
       },
       "trv_offset": {
         "default": "mdi:radiator"
+      },
+      "presence_setback": {
+        "default": "mdi:account-off"
+      },
+      "presence_delay": {
+        "default": "mdi:timer-sand"
       }
     },
     "button": {
