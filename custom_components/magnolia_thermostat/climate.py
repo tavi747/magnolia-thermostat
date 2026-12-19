@@ -104,6 +104,7 @@ import logging
 import math
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.climate import (
     ATTR_FAN_MODE,
     ATTR_FAN_MODES,
@@ -193,6 +194,7 @@ from .const import (
     ATTR_HEAT_ALLOWED,
     ATTR_HEAT_SOURCE,
     ATTR_SCHEDULE_SOURCE,
+    ATTR_SENSOR_STALE_SINCE,
     ATTR_TRV_ENTITIES,
     ATTR_TRV_HEAT,
     ATTR_TRV_SETPOINT,
@@ -245,6 +247,11 @@ from .const import (
     CONF_HEATER,
     CONF_MASTER,
     CONF_SENSOR,
+    CONF_SENSOR_STALE_ACTION,
+    CONF_SENSOR_TIMEOUT,
+    DEFAULT_SENSOR_STALE_ACTION,
+    DEFAULT_SENSOR_TIMEOUT,
+    SENSOR_STALE_STOP,
     CONF_PRESENCE,
     CONF_PRESENCE_DELAY,
     CONF_PRESENCE_SETBACK,
@@ -358,6 +365,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._attr_hvac_mode = HVACMode.OFF
         self._attr_native_target_temperature = DEFAULT_TARGET_TEMP
         self._attr_native_current_temperature: float | None = None
+        # When the room sensor last reported, while that is too long ago.
+        self._sensor_stale_since: datetime | None = None
+        self._stale_notice: tuple[datetime, bool] | None = None
 
         self._control_lock = asyncio.Lock()
         self._cancel_window_timer: CALLBACK_TYPE | None = None
@@ -492,6 +502,11 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     def _ac_cool_available(self) -> bool:
         return self._ac is not None and bool(self._option(CONF_AC_COOL_ENABLED, True))
 
+    @property
+    def _ac_in_use(self) -> bool:
+        """A/C heating or A/C cooling is checked under Devices; unchecked, the A/C is the user's."""
+        return self._ac_heat_available or self._ac_cool_available
+
     def _hub_option(self, key: str, default: Any = None) -> Any:
         hub = hub_entry(self.hass)
         value = hub.options.get(key) if hub else None
@@ -575,6 +590,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._check_mode()
 
         self._update_current_temperature()
+        self.async_on_remove(self._dismiss_stale_notice)
 
         inputs = [self._window, self._sensor]
         inputs += [e for e in (self._master, self._thermostat_request, self._presence, self._heater, self._ac) if e]
@@ -782,6 +798,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             ATTR_AWAY_SINCE: self._entry.runtime_data.away_since,
             ATTR_HEAT_ALLOWED: self._heat_allowed()[0],
             ATTR_HEAT_SOURCE: self._heat_allowed()[1],
+            ATTR_SENSOR_STALE_SINCE: self._sensor_stale_since.isoformat() if self._sensor_stale_since else None,
         }
         if self._room_owners is not None and self._room_owners.owners:
             away_at, left_at = self._room_owners.away_at, self._room_owners.left_at
@@ -896,9 +913,74 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
     @callback
     def _update_current_temperature(self) -> None:
-        """Copy the room temperature from the sensor."""
+        """Copy the room temperature from the sensor.
+
+        A sensor that has reported nothing for the hub's time limit may have
+        stopped working with its last value still showing. There is a
+        notification then, and unless the hub setting says otherwise the value
+        isn't used: the room has no temperature, as with an unavailable sensor.
+        """
         state = self.hass.states.get(self._sensor)
-        self._attr_native_current_temperature = _as_float(state.state if state else None)
+        reading = _as_float(state.state if state else None)
+        self._sensor_stale_since = None
+        # last_reported also moves when the sensor reports the same value again.
+        if (
+            state is not None
+            and reading is not None
+            and (limit := self._sensor_timeout)
+            and dt_util.utcnow() - state.last_reported > limit
+        ):
+            self._sensor_stale_since = state.last_reported
+            if self._stops_on_stale:
+                reading = None
+        self._attr_native_current_temperature = reading
+        self._update_stale_notice()
+
+    @property
+    def _sensor_timeout(self) -> timedelta:
+        """How long the room sensor may be quiet (hub setting; 0: as long as it likes)."""
+        try:
+            hours = float(self._hub_option(CONF_SENSOR_TIMEOUT, DEFAULT_SENSOR_TIMEOUT))
+        except (TypeError, ValueError):
+            hours = float(DEFAULT_SENSOR_TIMEOUT)
+        return timedelta(hours=max(0.0, hours))
+
+    @property
+    def _stops_on_stale(self) -> bool:
+        return self._hub_option(CONF_SENSOR_STALE_ACTION, DEFAULT_SENSOR_STALE_ACTION) == SENSOR_STALE_STOP
+
+    @property
+    def _stale_notice_id(self) -> str:
+        return f"{DOMAIN}_stale_sensor_{self._entry.entry_id}"
+
+    @callback
+    def _update_stale_notice(self) -> None:
+        """Show one notification while the room sensor is stale, and remove it once it reports."""
+        since, stops = self._sensor_stale_since, self._stops_on_stale
+        if since is None:
+            self._dismiss_stale_notice()
+            return
+        if self._stale_notice == (since, stops):
+            return  # shown already; it may have been dismissed by hand
+        self._stale_notice = (since, stops)
+        result = (
+            "The underfloor heating and the A/C stay off until it reports again."
+            if stops
+            else "Its last reading is still used."
+        )
+        persistent_notification.async_create(
+            self.hass,
+            f"{self._entry.title}: the room sensor {self._sensor} last reported on "
+            f"{dt_util.as_local(since):%Y-%m-%d at %H:%M}. {result}",
+            title="Room sensor has stopped reporting",
+            notification_id=self._stale_notice_id,
+        )
+
+    @callback
+    def _dismiss_stale_notice(self) -> None:
+        if self._stale_notice is not None:
+            self._stale_notice = None
+            persistent_notification.async_dismiss(self.hass, self._stale_notice_id)
 
     def _trv_heating(self, entity_id: str) -> bool:
         """The valve reports it is heating (open), or, when it reports no action, that it is in a heating mode."""
@@ -1229,14 +1311,15 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         The setpoint and fan are sent again, even if they were changed on the
         A/C. Unless Override is on, an A/C started by hand is taken over too:
         it gets the period's mode, setpoint and fan, or is switched off when the
-        room needs nothing.
+        room needs nothing. An A/C that isn't in use is never taken over.
         """
         self._ac_sent = {}
         self._ac_command = None
         self._light_sent = None
         self._ac_verify = {}
         if (
-            not self._entry.runtime_data.override
+            self._ac_in_use
+            and not self._entry.runtime_data.override
             and ac_state is not None
             and ac_state.state not in (*_INACTIVE, HVACMode.OFF)
         ):
@@ -1291,11 +1374,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         return config_entry is None or config_entry.state is ConfigEntryState.LOADED
 
     def _ac_ready(self) -> bool:
-        """After a restart: the A/C, and its light if any, are loaded."""
+        """After a restart: the A/C is loaded. Its light doesn't hold it (see _async_drive_light)."""
         assert self._ac is not None
-        return self._entity_loaded(self._ac) and (
-            self._ac_light is None or self._entity_loaded(self._ac_light)
-        )
+        return self._entity_loaded(self._ac)
 
     @callback
     def _stop_startup_hold(self) -> None:
@@ -1499,14 +1580,14 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         """Set the A/C's panel light to the period's state, once.
 
         Sent at the start of a period and when the A/C starts; a light that is
-        unavailable is retried at the next evaluation.
+        unavailable, or still loading, is retried at the next evaluation.
         """
         assert self._ac_light is not None
         desired = self._light
         if desired is None or (self._light_sent == desired and "light" not in self._ac_verify):
             return
         state = self.hass.states.get(self._ac_light)
-        if state is None or state.state not in (STATE_ON, STATE_OFF):
+        if state is None or state.state not in (STATE_ON, STATE_OFF) or not self._entity_loaded(self._ac_light):
             return
         if await self._async_send_checked(
             "light", desired, self._light_sent, state.state, False,
@@ -1581,9 +1662,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if ac_mode is None:
             if self._ac_wait is not None and self._ac_wait[0] == "start":
                 self._stop_ac_wait()  # no start wanted any more
-            if ac_state.state == HVACMode.COOL and self._cooling_forbidden():
+            if self._ac_in_use and ac_state.state == HVACMode.COOL and self._cooling_forbidden():
                 # Cooling now is never right, whoever started it (some A/Cs
                 # switch themselves to cool, for example after a restart).
+                # An A/C that isn't in use is left to the user.
                 if not self._ac_owned:
                     _LOGGER.warning("%s is cooling while cooling isn't allowed; switching it off", self._ac)
                 self._ac_owned = True

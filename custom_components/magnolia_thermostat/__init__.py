@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+
 from homeassistant.config_entries import SOURCE_IMPORT
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import ATTR_ENTITY_ID, SERVICE_TURN_OFF, STATE_ON, Platform
+from homeassistant.core import DOMAIN as HA_DOMAIN, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.start import async_at_started
@@ -15,6 +18,7 @@ from .const import (
     CONF_AWAY_DELAY,
     CONF_AWAY_TEMPERATURE,
     CONF_ENTRY_TYPE,
+    CONF_HEATER,
     CONF_SCHEDULE,
     MAX_AWAY_DELAY,
     DOMAIN,
@@ -35,6 +39,8 @@ from .ifeel_remotes import create_sender, migrate_ifeel
 from .outdoor import OutdoorAverageTracker
 from .schedule import default_schedule, merge_custom_modes, merge_custom_profiles, normalize_profiles
 from .panel import async_setup_panel
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
     Platform.BUTTON,
@@ -178,11 +184,37 @@ async def async_unload_entry(
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
+async def async_remove_entry(hass: HomeAssistant, entry: MagnoliaThermostatConfigEntry) -> None:
+    """A thermostat was deleted: don't leave its relay on."""
+    if not is_hub(entry):
+        await _async_release_relay(hass, entry.entry_id, entry.options.get(CONF_HEATER))
+
+
+async def _async_release_relay(hass: HomeAssistant, entry_id: str, relay: str | None) -> None:
+    """Switch off a relay the thermostat doesn't control any more, unless another one does."""
+    if not relay or any(
+        other.options.get(CONF_HEATER) == relay
+        for other in thermostat_entries(hass)
+        if other.entry_id != entry_id
+    ):
+        return
+    if (state := hass.states.get(relay)) is None or state.state != STATE_ON:
+        return
+    try:
+        await hass.services.async_call(HA_DOMAIN, SERVICE_TURN_OFF, {ATTR_ENTITY_ID: relay}, blocking=True)
+    except HomeAssistantError as err:
+        _LOGGER.error("Could not switch off %s, which no thermostat controls any more: %s", relay, err)
+
+
 async def _async_entry_updated(
     hass: HomeAssistant, entry: MagnoliaThermostatConfigEntry
 ) -> None:
     """Reload when an input entity changed; otherwise apply parameters live."""
     if entity_options(entry.options) != entry.runtime_data.entity_options:
+        old_relay = entry.runtime_data.entity_options.get(CONF_HEATER)
         await hass.config_entries.async_reload(entry.entry_id)
+        # Only after the reload: until then the thermostat would switch it on again.
+        if old_relay != entry.options.get(CONF_HEATER):
+            await _async_release_relay(hass, entry.entry_id, old_relay)
         return
     async_dispatcher_send(hass, signal_settings(entry.entry_id))

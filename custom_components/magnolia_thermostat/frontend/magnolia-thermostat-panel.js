@@ -859,6 +859,8 @@ const OUT_AVG = { min:1, max:30, def:3 };
 const AC_DELAY = { min:0, max:20, def:10 };
 // Wait after a Home Assistant restart before any A/C command, in minutes (0: none).
 const AC_STARTUP = { min:0, max:5, def:2 };
+// A room sensor that reports nothing for this many hours has stopped working (0: never).
+const SENSOR_QUIET = { min:0, max:48, def:6 };
 const TARGET = { min:5, max:35, step:0.1 };
 
 function mount(host, root){
@@ -1171,9 +1173,10 @@ const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Ar
 function newSettingsDraft(){
   const s = settings();
   return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", outdoorFallback: s.outdoor_fallback_entity || "", season: s.season || "heat", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, outdoor_average: !!s.outdoor_average, outdoor_average_days: s.outdoor_average_days ?? OUT_AVG.def, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def, ac_startup_delay: s.ac_startup_delay ?? AC_STARTUP.def,
+    sensor_timeout: s.sensor_timeout ?? SENSOR_QUIET.def, sensor_stale_action: s.sensor_stale_action || "stop",
     schedule: s.schedule ? clone(s.schedule) : null, replacements:{} };
 }
-// Errors by field: master, coolMaster, outdoor, outdoorFallback, ac_heat_below, ac_cool_above, outdoor_average_days, ac_command_delay, ac_startup_delay.
+// Errors by field: master, coolMaster, outdoor, outdoorFallback, ac_heat_below, ac_cool_above, outdoor_average_days, ac_command_delay, ac_startup_delay, sensor_timeout.
 function settingsErrors(d){
   const e = {}, bad = "Not a valid entity for this input.";
   const m = d.master.trim(); if (m && !isCandidate("master_entity", m)) e.master = bad;
@@ -1184,6 +1187,7 @@ function settingsErrors(d){
   if (d.outdoor_average) { const v = num(d.outdoor_average_days); if (v === null || !Number.isInteger(v) || v < OUT_AVG.min || v > OUT_AVG.max) e.outdoor_average_days = `A whole number of days from ${OUT_AVG.min} to ${OUT_AVG.max}.`; }
   { const v = num(d.ac_command_delay); if (v === null || !Number.isInteger(v) || v < AC_DELAY.min || v > AC_DELAY.max) e.ac_command_delay = `A whole number from ${AC_DELAY.min} to ${AC_DELAY.max}.`; }
   { const v = num(d.ac_startup_delay); if (v === null || !Number.isInteger(v) || v < AC_STARTUP.min || v > AC_STARTUP.max) e.ac_startup_delay = `A whole number from ${AC_STARTUP.min} to ${AC_STARTUP.max}.`; }
+  { const v = num(d.sensor_timeout); if (v === null || !Number.isInteger(v) || v < SENSOR_QUIET.min || v > SENSOR_QUIET.max) e.sensor_timeout = `A whole number of hours from ${SENSOR_QUIET.min} to ${SENSOR_QUIET.max}.`; }
   return e;
 }
 const settingsError = d => Object.keys(settingsErrors(d)).length > 0;
@@ -1199,6 +1203,8 @@ function settingsChanges(d){
   if (d.outdoor_average) { const x = num(d.outdoor_average_days); if (x !== null && x !== num(s.outdoor_average_days ?? OUT_AVG.def)) out.outdoor_average_days = x; }
   { const x = num(d.ac_command_delay); if (x !== null && x !== num(s.ac_command_delay ?? AC_DELAY.def)) out.ac_command_delay = x; }
   { const x = num(d.ac_startup_delay); if (x !== null && x !== num(s.ac_startup_delay ?? AC_STARTUP.def)) out.ac_startup_delay = x; }
+  { const x = num(d.sensor_timeout); if (x !== null && x !== num(s.sensor_timeout ?? SENSOR_QUIET.def)) out.sensor_timeout = x; }
+  if (d.sensor_stale_action !== (s.sensor_stale_action || "stop")) out.sensor_stale_action = d.sensor_stale_action;
   if (d.schedule && canon(d.schedule) !== canon(settings().schedule)) {
     out.schedule = d.schedule;
     // Which profile replaces each deleted one, for the custom schedules' overrides.
@@ -2615,6 +2621,14 @@ function renderSettings(head, body, backBtn){
       <div class="seg" role="group" aria-label="Season" style="margin-top:12px">${[["heat", "Heating", P.heat], ["cool", "Cooling", P.snow], ["off", "Off", P.power]].map(([v, l, ic]) =>
         `<button type="button" data-act="s-season" data-mode="${v}" aria-pressed="${d.season === v}">${svg(ic)}${l}</button>`).join("")}</div>
       <p class="hint" id="sh-season"></p></li></ul>`;
+  panels.general += `<div class="sechead"><h3>Room sensors</h3><span class="rsub">when one stops reporting</span></div><ul class="rows" role="list">
+    <li class="row">${rowHead("thermo", "Room sensor time limit", "sensor_timeout")}
+      <div class="field"><label class="l" for="s-sensor-timeout">Time without a report (hours, ${SENSOR_QUIET.min}–${SENSOR_QUIET.max}; 0 = no limit)</label>
+          ${spin(`<input class="in" id="s-sensor-timeout" type="number" inputmode="numeric" step="1" min="${SENSOR_QUIET.min}" max="${SENSOR_QUIET.max}" data-bind="s.num" data-key="sensor_timeout" value="${esc(d.sensor_timeout)}">`, "Room sensor time limit")}</div>
+      <div class="field" id="s-stale-row"><span class="fl" id="s-stale-label">After that</span>
+        <div class="seg" role="group" aria-labelledby="s-stale-label">${[["stop", "Stop heating and cooling", P.power], ["notify", "Only notify me", P.info]].map(([v, l, ic]) =>
+        `<button type="button" data-act="s-stale" data-mode="${v}" aria-pressed="${d.sensor_stale_action === v}">${svg(ic)}${l}</button>`).join("")}</div></div>
+      <p class="hint" id="sh-sensor_timeout"></p></li></ul>`;
   panels.general += `<div class="sechead"><h3>A/C</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
     <li class="row">${rowHead("sun", "Outdoor temperature sensor", "outdoor_sensor", { chip:"data-olive", forId:"s-outdoor" })}
       ${entityField("s-outdoor", "outdoor_entity", "s.outdoor", d.outdoor, "Not used (leave empty)")}
@@ -2677,6 +2691,14 @@ function updateSettingsUi(){
   const ochip = root.querySelector("[data-olive]");
   if (ochip) { const lv = liveInput(errs.outdoor ? null : o || null); ochip.textContent = lv.text; ochip.dataset.st = lv.st; }
   for (const k of ["ac_heat_below", "ac_cool_above", "ac_command_delay", "ac_startup_delay"]) { const x = $("#sh-" + k); if (x) x.innerHTML = errs[k] ? `<span class="bad">${esc(errs[k])}</span>` : ""; }
+  // Room sensors: what happens after the limit matters only while there is one.
+  { const off = num(d.sensor_timeout) === 0, bad = errs.sensor_timeout, x = $("#sh-sensor_timeout");
+    $("#s-sensor-timeout")?.setAttribute("aria-invalid", bad ? "true" : "false");
+    for (const b of root.querySelectorAll('[data-act="s-stale"]')) b.disabled = off;
+    if (x) x.innerHTML = bad ? `<span class="bad">${esc(bad)}</span>`
+      : off ? "No limit: the last reading is used however old it is."
+      : d.sensor_stale_action === "notify" ? "You get a notification; the last reading is still used."
+      : "You get a notification, and the underfloor heating and the A/C stay off until the sensor reports again."; }
   // The average needs an outdoor sensor; its days need "Use average temperature".
   { const sensor = !!(o || d.outdoorFallback.trim()), on = sensor && d.outdoor_average;
     const cb = $("#s-avg"); if (cb) cb.disabled = !sensor;
@@ -2697,7 +2719,7 @@ function updateSettingsUi(){
   const gt = $("#tab-general"); if (gt) gt.dataset.err = err ? "1" : "0";
   syncSpins();
   const sr = $("#saveRoot"); if (!sr) return;
-  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", outdoor_average:"average temperature", outdoor_average_days:"days to record", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart" };
+  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", outdoor_average:"average temperature", outdoor_average_days:"days to record", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart", sensor_timeout:"room sensor time limit", sensor_stale_action:"what happens after it" };
   const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
   setSaveBar(sr, what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
       <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "");
@@ -2792,6 +2814,7 @@ function statusHtml(t){
     <div class="info">${svg(P.info)}<span>${info}</span></div>
     ${masterOff ? `<div class="info warn">${svg(P.alert)}<span>The master heating switch is off, so heating is kept off${mayCool ? " (the A/C may still cool)" : ""}. Settings can still be changed.</span></div>` : ""}
     ${heatOffWhy ? `<div class="info warn">${svg(P.alert)}<span>${esc(heatOffWhy)}, so heating is kept off${mayCool && a.cool_allowed ? " (the A/C may still cool)" : ""}.</span></div>` : ""}
+    ${a.sensor_stale_since ? `<div class="info warn" id="staleSensor">${svg(P.alert)}<span>The room sensor last reported ${esc(fmtNext(a.sensor_stale_since))}. ${a.current_temperature == null ? "The underfloor heating and the A/C stay off until it reports again." : "Its last reading is still used."}</span></div>` : ""}
     <hr class="sdiv">
     <div class="cap">System diagnostics</div>
     <div class="diags">
@@ -2883,6 +2906,7 @@ function helpVals(){
     minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), setback: pick(o.presence_setback, PARAMS.presence_setback.def), emptyFor: pick(o.presence_delay, PARAMS.presence_delay.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), ifStart: pick(o.ifeel_start, PARAMS.ifeel_start.def), ifReduce: pick(o.ifeel_reduce, PARAMS.ifeel_reduce.def), ifStop: pick(o.ifeel_stop, PARAMS.ifeel_stop.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
     avgDays: pick(s.outdoor_average_days ?? settings().outdoor_average_days, OUT_AVG.def), heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
     cmdDelay: pick(s.ac_command_delay ?? settings().ac_command_delay, AC_DELAY.def), startup: pick(s.ac_startup_delay ?? settings().ac_startup_delay, AC_STARTUP.def),
+    quiet: pick(s.sensor_timeout ?? settings().sensor_timeout, SENSOR_QUIET.def),
   };
 }
 const f1 = v => (Math.round(v * 100) / 100).toLocaleString(undefined, { maximumFractionDigits:2 });
@@ -3409,6 +3433,16 @@ const HELP = {
         { n:"Underfloor", bars:[[24, 100, "--ct-heat", "not held"]] }],
       [{ t:24, l:"started", a:"end" }, { t:58, l:`+${f1(v.startup)} min`, c:"--accent", a:"start" }]), "The underfloor heating isn't held. After the wait, only what differs from the period is sent.")}
     <p>0 sends commands right away.</p>` },
+  sensor_timeout: { title:"Room sensor time limit", body: v => { const h = v.quiet || SENSOR_QUIET.def; return `
+    <p>A sensor with an empty battery can keep showing its last temperature. If that is a cold one, the room would keep heating. So a room sensor that has reported nothing for <b>${f1(h)} ${h === 1 ? "hour" : "hours"}</b> counts as stopped.${v.quiet ? "" : " (An example: the limit is off now.)"}</p>
+    ${fig(timelineSvg([{ n:"Sensor", bars:[[0, 24, "--accent", "reports"], [24, 84, "--text2", "quiet", true], [84, 100, "--accent", "reports"]] },
+        { n:"Heating", bars:[[6, 64, "--ct-heat", "may run"], [64, 84, "--text2", "off", true], [84, 100, "--ct-heat", "may run"]] }],
+      [{ t:24, l:"last report", a:"end" }, { t:64, l:`+${f1(h)} h`, a:"end" }, { t:84, l:"back", a:"start" }]), "With Stop heating and cooling. It starts again by itself once the sensor reports.")}
+    <ul><li><b>Stop heating and cooling</b>: the underfloor heating and the A/C go off, as when the sensor is unavailable. Radiator valves measure for themselves and keep working.</li>
+      <li><b>Only notify me</b>: the last reading is still used.</li>
+      <li>You get a notification in Home Assistant either way. It goes away once the sensor reports.</li></ul>
+    ${tip("Many battery sensors report only when the temperature changes, and combined sensors (a min/max or a group helper) only when one of theirs does. In a steady room that can take hours: a limit that is too short stops the heating while nothing is wrong.", true)}
+    <p>0 turns the limit off.</p>`; } },
   outdoor_fallback: { title:"Weather service temperature", body: () => `
     <p>A second outdoor temperature, used only while the outdoor sensor above has <b>no reading</b>: its battery is flat, it's out of range, or its integration is still loading after a restart.</p>
     ${fig(timelineSvg([
@@ -3868,6 +3902,11 @@ const ACT = {
   "s-season": el => {
     if (!S.sdraft) return; S.sdraft.season = el.dataset.mode;
     for (const b of root.querySelectorAll('[data-act="s-season"]')) b.setAttribute("aria-pressed", String(b === el));
+    updateSettingsUi();
+  },
+  "s-stale": el => {
+    if (!S.sdraft) return; S.sdraft.sensor_stale_action = el.dataset.mode;
+    for (const b of root.querySelectorAll('[data-act="s-stale"]')) b.setAttribute("aria-pressed", String(b === el));
     updateSettingsUi();
   },
   "save-settings": async () => {
