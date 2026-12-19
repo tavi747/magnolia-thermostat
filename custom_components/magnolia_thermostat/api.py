@@ -76,6 +76,13 @@ from .const import (
     DEFAULT_AC_STARTUP_DELAY,
     MIN_AC_STARTUP_DELAY,
     MAX_AC_STARTUP_DELAY,
+    CONF_SENSOR_STALE_ACTION,
+    CONF_SENSOR_TIMEOUT,
+    DEFAULT_SENSOR_STALE_ACTION,
+    DEFAULT_SENSOR_TIMEOUT,
+    MAX_SENSOR_TIMEOUT,
+    MIN_SENSOR_TIMEOUT,
+    SENSOR_STALE_ACTIONS,
     DEFAULT_AC_COMMAND_DELAY,
     MIN_AC_COMMAND_DELAY,
     MAX_AC_COMMAND_DELAY,
@@ -534,6 +541,8 @@ class ThermostatStateView(_ThermostatView):
             CONF_AC_COOL_ABOVE: options.get(CONF_AC_COOL_ABOVE, DEFAULT_AC_COOL_ABOVE),
             CONF_AC_COMMAND_DELAY: options.get(CONF_AC_COMMAND_DELAY, DEFAULT_AC_COMMAND_DELAY),
             CONF_AC_STARTUP_DELAY: options.get(CONF_AC_STARTUP_DELAY, DEFAULT_AC_STARTUP_DELAY),
+            CONF_SENSOR_TIMEOUT: options.get(CONF_SENSOR_TIMEOUT, DEFAULT_SENSOR_TIMEOUT),
+            CONF_SENSOR_STALE_ACTION: options.get(CONF_SENSOR_STALE_ACTION, DEFAULT_SENSOR_STALE_ACTION),
         }
         return self.json(
             {
@@ -694,6 +703,12 @@ class SettingsView(_ThermostatView):
                 if body[CONF_SEASON] not in SEASONS:
                     raise _BadRequest(f"'{CONF_SEASON}' must be one of {', '.join(SEASONS)}")
                 options[CONF_SEASON] = body[CONF_SEASON]
+            if CONF_SENSOR_STALE_ACTION in body:
+                if body[CONF_SENSOR_STALE_ACTION] not in SENSOR_STALE_ACTIONS:
+                    raise _BadRequest(
+                        f"'{CONF_SENSOR_STALE_ACTION}' must be one of {', '.join(SENSOR_STALE_ACTIONS)}"
+                    )
+                options[CONF_SENSOR_STALE_ACTION] = body[CONF_SENSOR_STALE_ACTION]
             for key in (CONF_OUTDOOR, CONF_OUTDOOR_FALLBACK):
                 if key not in body:
                     continue
@@ -733,6 +748,7 @@ class SettingsView(_ThermostatView):
             for key, low, high, unit in (
                 (CONF_AC_COMMAND_DELAY, MIN_AC_COMMAND_DELAY, MAX_AC_COMMAND_DELAY, "seconds"),
                 (CONF_AC_STARTUP_DELAY, MIN_AC_STARTUP_DELAY, MAX_AC_STARTUP_DELAY, "minutes"),
+                (CONF_SENSOR_TIMEOUT, MIN_SENSOR_TIMEOUT, MAX_SENSOR_TIMEOUT, "hours"),
             ):
                 if key in body:
                     value = body[key]

@@ -54,6 +54,15 @@ CONF_AC_COMMAND_DELAY: Final = "ac_command_delay"
 # Hub setting: minutes after Home Assistant has started during which no command
 # is sent to an A/C, while the A/C integrations settle (0: none).
 CONF_AC_STARTUP_DELAY: Final = "ac_startup_delay"
+# Hub settings: a room sensor that has reported nothing for this many hours
+# (0: any age is fine) is stale, and what happens then: its reading isn't used
+# any more, or it is and there is only a notification.
+CONF_SENSOR_TIMEOUT: Final = "sensor_timeout"
+CONF_SENSOR_STALE_ACTION: Final = "sensor_stale_action"
+SENSOR_STALE_STOP: Final = "stop"
+SENSOR_STALE_NOTIFY: Final = "notify"
+SENSOR_STALE_ACTIONS: Final = (SENSOR_STALE_STOP, SENSOR_STALE_NOTIFY)
+DEFAULT_SENSOR_STALE_ACTION: Final = SENSOR_STALE_STOP
 # A room's Away switch (see away.py): who set it last. Today only by hand (the
 # switch, the dashboard card, an automation). A presence follower (a person,
 # zone or device tracker) would set it with its own source, so a manual change
@@ -275,6 +284,9 @@ MAX_AC_COMMAND_DELAY: Final = 20
 DEFAULT_AC_STARTUP_DELAY: Final = 2  # minutes
 MIN_AC_STARTUP_DELAY: Final = 0
 MAX_AC_STARTUP_DELAY: Final = 5
+DEFAULT_SENSOR_TIMEOUT: Final = 6  # hours
+MIN_SENSOR_TIMEOUT: Final = 0
+MAX_SENSOR_TIMEOUT: Final = 48
 # After a setpoint, fan or light command, the thermostat checks that the A/C
 # reports it and sends it again, at most this many times, waiting at least
 # AC_VERIFY_AFTER between checks. Once confirmed, a change made on the A/C
@@ -355,6 +367,8 @@ ATTR_HEAT_ALLOWED: Final = "heat_allowed"
 ATTR_COOL_ALLOWED: Final = "cool_allowed"
 # What decides: "switch", "outdoor" or "season".
 ATTR_HEAT_SOURCE: Final = "heat_source"
+# When the room sensor last reported, while that is too long ago (else None).
+ATTR_SENSOR_STALE_SINCE: Final = "sensor_stale_since"
 ATTR_COOL_SOURCE: Final = "cool_source"
 # Schedule state on the climate entity. While Override is off the schedule sets
 # the target and mode, and manual changes are refused.

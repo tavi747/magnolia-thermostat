@@ -179,7 +179,7 @@ const STATE = {
   areas:[["bathroom", "Bathroom"], ["bedroom", "Bedroom"], ["kids_room", "Kids' room"], ["living_room", "Living room"], ["office", "Office"]].map(([area_id, name]) => ({ area_id, name })),
   settings:{ default_master_entity:"input_boolean.heating", cool_master_entity:"input_boolean.cooling", season:"heat", schedule:schedule(),
     outdoor_entity:"sensor.outdoor_temperature", outdoor_fallback_entity:"sensor.weather_temperature", outdoor_average:true, outdoor_average_days:3,
-    ac_heat_below:20, ac_cool_above:18, ac_command_delay:10, ac_startup_delay:2 },
+    ac_heat_below:20, ac_cool_above:18, ac_command_delay:10, ac_startup_delay:2, sensor_timeout:6, sensor_stale_action:"stop" },
   // iFeel remotes: the built-in Gree one and one learned from a TCL remote.
   ifeel:{ learning:false,
     remotes:[

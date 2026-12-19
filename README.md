@@ -29,7 +29,7 @@ The relay is turned **on** only when all of these are true:
 
 The last value is saved and restored when Home Assistant restarts.
 
-The relay is switched only when its current state is `on` or `off` and differs from the desired state. A relay that is unavailable is left alone.
+The relay is switched only when its current state is `on` or `off` and differs from the desired state. A relay that is unavailable is left alone. When you give a thermostat another relay, or delete the thermostat, the old relay is switched off if it is on.
 
 The thermostat re-evaluates whenever one of its inputs changes, when the window grace time ends, and every minute as a safety net.
 
@@ -79,7 +79,7 @@ After Home Assistant restarts, the A/C counts as having just started or stopped.
 
 **Pause between A/C commands.** Cloud integrations such as Gree and TCL can miss commands sent back to back. When a period starts, the thermostat sends the A/C's mode, setpoint, fan and panel light one at a time, **Pause between A/C commands** apart (**Settings → A/C**, default 10 seconds, from 0 to 20; 0 sends them without a pause). It then checks that the A/C reports the setpoint, fan and light it was sent, and sends a missing one again, checking every 2 minutes, up to 5 times. Once the A/C reports it, a change made on the A/C's remote is left alone until the next period.
 
-**Wait after a restart.** After Home Assistant restarts, A/C integrations can take a while to report their units correctly. For **Wait after a restart** (**Settings → A/C**, default 2 minutes, from 0 to 5; 0 turns it off), counted from when Home Assistant has started, the thermostat sends no command to any A/C or its panel light. After the wait, it also waits until the A/C's integration (and its light's) has fully loaded and the A/C reports a state. Then it compares the A/C's mode, setpoint, fan and light with the period in effect and sends only what differs; if the A/C changes a setting on its own after a mode change, the 2-minute check corrects it. The underfloor heating isn't held. Reloading the integration doesn't start the wait.
+**Wait after a restart.** After Home Assistant restarts, A/C integrations can take a while to report their units correctly. For **Wait after a restart** (**Settings → A/C**, default 2 minutes, from 0 to 5; 0 turns it off), counted from when Home Assistant has started, the thermostat sends no command to any A/C or its panel light. After the wait, it also waits until the A/C's integration has fully loaded and the A/C reports a state. A panel light that isn't available yet doesn't hold the A/C: it gets its state once it is. Then it compares the A/C's mode, setpoint, fan and light with the period in effect and sends only what differs; if the A/C changes a setting on its own after a mode change, the 2-minute check corrects it. The underfloor heating isn't held. Reloading the integration doesn't start the wait.
 
 **iFeel.** An A/C measures the air at its own unit, often high on the wall. Many have *iFeel* (also *I Feel* or *Follow me*): they work with a temperature they are sent instead. With **iFeel** ticked (on the thermostat's page under **Devices**, only for an A/C that regulates itself), an **iFeel** tab appears, and the thermostat tells the A/C a temperature while it runs it. It works the temperature out every minute and sends it by infrared, the way the A/C's own remote does, so it needs an infrared emitter in Home Assistant (an `infrared` entity, for example of a Shelly IR Controller) with a clear view of the A/C. The A/C's mode, setpoint, fan and light are sent as before.
 
@@ -122,7 +122,7 @@ Some remotes send the room temperature only together with the mode, set temperat
 
 **Panel light.** With an A/C panel light input, the light is set to the period's state (on or off) at the start of each schedule period, and again when the thermostat starts the A/C, since many A/Cs reset their display when they start. A temperature set to *Light unchanged* leaves it alone. A change made by hand lasts until then.
 
-**Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand, until the current schedule period ends. While the thermostat does have demand, and at the start of each period, it takes the A/C over: the A/C gets the period's mode, setpoint and fan, or, with On/off control, is switched off when the room needs nothing. (While Override is on, an A/C started by hand is not taken over.) To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off.
+**Hand-started A/C.** The thermostat switches the A/C off only if it switched it on itself, so an A/C you start by hand is left alone while the thermostat has no demand, until the current schedule period ends. While the thermostat does have demand, and at the start of each period, it takes the A/C over: the A/C gets the period's mode, setpoint and fan, or, with On/off control, is switched off when the room needs nothing. (While Override is on, an A/C started by hand is not taken over.) To use the A/C by hand for a while, turn the thermostat's A/C switches off, or turn on Override and set it to Off. With both A/C switches off, the thermostat stops an A/C it had started and then leaves the A/C alone, also when it cools in heating weather.
 
 ## How it controls the radiator valves
 
@@ -177,6 +177,17 @@ The gear button at the top of the **Thermostats** page opens **Settings**, which
 On **General**, the **master heat switch** is the `input_boolean` of every thermostat that has none of its own: they heat only while it is on. The **master cool switch** is one `input_boolean` for all thermostats: while it is off (or unavailable), no A/C cools, and an A/C that is cooling stops. Both are optional.
 
 <img src="docs/images/settings-general.png" alt="Settings, General tab: the master switches and the outdoor sensors">
+
+### When a room sensor stops reporting
+
+A sensor with an empty battery can keep showing its last temperature, and a room could keep heating because of it. Under **Room sensors**, **General** sets two things for all thermostats:
+
+- **Room sensor time limit** (default 6 hours, from 0 to 48; 0 means no limit): how long a room sensor may report nothing. The same temperature reported again counts as a report.
+- **After that**: *Stop heating and cooling* (default) keeps the underfloor heating and the A/C off until the sensor reports again, as when the sensor is unavailable. Radiator valves measure for themselves and keep working. *Only notify me* keeps using the last reading.
+
+Either way there is a notification in Home Assistant, which goes away once the sensor reports, and a warning on the thermostat's page. The climate entity's `sensor_stale_since` attribute holds the time of the last report meanwhile, for automations.
+
+Many battery sensors report only when the temperature changes, and combined sensors (such as a *min/max* helper) only when one of theirs does, so in a steady room hours can pass without a report. Don't set the limit too short. A combined sensor also keeps reporting while only one of its sensors has stopped, so the limit doesn't notice that. After a Home Assistant restart the time starts again.
 
 ### Heating and cooling allowed
 
