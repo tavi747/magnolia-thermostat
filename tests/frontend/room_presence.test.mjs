@@ -47,7 +47,7 @@ const STATE = {
   settings: { schedule:SCHEDULE },
 };
 
-async function open(state = STATE){
+async function open(state = STATE, attrs = {}){
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport:{ width:900, height:1100 }, deviceScaleFactor: SHOTS ? 2 : 1 });
   const errors = [];
@@ -68,7 +68,7 @@ async function open(state = STATE){
       },
       callService: async () => {},
     };
-  }, { states:STATES, state });
+  }, { states:{ ...STATES, "climate.office": { ...STATES["climate.office"], attributes:{ ...STATES["climate.office"].attributes, ...attrs } } }, state });
   return { browser, page, errors, root: page.locator("magnolia-thermostat-panel") };
 }
 const shot = async (loc, name) => { if (SHOTS) { mkdirSync(SHOTS, { recursive:true }); await loc.screenshot({ path:`${SHOTS}/${name}.png` }); } };
@@ -87,11 +87,16 @@ test("with a presence sensor, Lower temp by and its delay are shown, live, and s
     await setback.press("Tab");
     await delay.fill("20");
     await delay.press("Tab");
+    const back = root.locator("#p-presence_return_delay");
+    assert.equal(await back.inputValue(), "0");
+    await back.fill("5");
+    await back.press("Tab");
     await root.locator('button[data-act="save"]').click();
     await page.waitForFunction(() => window.__patches.length > 0);
     const body = await page.evaluate(() => window.__patches[0].body);
     assert.equal(body.options.presence_setback, 3);
     assert.equal(body.options.presence_delay, 20);
+    assert.equal(body.options.presence_return_delay, 5);
     // The ? explains it, and why Sleep may stay out of it.
     await root.locator('[data-help="presence_setback"]').click();
     const sheet = root.locator('[role="dialog"]').last();
@@ -104,7 +109,7 @@ test("with a presence sensor, Lower temp by and its delay are shown, live, and s
   }
 });
 
-test("without a presence sensor the two settings are hidden", async () => {
+test("without a presence sensor the presence settings are hidden", async () => {
   const state = JSON.parse(JSON.stringify(STATE));
   delete state.thermostats[0].options.presence_entity;
   const { browser, errors, root } = await open(state);
@@ -113,6 +118,7 @@ test("without a presence sensor the two settings are hidden", async () => {
     await root.locator("#p-deviation").waitFor();
     assert.equal(await root.locator("#tp-hysteresis .row:has(#p-presence_setback)").isHidden(), true);
     assert.equal(await root.locator("#tp-hysteresis .row:has(#p-presence_delay)").isHidden(), true);
+    assert.equal(await root.locator("#tp-hysteresis .row:has(#p-presence_return_delay)").isHidden(), true);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -140,6 +146,26 @@ test("each temperature has React to room presence in Settings", async () => {
     const body = await page.evaluate(() => window.__patches.find(p => p.body?.schedule).body);
     assert.equal(body.schedule.modes.active.presence, false);
     assert.equal(body.schedule.modes.sleep.presence, true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("someone back: the hint says until when the target stays lowered, and the ? explains it", async () => {
+  const state = JSON.parse(JSON.stringify(STATE));
+  state.thermostats[0].options.presence_return_delay = 5;
+  const { browser, errors, root } = await open(state, { presence_resume_at: new Date(Date.now() + 180000).toISOString() });
+  try {
+    await root.locator("#tab-hysteresis").click();
+    const back = root.locator("#p-presence_return_delay");
+    await back.waitFor();
+    assert.equal(await back.inputValue(), "5");
+    assert.match(await root.locator("#h-presence_setback").innerText(), /Someone is back: the target is lowered by 2(\.0)? °C until/);
+    await root.locator('[data-help="presence_return_delay"]').click();
+    const sheet = root.locator('[role="dialog"]').last();
+    await sheet.waitFor();
+    assert.match(await sheet.innerText(), /Someone back for/);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

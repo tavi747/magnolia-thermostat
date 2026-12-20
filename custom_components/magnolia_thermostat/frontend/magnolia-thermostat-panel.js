@@ -798,6 +798,7 @@ const PARAMS = {
   trv_offset: { min:-5, max:5, step:0.5, def:0 },
   presence_setback: { min:0, max:10, step:0.5, def:2 },
   presence_delay: { min:0, max:120, step:1, def:10, whole:true },
+  presence_return_delay: { min:0, max:120, step:1, def:0, whole:true },
   ifeel_start: { min:0.1, max:3, step:0.05, def:0.5, tab:"ifeel" },
   ifeel_reduce: { min:0, max:3, step:0.05, def:0.25, tab:"ifeel" },
   ifeel_stop: { min:0.1, max:3, step:0.05, def:0.5, tab:"ifeel" },
@@ -809,7 +810,7 @@ const PARAMS = {
 // A parameter whose settings are hidden now: not checked, and kept as saved when it is invalid.
 const paramOff = (k, d) => (AC_PARAMS.includes(k) && !acOn(d)) || (PARAMS[k].tab === "ifeel" && !ifeelOn(d)) || (PRESENCE_PARAMS.includes(k) && !presenceSet(d));
 // Lowering the target while the room is empty needs a presence sensor.
-const PRESENCE_PARAMS = ["presence_setback", "presence_delay"];
+const PRESENCE_PARAMS = ["presence_setback", "presence_delay", "presence_return_delay"];
 const presenceSet = d => !!(d.text?.presence_entity ?? d.options?.presence_entity ?? "").trim();
 const anyPresence = data => (data?.thermostats || []).some(t => !!t.options.presence_entity);
 // iFeel: what the A/C is told, while heating and while cooling.
@@ -2436,6 +2437,7 @@ function renderDetail(){
     ${paramRow("trv_offset", "radiator", "Radiator valve offset (°C)", "decimal", "trv_offset", "heat")}
     ${paramRow("presence_setback", "person", "Lower temp by, room empty (°C)", "decimal", "presence_setback", "heat")}
     ${paramRow("presence_delay", "timer", "Room empty for (min)", "numeric", "presence_delay")}
+    ${paramRow("presence_return_delay", "timer", "Someone back for (min)", "numeric", "presence_return_delay")}
     ${paramRow("ac_restart_delay", "sync", "A/C restart delay (min)", "numeric", "ac_restart_delay")}
     ${paramRow("ac_min_run", "timer", "A/C minimum run time (min)", "numeric", "ac_min_run")}</ul>`;
 
@@ -2903,7 +2905,7 @@ function helpVals(){
     ifStep: remote?.step || 1, ifAcStep: pick(st(o.ac_entity)?.attributes?.target_temp_step, 0) || 1,
     dev: pick(o.deviation, PARAMS.deviation.def), grace: pick(o.window_grace, PARAMS.window_grace.def),
     off: pick(o.cool_offset, PARAMS.cool_offset.def), restart: pick(o.ac_restart_delay, PARAMS.ac_restart_delay.def),
-    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), setback: pick(o.presence_setback, PARAMS.presence_setback.def), emptyFor: pick(o.presence_delay, PARAMS.presence_delay.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), ifStart: pick(o.ifeel_start, PARAMS.ifeel_start.def), ifReduce: pick(o.ifeel_reduce, PARAMS.ifeel_reduce.def), ifStop: pick(o.ifeel_stop, PARAMS.ifeel_stop.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
+    minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), setback: pick(o.presence_setback, PARAMS.presence_setback.def), emptyFor: pick(o.presence_delay, PARAMS.presence_delay.def), backFor: pick(o.presence_return_delay, PARAMS.presence_return_delay.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), ifStart: pick(o.ifeel_start, PARAMS.ifeel_start.def), ifReduce: pick(o.ifeel_reduce, PARAMS.ifeel_reduce.def), ifStop: pick(o.ifeel_stop, PARAMS.ifeel_stop.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
     avgDays: pick(s.outdoor_average_days ?? settings().outdoor_average_days, OUT_AVG.def), heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
     cmdDelay: pick(s.ac_command_delay ?? settings().ac_command_delay, AC_DELAY.def), startup: pick(s.ac_startup_delay ?? settings().ac_startup_delay, AC_STARTUP.def),
     quiet: pick(s.sensor_timeout ?? settings().sensor_timeout, SENSOR_QUIET.def),
@@ -3228,7 +3230,7 @@ const HELP = {
     ${tip("Compare the room sensor with the valve's own reading after an hour of heating, and set the offset to the gap. Some valves can also use an external sensor or a calibration of their own: then leave this at 0.")}
     <p class="hint">From ${PARAMS.trv_offset.min} to +${PARAMS.trv_offset.max} °C, in steps of ${PARAMS.trv_offset.step}. Now: ${f1(v.trvOff)} °C.</p>` },
   presence_setback: { title:"Lower temperature when the room is empty", body: v => `
-    <p>With a <b>presence sensor</b> on the Inputs tab, the room can save energy while nobody is in it. Once the sensor has seen nobody for the <i>room empty</i> time, the heating target is <b>lowered</b> by this much, and the A/C&rsquo;s cooling target <b>raised</b> by as much. As soon as someone is detected again, the target goes back.</p>
+    <p>With a <b>presence sensor</b> on the Inputs tab, the room can save energy while nobody is in it. Once the sensor has seen nobody for the <i>room empty</i> time, the heating target is <b>lowered</b> by this much, and the A/C&rsquo;s cooling target <b>raised</b> by as much. When someone is detected again, the target goes back, at once or after the <i>someone back</i> time.</p>
     <p>Only in the periods whose temperature has <b>React to room presence</b> checked, in Settings. A presence sensor may miss someone asleep or sitting still, so leave it unchecked for temperatures like <b>Sleep</b>: the room then never drops below the temperature you set.</p>
     <ul><li><b>0</b>: never lower the target.</li><li><b>1 – 3 °C</b>: suits most rooms; the room warms up again quickly.</li><li>Up to ${PARAMS.presence_setback.max} °C.</li></ul>
     ${tip("An unavailable or unknown presence sensor counts as someone being there: the target is not lowered.")}
@@ -3237,6 +3239,12 @@ const HELP = {
     <p>How long the presence sensor must see <b>nobody</b> before the target is lowered. A short trip out of the room, or a sensor that loses someone for a moment, then changes nothing.</p>
     <ul><li><b>0</b>: lower the target as soon as nobody is detected.</li><li><b>10 – 30 min</b>: suits most rooms.</li><li>Up to ${PARAMS.presence_delay.max} minutes.</li></ul>
     <p class="hint">Now: ${f1(v.emptyFor)} min.</p>` },
+  presence_return_delay: { title:"Someone back for", body: v => `
+    <p>Once the room has been empty and its target lowered, how long the presence sensor must see <b>someone</b> again before the target goes back to normal. Someone passing through, or a pet setting the sensor off, then doesn&rsquo;t heat the room up again.</p>
+    <p>If the sensor sees nobody again before the time is up, the target simply stays lowered.</p>
+    <ul><li><b>0</b>: back to normal as soon as someone is detected.</li><li><b>2 – 10 min</b>: ignores short visits.</li><li>Up to ${PARAMS.presence_return_delay.max} minutes.</li></ul>
+    ${tip("An unavailable or unknown presence sensor brings the target back at once.")}
+    <p class="hint">Now: ${f1(v.backFor)} min.</p>` },
   timing: { title:"Window and A/C timing", body: v => {
     const sec = `${f1(v.grace)} s`, run = `${f1(v.minrun)} min`, rest = `${f1(v.restart)} min`;
     return `
@@ -3527,12 +3535,15 @@ function updateDraftUi(){
     const sh = $("#h-presence_setback");
     if (sh) {
       const back = num(a.presence_setback), at = a.presence_setback_at ? new Date(a.presence_setback_at) : null;
+      const resume = a.presence_resume_at ? new Date(a.presence_resume_at) : null;
       sh.innerHTML = errs.presence_setback ? `<span class="bad">${esc(errs.presence_setback)}</span>`
-        : !has ? "" : back ? `The room is empty: the target is lowered by <b>${fmtT(back)} °C</b> now.`
+        : !has ? "" : back && resume ? `Someone is back: the target is lowered by <b>${fmtT(back)} °C</b> until ${esc(resume.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }))}.`
+        : back ? `The room is empty: the target is lowered by <b>${fmtT(back)} °C</b> now.`
         : at ? `The room is empty: the target is lowered at ${esc(at.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }))}.`
         : a.presence_reacts === false ? "Not now: the temperature in effect doesn't react to room presence (Settings)." : "Only in the periods whose temperature reacts to room presence (Settings).";
     }
     const dh = $("#h-presence_delay"); if (dh) dh.innerHTML = errs.presence_delay ? `<span class="bad">${esc(errs.presence_delay)}</span>` : "";
+    const rh = $("#h-presence_return_delay"); if (rh) rh.innerHTML = errs.presence_return_delay ? `<span class="bad">${esc(errs.presence_return_delay)}</span>` : "";
   }
   { const po = $("#p-trv_offset"); if (po) { po.disabled = !trvUsed; const r = po.closest(".row"); if (r) { r.hidden = !trvUsed; r.classList.toggle("off", !trvs.length); } } }
   const acUsed = acOn(d), floorUsed = floorOn(d);

@@ -187,6 +187,7 @@ from .const import (
     ATTR_OUTDOOR_AVERAGE_SINCE,
     ATTR_OUTDOOR_TEMPERATURE,
     ATTR_PRESENCE_REACTS,
+    ATTR_PRESENCE_RESUME_AT,
     ATTR_PRESENCE_SETBACK,
     ATTR_PRESENCE_SETBACK_AT,
     ATTR_COOL_ALLOWED,
@@ -203,6 +204,7 @@ from .const import (
     CONF_TRVS,
     DEFAULT_TRV_OFFSET,
     DEFAULT_PRESENCE_DELAY,
+    DEFAULT_PRESENCE_RETURN_DELAY,
     DEFAULT_PRESENCE_SETBACK,
     AC_CONTROL_ON_OFF,
     CONF_AC,
@@ -254,6 +256,7 @@ from .const import (
     SENSOR_STALE_STOP,
     CONF_PRESENCE,
     CONF_PRESENCE_DELAY,
+    CONF_PRESENCE_RETURN_DELAY,
     CONF_PRESENCE_SETBACK,
     CONF_THERMOSTAT_REQUEST,
     CONF_WINDOW,
@@ -422,11 +425,13 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._trv_sent: dict[str, dict[str, Any]] = {}
         self._trv_verify: dict[str, dict[str, tuple[Any, datetime, int]]] = {}
         # Room presence: whether the period in effect reacts to it, how many °C
-        # the target is lowered by now, and while the empty room's delay runs,
-        # when that starts.
+        # the target is lowered by now, while the empty room's delay runs, when
+        # that starts, and while someone is back and the return delay runs,
+        # when it ends.
         self._presence_reacts = False
         self._setback = 0.0
         self._setback_at: datetime | None = None
+        self._resume_at: datetime | None = None
         self._cancel_setback_timer: CALLBACK_TYPE | None = None
 
     # ------------------------------------------------------------ parameters
@@ -489,6 +494,13 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return float(self._option(CONF_PRESENCE_DELAY, DEFAULT_PRESENCE_DELAY))
         except (TypeError, ValueError):
             return DEFAULT_PRESENCE_DELAY
+
+    @property
+    def _presence_return_delay(self) -> float:
+        try:
+            return float(self._option(CONF_PRESENCE_RETURN_DELAY, DEFAULT_PRESENCE_RETURN_DELAY))
+        except (TypeError, ValueError):
+            return DEFAULT_PRESENCE_RETURN_DELAY
 
     def _trv_setpoint(self) -> float:
         """The setpoint the valves get while they heat: the target plus the valve offset."""
@@ -818,6 +830,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_PRESENCE_SETBACK: self._setback,
                     ATTR_PRESENCE_REACTS: self._presence_reacts,
                     ATTR_PRESENCE_SETBACK_AT: self._setback_at.isoformat() if self._setback_at else None,
+                    ATTR_PRESENCE_RESUME_AT: self._resume_at.isoformat() if self._resume_at else None,
                 }
             )
         if self._trvs:
@@ -1014,26 +1027,32 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         return state is None or state.state != STATE_OFF
 
     def _update_presence(self) -> None:
-        """Lower the target while the room has been empty for the presence delay."""
+        """Lower the target while the room has been empty for the presence delay.
+
+        Once someone is back, it stays lowered for the return delay.
+        """
         state = self.hass.states.get(self._presence) if self._presence else None
-        self._setback, self._setback_at = presence_setback(
+        self._setback, self._setback_at, self._resume_at = presence_setback(
             state.state if state else None,
             state.last_changed if state else None,
             dt_util.utcnow(),
             self._presence_setback_option,
             self._presence_delay,
             self._presence_reacts and self._attr_hvac_mode != HVACMode.OFF,
+            self._presence_return_delay,
+            self._setback > 0,
         )
-        # Lower it right when the delay ends (the card counts down to it), not
-        # at the next periodic evaluation.
+        # Lower it, or raise it back, right when the delay ends (the card counts
+        # down to it), not at the next periodic evaluation.
         self._stop_setback_timer()
-        if self._setback_at is not None:
+        due = self._setback_at or self._resume_at
+        if due is not None:
             self._cancel_setback_timer = async_track_point_in_utc_time(
-                self.hass, self._async_setback_due, self._setback_at
+                self.hass, self._async_setback_due, due
             )
 
     async def _async_setback_due(self, _now: datetime) -> None:
-        """The room has been empty for the presence delay."""
+        """The room has been empty for the presence delay, or someone back for the return delay."""
         self._cancel_setback_timer = None
         await self._async_control()
 

@@ -165,3 +165,36 @@ async def test_away_waits_for_an_empty_room_also_after_a_restart(hass, api, floo
     assert shown["away_source"] == "presence"
     assert shown["owners_left_at"] is None
     assert shown["temperature"] == 15.0
+
+
+async def test_the_target_goes_back_only_once_someone_has_been_back_for_the_return_delay(hass, api, floor):
+    await add_office(hass, api, all_day("active"), presence="off", empty_for=60, presence_return_delay=5)
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 2.0
+    assert hass.states.get(FLOOR).state == "off"
+
+    # Someone comes in: the target stays lowered for 5 minutes.
+    hass.states.async_set(PRESENCE, "on")
+    await hass.async_block_till_done()
+    shown = hass.states.get(ROOM)
+    assert shown.attributes["presence_setback"] == 2.0
+    assert shown.attributes["presence_resume_at"] is not None
+    assert hass.states.get(FLOOR).state == "off"
+
+    # They leave again before that: still lowered, with no new empty room delay.
+    hass.states.async_set(PRESENCE, "off")
+    await hass.async_block_till_done()
+    shown = hass.states.get(ROOM)
+    assert shown.attributes["presence_setback"] == 2.0
+    assert shown.attributes["presence_resume_at"] is None
+    assert shown.attributes["presence_setback_at"] is None
+
+    # Someone back, with half a second of the 5 minutes left: back right when it ends.
+    hass.states.async_set(PRESENCE, "on", timestamp=time.time() - 5 * 60 + 0.5)
+    await hass.async_block_till_done()
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 2.0
+    await asyncio.sleep(1)
+    await hass.async_block_till_done()
+    shown = hass.states.get(ROOM)
+    assert shown.attributes["presence_setback"] == 0
+    assert shown.attributes["presence_resume_at"] is None
+    assert hass.states.get(FLOOR).state == "on"
