@@ -328,7 +328,8 @@ const SHOTS = [
     await save(p, "panel-hysteresis");
     await help(p, root, "deviation", "help-deviation");
   }],
-  ["settings-general", async () => { const { p, root } = await settings(); await save(p, "settings-general"); await help(p, root, "outdoor_limits", "help-outdoor-limits"); }],
+  ["settings-general", async () => { const { p, root } = await settings(); await save(p, "settings-general"); }],
+  ["settings-ac", async () => { const { p, root } = await settings("ac"); await save(p, "settings-ac"); await help(p, root, "outdoor_limits", "help-outdoor-limits"); }],
   ["settings-week", async () => {
     const { p, root } = await settings("week");
     await p.setViewportSize({ width:1440, height:TALL }); await p.waitForTimeout(300);
