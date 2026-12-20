@@ -239,7 +239,7 @@ It happens only in the periods whose temperature has **React to room presence** 
 
 - The thermostat still shows the target you set: the lowering is in the climate entity's `presence_setback` attribute (°C, 0 while not lowered), with `presence_reacts` (whether the period in effect reacts) `presence_setback_at` (while the room is empty and the delay runs, when the target drops) and `presence_resume_at` (while someone is back and **Someone back for** runs, when the target goes back).
 - A presence sensor that is unavailable or unknown counts as someone being there.
-- A Home Assistant restart doesn't start the delays over: while the sensor shows what it showed before, a lowered target stays lowered and a countdown carries on (the climate entity keeps `presence_state` and `presence_since` for that). If the sensor changed meanwhile, the delay counts from the restart.
+- A Home Assistant restart doesn't start the delays over: while the sensor shows what it showed before, a lowered target stays lowered and a countdown carries on (the climate entity keeps `presence_state` and `presence_since` for that). If the sensor changed meanwhile, the delay counts from the restart. While the sensor is still unavailable or unknown after the start, the room goes on as the sensor showed before the restart, for up to 30 minutes.
 - It applies while Override is on too, and while the room is Away, in both cases following the temperature of the period in effect or the away temperature.
 
 #### Room owners
