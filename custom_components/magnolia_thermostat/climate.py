@@ -190,6 +190,7 @@ from .const import (
     ATTR_PRESENCE_RESUME_AT,
     ATTR_PRESENCE_SINCE,
     ATTR_PRESENCE_STATE,
+    PRESENCE_STARTUP_HOLD,
     ATTR_PRESENCE_SETBACK,
     ATTR_PRESENCE_SETBACK_AT,
     ATTR_COOL_ALLOWED,
@@ -440,6 +441,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._presence_state: str | None = None
         self._presence_since: datetime | None = None
         self._presence_lowered = False
+        # Until the sensor first reports after a start: when the room stops
+        # going on as before the restart.
+        self._presence_hold_until: datetime | None = None
         self._cancel_setback_timer: CALLBACK_TYPE | None = None
 
     # ------------------------------------------------------------ parameters
@@ -613,6 +617,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 self._presence_state = last_state.attributes.get(ATTR_PRESENCE_STATE)
                 self._presence_since = dt_util.parse_datetime(str(last_state.attributes.get(ATTR_PRESENCE_SINCE)))
                 self._presence_lowered = (_as_float(last_state.attributes.get(ATTR_PRESENCE_SETBACK)) or 0) > 0
+                self._presence_hold_until = dt_util.utcnow() + PRESENCE_STARTUP_HOLD
         self._check_mode()
 
         self._update_current_temperature()
@@ -1051,7 +1056,18 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         """
         state = self.hass.states.get(self._presence) if self._presence else None
         known = state is not None and state.state not in _INACTIVE
+        now = dt_util.utcnow()
+        # Just started and the sensor hasn't reported yet: go on as it last
+        # showed before the restart, for a while.
+        holding = (
+            not known
+            and self._presence_hold_until is not None
+            and now < self._presence_hold_until
+            and self._presence_state is not None
+            and self._presence_since is not None
+        )
         if known:
+            self._presence_hold_until = None
             # A restart, or the sensor being unavailable for a while, makes it
             # look newly changed: while it shows what it showed before, count
             # from when it first did.
@@ -1064,9 +1080,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._presence_state = state.state
         reacts = self._presence_reacts and self._attr_hvac_mode != HVACMode.OFF
         self._setback, self._setback_at, self._resume_at = presence_setback(
-            state.state if state else None,
-            self._presence_since if known else None,
-            dt_util.utcnow(),
+            self._presence_state if holding else state.state if state else None,
+            self._presence_since if known or holding else None,
+            now,
             self._presence_setback_option,
             self._presence_delay,
             reacts,
@@ -1075,7 +1091,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         )
         # Unavailable or unknown: not lowered for now, but whether it was is
         # kept (the sensor may be starting up). Anything else decides it.
-        if known or not reacts or self._presence_setback_option <= 0:
+        if known or holding or not reacts or self._presence_setback_option <= 0:
             self._presence_lowered = self._setback > 0
         # Lower it, or raise it back, right when the delay ends (the card counts
         # down to it), not at the next periodic evaluation.

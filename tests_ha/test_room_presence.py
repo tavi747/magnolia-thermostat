@@ -224,13 +224,14 @@ async def test_a_lowered_target_stays_lowered_after_a_restart(hass, api, floor):
     entry = await add_office(hass, api, all_day("active"), presence="off", empty_for=60)
     assert hass.states.get(ROOM).attributes["presence_setback"] == 2.0
     assert hass.states.get(FLOOR).state == "off"
-    # The sensor is unavailable for a while as it starts: the set target meanwhile.
+    # The sensor is unavailable for a while as it starts: the room goes on as before.
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     hass.states.async_set(PRESENCE, "unavailable")
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.states.get(ROOM).attributes["presence_setback"] == 0
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 2.0
+    assert hass.states.get(FLOOR).state == "off"
     hass.states.async_set(PRESENCE, "off")
     await hass.async_block_till_done()
     shown = hass.states.get(ROOM).attributes
@@ -263,3 +264,32 @@ async def test_a_sensor_that_changed_meanwhile_counts_from_the_restart(hass, api
     shown = hass.states.get(ROOM).attributes
     assert shown["presence_setback"] == 0
     assert shown["presence_setback_at"] is not None
+
+
+async def test_while_the_sensor_starts_the_countdown_goes_on(hass, api, floor):
+    entry = await add_office(hass, api, all_day("active"), presence="off", empty_for=4)
+    at = hass.states.get(ROOM).attributes["presence_setback_at"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set(PRESENCE, "unknown")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(ROOM).attributes["presence_setback_at"] == at
+
+
+async def test_a_sensor_that_does_not_come_back_counts_as_someone_there(hass, api, floor):
+    entry = await add_office(hass, api, all_day("active"), presence="off", empty_for=60)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set(PRESENCE, "unavailable")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 2.0
+    # 30 minutes later, still unavailable: the set target.
+    from datetime import timedelta
+    entity = hass.data["climate"].get_entity(ROOM)
+    entity._presence_hold_until -= timedelta(minutes=31)
+    hass.states.async_set(PRESENCE, "unknown")
+    await hass.async_block_till_done()
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 0
+    assert hass.states.get(FLOOR).state == "on"

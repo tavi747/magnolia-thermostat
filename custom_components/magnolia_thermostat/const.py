@@ -369,6 +369,10 @@ ATTR_PRESENCE_RESUME_AT: Final = "presence_resume_at"
 # without them the empty room's and the return delay would start over.
 ATTR_PRESENCE_STATE: Final = "presence_state"
 ATTR_PRESENCE_SINCE: Final = "presence_since"
+# After a start, while the presence sensor is still unavailable or unknown, the
+# room goes on as the sensor last showed before the restart, for at most this
+# long (a sensor that never comes back then counts as someone being there).
+PRESENCE_STARTUP_HOLD: Final = timedelta(minutes=30)
 # While "Use average temperature" is on: the average outdoor temperature that
 # decides, over how many days, and since when there is history (ISO time; later
 # than the days ask while the recorder doesn't keep that much).
