@@ -172,11 +172,11 @@ Go to **Settings → Devices & services → Add integration → Magnolia Thermos
 
 Then add one thermostat per room: on the **Thermostats** page, or on the integration's page with **Add entry**. If you already had thermostats before the panel entry existed, it is added for you the next time Home Assistant starts.
 
-The gear button at the top of the **Thermostats** page opens **Settings**, which has four tabs: **General**, **Weekly Schedule**, **Override Calendar** and **Manage day profiles**.
+The gear button at the top of the **Thermostats** page opens **Settings**, which has these tabs: **General**, **A/C**, **Weekly Schedule**, **Override Calendar**, **Manage day profiles** and **iFeel remotes**.
 
 On **General**, the **master heat switch** is the `input_boolean` of every thermostat that has none of its own: they heat only while it is on. The **master cool switch** is one `input_boolean` for all thermostats: while it is off (or unavailable), no A/C cools, and an A/C that is cooling stops. Both are optional.
 
-<img src="docs/images/settings-general.png" alt="Settings, General tab: the master switches and the outdoor sensors">
+<img src="docs/images/settings-general.png" alt="Settings, General tab: the master switches and the room sensors">
 
 ### When a room sensor stops reporting
 
@@ -199,13 +199,20 @@ Whether heating, and cooling, may run at all is decided by the first of these th
 
 The climate entity's `heat_allowed` and `cool_allowed` attributes show the result, and `heat_source` and `cool_source` what decided it (`switch`, `outdoor` or `season`).
 
-Under **A/C**, **General** also holds the outdoor temperature sensor and the two outdoor limits that Auto uses (see [How it controls the A/C](#how-it-controls-the-ac)).
+The **A/C** tab holds the outdoor temperature sensors, the average outdoor temperature and the two outdoor limits that Auto uses, and, when a room has an A/C, the pause between A/C commands and the wait after a restart (see [How it controls the A/C](#how-it-controls-the-ac)).
+
+<img src="docs/images/settings-ac.png" alt="Settings, A/C tab: the outdoor sensors and limits, and how commands are sent to the A/Cs">
 
 The **Weekly Schedule** and **Override Calendar** tabs hold the heating schedule, one plan for all thermostats:
 
 - **Temperatures**: Active (22 °C), Sleep (19 °C), Away (15 °C) and Off, each with its own color. Change their temperatures and colors, or add your own. Temperatures are set here only: every thermostat uses them, custom schedules included. Each temperature also has an **A/C fan** speed for its periods: Auto, Quiet, Low, Medium, High, or Unchanged (the A/C keeps its own setting). By default Sleep uses Low. Each temperature, Off included, also sets the **A/C panel light**: Light on, Light off, or Light unchanged (the default). Each A/C names its fan speeds its own way; the thermostat uses a speed with a matching name (such as `low`, `mid`, `silent`), else picks from the A/C's speeds in order: Low and Quiet the slowest, Medium the middle one, High the fastest.
 - **Week schedule**: a 24-hour bar per weekday. Drag a handle to move a switch time (15-minute steps), click a period to change its temperature, double-click it to split it. Double-click a handle (or press Delete on it) to remove that switch: pick whether the joined period keeps the left or the right temperature. Each day's **Profile** menu applies a saved day profile or saves the day as one; **Copy to** copies the day to other days.
 - **Override Calendar** (its own tab): pick dates in the calendar (click for one day, Shift-click for a range, Ctrl-click for separate days) and choose the profile they follow instead of the week, for holidays or trips.
+
+  Rooms with a custom schedule have their own calendar. When you save a change to the global overrides, it is copied there too, for today and later:
+  - A new override is copied to every room, over what the room had on those dates.
+  - A changed or removed override changes in the rooms that still have the copy. A room whose copy you changed or removed on its own page keeps what it has.
+  - **Copy to all rooms**, then **Save**, copies every coming override again, over the rooms' own changes on those dates. Their overrides on other dates stay.
 
 <img src="docs/images/settings-temperatures.png" alt="The temperatures: Active, Sleep, Away, Off and a custom Eco, each with its A/C fan and light">
 

@@ -746,11 +746,14 @@ const TABS = [
 // The Settings screen's tabs.
 const SET_TABS = [
   { id:"general", label:"General" },
+  { id:"ac", label:"A/C" },
   { id:"week", label:"Weekly Schedule" },
   { id:"overrides", label:"Override Calendar" },
   { id:"profiles", label:"Manage day profiles" },
   { id:"remotes", label:"iFeel remotes" },
 ];
+// The Settings fields on the A/C tab, by error key; the others are on General.
+const SET_AC_FIELDS = ["outdoor", "outdoorFallback", "outdoor_average_days", "ac_heat_below", "ac_cool_above", "ac_command_delay", "ac_startup_delay"];
 // The A/C input is used only while A/C heating or A/C cooling is checked in Devices.
 const acOn = d => d.options.ac_heat_enabled !== false || d.options.ac_cool_enabled !== false;
 // Whether any room uses an A/C. Without one, the A/C-only Settings (master cool switch, the pause
@@ -1175,7 +1178,7 @@ function newSettingsDraft(){
   const s = settings();
   return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", outdoorFallback: s.outdoor_fallback_entity || "", season: s.season || "heat", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, outdoor_average: !!s.outdoor_average, outdoor_average_days: s.outdoor_average_days ?? OUT_AVG.def, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def, ac_startup_delay: s.ac_startup_delay ?? AC_STARTUP.def,
     sensor_timeout: s.sensor_timeout ?? SENSOR_QUIET.def, sensor_stale_action: s.sensor_stale_action || "stop",
-    schedule: s.schedule ? clone(s.schedule) : null, replacements:{} };
+    schedule: s.schedule ? clone(s.schedule) : null, replacements:{}, copyOverrides:false };
 }
 // Errors by field: master, coolMaster, outdoor, outdoorFallback, ac_heat_below, ac_cool_above, outdoor_average_days, ac_command_delay, ac_startup_delay, sensor_timeout.
 function settingsErrors(d){
@@ -1213,6 +1216,8 @@ function settingsChanges(d){
     for (const [from, to] of Object.entries(d.replacements || {})) if (!ids.has(from) && ids.has(to)) rep[from] = to;
     if (Object.keys(rep).length) out.profile_replacements = rep;
   }
+  // "Copy to all rooms": every coming override, not only the changed ones (the server copies those by itself).
+  if (d.copyOverrides) out.copy_overrides = true;
   return out;
 }
 
@@ -1332,7 +1337,7 @@ const sch = (() => {
       if (refocus) $(`.sch .hdl[data-day="${d}"][data-i="${i}"]`)?.focus({ preventScroll:true });
     });
   }
-  function snapshot(){ U.undo = clone(sc()); }
+  function snapshot(){ U.undo = clone(sc()); U.undoCopy = !!draftOf().copyOverrides; }
 
   /* --- markup --- */
   function html(){
@@ -1349,7 +1354,7 @@ const sch = (() => {
   function ovHtml(){
     const tap =["day","range","several"].map(m => `<button data-sa="cal-mode" data-m="${m}" aria-pressed="false">${m[0].toUpperCase() + m.slice(1)}</button>`).join("");
     return `<div class="sch" id="sch-ov">
-    <p class="hint lead">Dates that follow another day profile instead of the week${S.view === "settings" ? ", for all thermostats without a custom schedule" : ""}.</p>
+    <p class="hint lead">Dates that follow another day profile instead of the week${S.view === "settings" ? ", for all thermostats. Saved changes are also copied to the calendars of rooms with a custom schedule, where you can then change them for that room" : ""}.</p>
     <div class="card" id="sch-ocard"><div id="sch-obody">
       <div class="ovgrid"><div>
         <div class="ovtools" id="sch-ovtools"></div>
@@ -1503,6 +1508,9 @@ const sch = (() => {
     out.push({ from:dnKey(a), to:dnKey(b), p, label:lbl });
     sc().overrides = out.sort((x, y) => x.from < y.from ? -1 : 1);
   }
+  // The thermostats with a calendar of their own, by name: those with a saved custom
+  // schedule, also while it is turned off.
+  const ownCalendars = () => (S.data?.thermostats || []).filter(t => t.options.schedule).map(t => t.title);
   // Where overrides can be copied from: the global schedule (on a thermostat) and
   // every other thermostat with a custom schedule that has overrides (saved ones).
   function ovSources(){
@@ -1531,13 +1539,24 @@ const sch = (() => {
     const n = sc().overrides.length;
     toastUndo(src === "general" ? `Reset to the General overrides (${n})` : `Copied ${n} override${n === 1 ? "" : "s"} from ${name}`);
   }
+  // "Copy to all rooms" (Settings): needs an override that is not over yet, and a room with its own calendar.
+  function copyAllHtml(){
+    const on = S.sdraft.copyOverrides, rooms = ownCalendars(), any = sc().overrides.some(o => keyDn(o.to) >= today());
+    const why = on ? "They are copied when you save"
+      : !rooms.length ? "Every room follows this calendar already"
+      : !any ? "There are no coming overrides to copy"
+      : `Copy every coming override to ${rooms.join(", ")}. Their overrides on other dates stay.`;
+    return `<button class="btn sm" data-sa="ov-copyall" ${on || !rooms.length || !any ? "disabled" : ""} title="${esc(why)}">${svg(on ? P.check : P.copy)}${on ? "Copies on save" : "Copy to all rooms"}</button>`;
+  }
   function renderOvTools(){
     const el = $("#sch-ovtools"); if (!el) return;
+    // Nothing left to copy (cleared, or all removed).
+    if (S.view === "settings" && !sc().overrides.some(o => keyDn(o.to) >= today())) S.sdraft.copyOverrides = false;
     const src = ovSources(), n = sc().overrides.length;
     el.innerHTML = `<select class="in" data-sx="ovcopy" aria-label="Copy overrides from thermostat" ${src.length ? "" : "disabled"}>
         <option value="">${src.length ? "Copy overrides from thermostat…" : "No other thermostat has overrides"}</option>
         ${src.map(x => `<option value="${esc(x.id)}">${esc(x.name)} · ${x.n} override${x.n > 1 ? "s" : ""}</option>`).join("")}</select>
-      ${S.view === "settings" ? "" : `<button class="btn sm" data-sa="ov-reset" title="Replace these overrides with the General ones">${svg(P.sync)}Reset</button>`}
+      ${S.view === "settings" ? copyAllHtml() : `<button class="btn sm" data-sa="ov-reset" title="Replace these overrides with the General ones">${svg(P.sync)}Reset</button>`}
       <button class="btn sm danger" data-sa="ov-clearall" ${n ? "" : "disabled"} title="Remove every override">${svg(P.trash)}Clear</button>`;
   }
   function renderAll(){ if (!U.el || !sc()) return; renderModes(); renderRows(); renderOv(); setFold(U.folded); }
@@ -1763,10 +1782,15 @@ const sch = (() => {
     apply: b => { const d = +U.pop.dataset.d, p = sc().profiles[+b.dataset.p]; snapshot(); sc().days[d] = clone(p.segs); closePop(); edit(); flash([d]); toastUndo(`${SCH_DAYS[d]} now uses ${p.name}`); },
     q: b => { const q = b.dataset.q; U.pop.querySelectorAll("input:not([disabled])").forEach(c => { const i = +c.value; c.checked = q === "all" || (q === "wd" && i < 5) || (q === "we" && i > 4); }); cpCount(); },
     docopy: () => { const d = +U.pop.dataset.d, to = [...U.pop.querySelectorAll("input:checked")].map(c => +c.value); snapshot(); to.forEach(i => { sc().days[i] = clone(sc().days[d]); }); closePop(); edit(); flash(to); toastUndo(`Copied ${SCH_DAYS[d]} to ${to.length} day${to.length > 1 ? "s" : ""}`); },
-    undo: () => { if (U.undo) { draftOf().schedule = U.undo; U.undo = null; edit(); } $("#schToast")?.remove(); },
+    undo: () => { if (U.undo) { const d = draftOf(); d.schedule = U.undo; if (S.view === "settings") d.copyOverrides = U.undoCopy; U.undo = null; edit(); } $("#schToast")?.remove(); },
     "cal-mode": b => { U.tapMode = b.dataset.m; ov(`.segc [data-m="${U.tapMode}"]`); },
     "cal-prev": () => { if (--U.calM < 0) { U.calM = 11; U.calY--; } ov('[data-sa="cal-prev"]:not([disabled])'); },
     "ov-reset": () => replaceOverrides("general"),
+    "ov-copyall": () => {
+      const n = sc().overrides.filter(o => keyDn(o.to) >= today()).length, rooms = ownCalendars();
+      snapshot(); S.sdraft.copyOverrides = true; edit();
+      toastUndo(`Save to copy ${n} override${n === 1 ? "" : "s"} to ${rooms.join(", ")}`);
+    },
     "ov-clearall": () => {
       if (!sc().overrides.length) return;
       snapshot(); const n = sc().overrides.length; sc().overrides = [];
@@ -2546,7 +2570,7 @@ function showTab(id, focus){
   toTop();
 }
 // The week schedule needs the full width; everything else reads better narrow.
-const isWideBody = () => (S.view === "settings" && !["general", "remotes"].includes(S.stab)) || (S.view === "thermo" && !!S.draft?.custom && (S.tab === "week" || S.tab === "overrides"));
+const isWideBody = () => (S.view === "settings" && !["general", "ac", "remotes"].includes(S.stab)) || (S.view === "thermo" && !!S.draft?.custom && (S.tab === "week" || S.tab === "overrides"));
 // Which tab shows the field with error key `k`.
 function tabOfError(k){
   if (k === "name") return null; // in the title, on every tab
@@ -2611,7 +2635,7 @@ function renderSettings(head, body, backBtn){
   const entityField = (id, cands, bind, value, placeholder) => `<input class="in mono" type="text" id="${id}" data-cands="${cands}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="${bind}" value="${esc(value)}" placeholder="${placeholder}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`;
   const panels = {};
   const noAc = anyAc(S.data) ? "" : "hidden";
-  // General: the master switches and the A/C's outdoor limits.
+  // General: the master switches and the room sensors.
   panels.general = `<div class="sechead"><h3>Master switches</h3></div><ul class="rows" role="list">
     <li class="row">${rowHead("heat", "Master heat switch", "master_heat", { cls:"heat", chip:"data-slive", forId:"s-master" })}
       ${entityField("s-master", "master_entity", "s.master", d.master, "Not used (leave empty)")}
@@ -2631,7 +2655,8 @@ function renderSettings(head, body, backBtn){
         <div class="seg" role="group" aria-labelledby="s-stale-label">${[["stop", "Stop heating and cooling", P.power], ["notify", "Only notify me", P.info]].map(([v, l, ic]) =>
         `<button type="button" data-act="s-stale" data-mode="${v}" aria-pressed="${d.sensor_stale_action === v}">${svg(ic)}${l}</button>`).join("")}</div></div>
       <p class="hint" id="sh-sensor_timeout"></p></li></ul>`;
-  panels.general += `<div class="sechead"><h3>A/C</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
+  // A/C: the outdoor sensor and limits, and how commands are sent.
+  panels.ac = `<div class="sechead"><h3>Outdoor temperature</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
     <li class="row">${rowHead("sun", "Outdoor temperature sensor", "outdoor_sensor", { chip:"data-olive", forId:"s-outdoor" })}
       ${entityField("s-outdoor", "outdoor_entity", "s.outdoor", d.outdoor, "Not used (leave empty)")}
       <p class="hint" id="sh-outdoor"></p>
@@ -2648,11 +2673,12 @@ function renderSettings(head, body, backBtn){
           ${spin(`<input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}">`, "A/C heats below")}<p class="hint" id="sh-ac_heat_below"></p></div></li>
     <li class="row">${rowHead("snow", "A/C cools when outside is above", "outdoor_limits", { cls:"cool" })}
       <div class="field"><label class="l" for="s-cool-above">Outside temperature (°C)</label>
-          ${spin(`<input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}">`, "A/C cools above")}<p class="hint" id="sh-ac_cool_above"></p></div></li>
-    <li class="row" ${noAc}>${rowHead("timer", "Pause between A/C commands", "ac_command_delay")}
+          ${spin(`<input class="in" id="s-cool-above" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_cool_above" value="${esc(d.ac_cool_above)}">`, "A/C cools above")}<p class="hint" id="sh-ac_cool_above"></p></div></li></ul>`;
+  if (anyAc(S.data)) panels.ac += `<div class="sechead"><h3>A/C commands</h3><span class="rsub">for all A/Cs</span></div><ul class="rows" role="list">
+    <li class="row">${rowHead("timer", "Pause between A/C commands", "ac_command_delay")}
       <div class="field"><label class="l" for="s-ac-delay">Pause (seconds, ${AC_DELAY.min}–${AC_DELAY.max})</label>
           ${spin(`<input class="in" id="s-ac-delay" type="number" inputmode="numeric" step="1" min="${AC_DELAY.min}" max="${AC_DELAY.max}" data-bind="s.num" data-key="ac_command_delay" value="${esc(d.ac_command_delay)}">`, "Pause between A/C commands")}<p class="hint" id="sh-ac_command_delay"></p></div></li>
-    <li class="row" ${noAc}>${rowHead("sync", "Wait after a restart", "ac_startup_delay")}
+    <li class="row">${rowHead("sync", "Wait after a restart", "ac_startup_delay")}
       <div class="field"><label class="l" for="s-ac-startup">Wait (minutes, ${AC_STARTUP.min}–${AC_STARTUP.max})</label>
           ${spin(`<input class="in" id="s-ac-startup" type="number" inputmode="numeric" step="1" min="${AC_STARTUP.min}" max="${AC_STARTUP.max}" data-bind="s.num" data-key="ac_startup_delay" value="${esc(d.ac_startup_delay)}">`, "Wait after a restart")}<p class="hint" id="sh-ac_startup_delay"></p></div></li></ul>`;
   // Weekly Schedule: temperatures and the week. Override Calendar. Profiles: the day profiles.
@@ -2718,10 +2744,10 @@ function updateSettingsUi(){
     if (row) row.hidden = outdoorSet || (!heat && !cool);
     const sh = $("#sh-season");
     if (sh) sh.textContent = heat && cool ? "It decides heating and cooling." : heat ? "It decides heating, for thermostats without their own master switch. Cooling follows the master cool switch." : "It decides cooling. Heating follows the master heat switch."; }
-  const gt = $("#tab-general"); if (gt) gt.dataset.err = err ? "1" : "0";
+  for (const id of ["general", "ac"]) { const tb = $("#tab-" + id); if (tb) tb.dataset.err = Object.keys(errs).some(k => SET_AC_FIELDS.includes(k) === (id === "ac")) ? "1" : "0"; }
   syncSpins();
   const sr = $("#saveRoot"); if (!sr) return;
-  const names = { schedule:"schedule", profile_replacements:null, default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", outdoor_average:"average temperature", outdoor_average_days:"days to record", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart", sensor_timeout:"room sensor time limit", sensor_stale_action:"what happens after it" };
+  const names = { schedule:"schedule", profile_replacements:null, copy_overrides:"copy overrides to all rooms", default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", outdoor_average:"average temperature", outdoor_average_days:"days to record", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart", sensor_timeout:"room sensor time limit", sensor_stale_action:"what happens after it" };
   const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
   setSaveBar(sr, what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
       <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "");
@@ -3736,6 +3762,9 @@ async function load(){
   const t = thermo(S.sel);
   if (!t) S.draft = null;
   else if (!S.draft || S.draft.id !== t.entry_id || !keep) S.draft = newDraft(t);
+  // A kept draft whose overrides were not edited takes those copied to the room meanwhile.
+  if (keep && t && S.draft.schedule && t.options.schedule && t0.options.schedule
+    && canon(S.draft.schedule.overrides || []) === canon(t0.options.schedule.overrides || [])) S.draft.schedule.overrides = clone(t.options.schedule.overrides || []);
   // A kept custom schedule follows the central temperatures: a removed one's periods become Off.
   const modes = settings().schedule?.modes;
   if (S.draft?.schedule && modes) {

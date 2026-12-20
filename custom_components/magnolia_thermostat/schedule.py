@@ -14,7 +14,8 @@ Temperatures and day profiles are kept in the global schedule only; each
 profile has a stable id. A thermostat's custom schedule holds only its week and
 its overrides: its periods use the global temperatures and its overrides the
 global profiles (see schedule_for). Overrides name their profile by its number
-in that list.
+in that list. Changes to the global overrides are copied to the custom
+schedules, which can then change their copy (see copy_overrides).
 
 The global schedule has one locked profile, "All day off": Off all day long. It
 can be renamed but not changed or removed, so there is always a profile to fall
@@ -457,6 +458,81 @@ def _validate_rest(
     if with_profiles:
         out = {"modes": modes, **out, "profiles": profiles}
     return out
+
+
+def _spans(overrides: list[dict[str, Any]], start: int = 0) -> list[tuple[int, int, tuple[int, str]]]:
+    """Return overrides as (first day, last day, (profile, label)), without the days before `start`.
+
+    Days are ordinals (see date.toordinal).
+    """
+    out = []
+    for override in overrides:
+        first = date.fromisoformat(override["from"]).toordinal()
+        last = date.fromisoformat(override["to"]).toordinal()
+        if last >= start:
+            out.append((max(first, start), last, (override["p"], override.get("label", ""))))
+    return out
+
+
+def copy_overrides(
+    room: list[dict[str, Any]],
+    before: list[dict[str, Any]],
+    after: list[dict[str, Any]],
+    today: date,
+    everything: bool = False,
+) -> list[dict[str, Any]]:
+    """Return a room's overrides after the global ones changed from `before` to `after`.
+
+    Only dates from `today` on change, and only those whose global override
+    changed. A date that gets a global override takes it. One whose global
+    override is changed or removed follows while the room still has its copy; a
+    room that changed or removed its copy keeps what it has.
+
+    With `everything`, every global override is copied, changed or not, over
+    what the room has on its dates. The room's overrides on other dates stay.
+
+    All three lists number their profiles the same way. Raises ValueError when
+    the room would have too many overrides.
+    """
+    start = today.toordinal()
+    mine, old, new = _spans(room), _spans(before, start), _spans(after, start)
+
+    def on(spans: list[tuple[int, int, tuple[int, str]]], day: int) -> tuple[int, str] | None:
+        return next((value for first, last, value in spans if first <= day <= last), None)
+
+    # Between two cuts nothing starts or ends, so the first day decides for all of them.
+    cuts = sorted({cut for first, last, _ in (*mine, *old, *new) for cut in (first, last + 1)})
+    out: list[tuple[int, int, tuple[int, str]]] = []
+    changed = False
+    for first, end in zip(cuts, cuts[1:]):
+        have, was, now = on(mine, first), on(old, first), on(new, first)
+        want = have
+        if everything:
+            want = now or have
+        elif now != was and (was is None or have == was):
+            want = now
+        changed = changed or want != have
+        if want is None:
+            continue
+        if out and out[-1][1] == first - 1 and out[-1][2] == want:
+            out[-1] = (out[-1][0], end - 1, want)
+        else:
+            out.append((first, end - 1, want))
+    if not changed:
+        return room
+    if len(out) > MAX_OVERRIDES:
+        out = [span for span in out if span[1] >= start]
+    if len(out) > MAX_OVERRIDES:
+        raise ValueError(f"at most {MAX_OVERRIDES} overrides are allowed")
+    return [
+        {
+            "from": date.fromordinal(first).isoformat(),
+            "to": date.fromordinal(last).isoformat(),
+            "p": profile,
+            "label": label,
+        }
+        for first, last, (profile, label) in out
+    ]
 
 
 def _segs_for(schedule: dict[str, Any], day: date) -> list[dict[str, Any]]:
