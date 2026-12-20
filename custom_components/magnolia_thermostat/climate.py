@@ -188,6 +188,8 @@ from .const import (
     ATTR_OUTDOOR_TEMPERATURE,
     ATTR_PRESENCE_REACTS,
     ATTR_PRESENCE_RESUME_AT,
+    ATTR_PRESENCE_SINCE,
+    ATTR_PRESENCE_STATE,
     ATTR_PRESENCE_SETBACK,
     ATTR_PRESENCE_SETBACK_AT,
     ATTR_COOL_ALLOWED,
@@ -432,6 +434,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._setback = 0.0
         self._setback_at: datetime | None = None
         self._resume_at: datetime | None = None
+        # The presence sensor's state and since when, as this thermostat saw it,
+        # and whether the empty room lowered the target. Restored after a
+        # restart, and kept while the sensor is unavailable or unknown.
+        self._presence_state: str | None = None
+        self._presence_since: datetime | None = None
+        self._presence_lowered = False
         self._cancel_setback_timer: CALLBACK_TYPE | None = None
 
     # ------------------------------------------------------------ parameters
@@ -599,6 +607,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             runtime.away_source = last_state.attributes.get(ATTR_AWAY_SOURCE)
             runtime.away_since = last_state.attributes.get(ATTR_AWAY_SINCE)
             owners_left_at = dt_util.parse_datetime(str(last_state.attributes.get(ATTR_OWNERS_LEFT_AT)))
+            # Room presence: whether the target was lowered, and since when the
+            # sensor showed what it showed. Only for the same sensor.
+            if self._presence and last_state.attributes.get(ATTR_PRESENCE_SINCE):
+                self._presence_state = last_state.attributes.get(ATTR_PRESENCE_STATE)
+                self._presence_since = dt_util.parse_datetime(str(last_state.attributes.get(ATTR_PRESENCE_SINCE)))
+                self._presence_lowered = (_as_float(last_state.attributes.get(ATTR_PRESENCE_SETBACK)) or 0) > 0
         self._check_mode()
 
         self._update_current_temperature()
@@ -637,7 +651,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self.async_on_remove(self._stop_setback_timer)
         self.async_on_remove(self._stop_outdoor_tracking)
         self._track_outdoor()
-        self._room_owners = RoomOwners(self.hass, self._entry, self.async_write_ha_state, owners_left_at)
+        self._room_owners = RoomOwners(
+            self.hass, self._entry, self.async_write_ha_state, owners_left_at, self._presence_empty_since
+        )
         self._room_owners.start()
         self.async_on_remove(self._room_owners.stop)
         # Evaluate once Home Assistant has started (immediately when it already
@@ -831,6 +847,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_PRESENCE_REACTS: self._presence_reacts,
                     ATTR_PRESENCE_SETBACK_AT: self._setback_at.isoformat() if self._setback_at else None,
                     ATTR_PRESENCE_RESUME_AT: self._resume_at.isoformat() if self._resume_at else None,
+                    ATTR_PRESENCE_STATE: self._presence_state,
+                    ATTR_PRESENCE_SINCE: self._presence_since.isoformat() if self._presence_since else None,
                 }
             )
         if self._trvs:
@@ -1032,16 +1050,33 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         Once someone is back, it stays lowered for the return delay.
         """
         state = self.hass.states.get(self._presence) if self._presence else None
+        known = state is not None and state.state not in _INACTIVE
+        if known:
+            # A restart, or the sensor being unavailable for a while, makes it
+            # look newly changed: while it shows what it showed before, count
+            # from when it first did.
+            if (
+                state.state != self._presence_state
+                or self._presence_since is None
+                or state.last_changed < self._presence_since
+            ):
+                self._presence_since = state.last_changed
+            self._presence_state = state.state
+        reacts = self._presence_reacts and self._attr_hvac_mode != HVACMode.OFF
         self._setback, self._setback_at, self._resume_at = presence_setback(
             state.state if state else None,
-            state.last_changed if state else None,
+            self._presence_since if known else None,
             dt_util.utcnow(),
             self._presence_setback_option,
             self._presence_delay,
-            self._presence_reacts and self._attr_hvac_mode != HVACMode.OFF,
+            reacts,
             self._presence_return_delay,
-            self._setback > 0,
+            self._presence_lowered,
         )
+        # Unavailable or unknown: not lowered for now, but whether it was is
+        # kept (the sensor may be starting up). Anything else decides it.
+        if known or not reacts or self._presence_setback_option <= 0:
+            self._presence_lowered = self._setback > 0
         # Lower it, or raise it back, right when the delay ends (the card counts
         # down to it), not at the next periodic evaluation.
         self._stop_setback_timer()
@@ -1050,6 +1085,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._cancel_setback_timer = async_track_point_in_utc_time(
                 self.hass, self._async_setback_due, due
             )
+
+    def _presence_empty_since(self) -> datetime | None:
+        """Since when this thermostat has seen the room empty, kept across restarts; None if it hasn't."""
+        return self._presence_since if self._presence_state == STATE_OFF else None
 
     async def _async_setback_due(self, _now: datetime) -> None:
         """The room has been empty for the presence delay, or someone back for the return delay."""

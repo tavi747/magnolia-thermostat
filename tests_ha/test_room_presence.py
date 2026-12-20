@@ -198,3 +198,68 @@ async def test_the_target_goes_back_only_once_someone_has_been_back_for_the_retu
     assert shown.attributes["presence_setback"] == 0
     assert shown.attributes["presence_resume_at"] is None
     assert hass.states.get(FLOOR).state == "on"
+
+
+async def restart(hass, entry, presence):
+    """Home Assistant starts again: the thermostat restores, the sensor looks newly changed."""
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set(PRESENCE, "unavailable")
+    hass.states.async_set(PRESENCE, presence)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_the_empty_room_countdown_carries_on_after_a_restart(hass, api, floor):
+    entry = await add_office(hass, api, all_day("active"), presence="off", empty_for=4)
+    at = hass.states.get(ROOM).attributes["presence_setback_at"]
+    assert at is not None
+    await restart(hass, entry, "off")
+    shown = hass.states.get(ROOM).attributes
+    assert shown["presence_setback"] == 0
+    assert shown["presence_setback_at"] == at
+
+
+async def test_a_lowered_target_stays_lowered_after_a_restart(hass, api, floor):
+    entry = await add_office(hass, api, all_day("active"), presence="off", empty_for=60)
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 2.0
+    assert hass.states.get(FLOOR).state == "off"
+    # The sensor is unavailable for a while as it starts: the set target meanwhile.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set(PRESENCE, "unavailable")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 0
+    hass.states.async_set(PRESENCE, "off")
+    await hass.async_block_till_done()
+    shown = hass.states.get(ROOM).attributes
+    assert shown["presence_setback"] == 2.0
+    assert shown["presence_setback_at"] is None
+    assert hass.states.get(FLOOR).state == "off"
+
+
+async def test_the_return_countdown_carries_on_after_a_restart(hass, api, floor):
+    entry = await add_office(hass, api, all_day("active"), presence="off", empty_for=60, presence_return_delay=5)
+    hass.states.async_set(PRESENCE, "on", timestamp=time.time() - 60)
+    await hass.async_block_till_done()
+    resume = hass.states.get(ROOM).attributes["presence_resume_at"]
+    assert resume is not None
+    await restart(hass, entry, "on")
+    shown = hass.states.get(ROOM).attributes
+    assert shown["presence_setback"] == 2.0
+    assert shown["presence_resume_at"] == resume
+
+
+async def test_a_sensor_that_changed_meanwhile_counts_from_the_restart(hass, api, floor):
+    entry = await add_office(hass, api, all_day("active"), presence="off", empty_for=60)
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 2.0
+    await restart(hass, entry, "on")
+    assert hass.states.get(ROOM).attributes["presence_setback"] == 0
+    assert hass.states.get(FLOOR).state == "on"
+    # Nobody again: a new empty room delay, from now.
+    hass.states.async_set(PRESENCE, "off")
+    await hass.async_block_till_done()
+    shown = hass.states.get(ROOM).attributes
+    assert shown["presence_setback"] == 0
+    assert shown["presence_setback_at"] is not None
