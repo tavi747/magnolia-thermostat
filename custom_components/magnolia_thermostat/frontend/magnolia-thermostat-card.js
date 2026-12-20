@@ -977,7 +977,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     }
 
     // Nobody in the room: counts down to when the thermostat lowers its target
-    // (raises it while it cools), then shows the target it works with.
+    // (raises it while it cools), then shows the target it works with. Once
+    // someone is back, counts down to when the target goes back to normal.
     _renderEmpty() {
       clearTimeout(this._emptyTimer);
       const el = this._el;
@@ -985,27 +986,30 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const a = (st && st.attributes) || {};
       const active = this._config.show_presence !== false && isKnown(st) && st.state !== "off";
       const setback = num(a.presence_setback) || 0, set = num(a.temperature);
-      const low = active && setback > 0 && set != null;
-      const at = a.presence_setback_at ? new Date(a.presence_setback_at) : null;
-      const counting = active && !low && !!at && !isNaN(at);
-      el.empty.classList.toggle("hidden", !low && !counting);
+      const lowered = active && setback > 0 && set != null;
+      const when = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d : null; };
+      const at = active && !lowered ? when(a.presence_setback_at) : null;
+      const resume = lowered ? when(a.presence_resume_at) : null;
+      const low = lowered && !resume;
+      el.empty.classList.toggle("hidden", !lowered && !at);
       el.empty.classList.toggle("low", low);
+      const hhmm = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       if (low) {
         const cools = st.state === "cool" || a.hvac_action === "cooling";
         const target = cools ? num(a.cool_target) ?? set + setback : Math.max(set - setback, num(a.min_temp) ?? 5);
         const text = `${target.toFixed(1)}°`;
         el.emptyIcon.setAttribute("icon", cools ? "mdi:thermometer-chevron-up" : "mdi:thermometer-chevron-down");
         el.emptyText.textContent = text;
-        const resume = a.presence_resume_at ? new Date(a.presence_resume_at) : null;
-        el.empty.title = resume && !isNaN(resume)
-          ? `Someone is back: the target is ${text} until ${resume.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-          : `Nobody in the room: the target is ${text} until someone is back`;
-      } else if (counting) {
-        const left = at - Date.now(), s = Math.max(0, Math.ceil(left / 1000));
+        el.empty.title = `Nobody in the room: the target is ${text} until someone is back`;
+      } else if (at || resume) {
+        const due = at || resume;
+        const left = due - Date.now(), s = Math.max(0, Math.ceil(left / 1000));
         const two = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
-        el.emptyIcon.setAttribute("icon", "mdi:timer-sand");
+        el.emptyIcon.setAttribute("icon", at ? "mdi:timer-sand" : "mdi:account-clock");
         el.emptyText.textContent = h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
-        el.empty.title = `Nobody in the room: the target changes at ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, to save energy`;
+        el.empty.title = at
+          ? `Nobody in the room: the target changes at ${hhmm(at)}, to save energy`
+          : `Someone is back: the target goes back to normal at ${hhmm(resume)}`;
         // Right when the next second starts; at 0 the thermostat reports the new target.
         if (s > 0 && this.isConnected) this._emptyTimer = setTimeout(() => this._renderEmpty(), left - (s - 1) * 1000 + 5);
       } else return;

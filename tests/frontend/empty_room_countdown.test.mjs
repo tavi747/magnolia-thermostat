@@ -83,6 +83,27 @@ test("counts down each second, then shows the lowered target flashing until some
   assert.equal(await chip.isHidden(), true);
 }));
 
+test("someone back: counts down to the normal target, then the chip goes away", () => withCard(async ({ page, show, chip, text, animation, shot }) => {
+  await show({ presence_setback:2 });
+  assert.equal(await text(), "23.0°");
+  await show({ presence_setback:2, presence_resume_at: inMs(300000) });
+  assert.equal(await text(), "5:00");
+  assert.equal(await animation(), "none");
+  assert.match(await chip.getAttribute("title"), /Someone is back: the target goes back to normal at/);
+  assert.equal(await chip.locator("ha-icon").getAttribute("icon"), "mdi:account-clock");
+  await page.clock.runFor(1100);
+  assert.equal(await text(), "4:59");
+  await shot("empty-back");
+  // Nobody again before it ends: the lowered target, flashing.
+  await show({ presence_setback:2 });
+  assert.equal(await text(), "23.0°");
+  assert.equal(await animation(), "ct-empty-flash");
+  // Back to normal.
+  await show({ presence_setback:2, presence_resume_at: inMs(300000) });
+  await show({});
+  assert.equal(await chip.isHidden(), true);
+}));
+
 test("shows the raised target while cooling, and hours for a long delay", () => withCard(async ({ show, text }) => {
   await show({ presence_setback:2, hvac_action:"cooling", cool_target:29 }, "auto");
   assert.equal(await text(), "29.0°");
