@@ -120,6 +120,12 @@ MAX_PRESENCE_SETBACK: Final = 10.0
 DEFAULT_PRESENCE_DELAY: Final = 10
 MIN_PRESENCE_DELAY: Final = 0
 MAX_PRESENCE_DELAY: Final = 120
+# Once someone is detected again, how long the target stays lowered: it goes
+# back only after CONF_PRESENCE_RETURN_DELAY minutes of presence (0 = at once).
+CONF_PRESENCE_RETURN_DELAY: Final = "presence_return_delay"  # minutes
+DEFAULT_PRESENCE_RETURN_DELAY: Final = 0
+MIN_PRESENCE_RETURN_DELAY: Final = 0
+MAX_PRESENCE_RETURN_DELAY: Final = 120
 CONF_SENSOR: Final = "temperature_entity"
 CONF_HEATER: Final = "heater_entity"  # underfloor heating relay (optional)
 CONF_AC: Final = "ac_entity"  # A/C climate entity, heats and cools (optional)
@@ -355,6 +361,9 @@ ATTR_OUTDOOR_TEMPERATURE: Final = "outdoor_temperature"
 ATTR_PRESENCE_SETBACK: Final = "presence_setback"
 ATTR_PRESENCE_REACTS: Final = "presence_reacts"
 ATTR_PRESENCE_SETBACK_AT: Final = "presence_setback_at"
+# While the target is lowered but someone is back and the return delay runs,
+# when the target goes back (ISO).
+ATTR_PRESENCE_RESUME_AT: Final = "presence_resume_at"
 # While "Use average temperature" is on: the average outdoor temperature that
 # decides, over how many days, and since when there is history (ISO time; later
 # than the days ask while the recorder doesn't keep that much).

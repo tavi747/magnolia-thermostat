@@ -108,6 +108,9 @@
       },
       "presence_delay": {
         "default": "mdi:timer-sand"
+      },
+      "presence_return_delay": {
+        "default": "mdi:account-clock"
       }
     },
     "button": {

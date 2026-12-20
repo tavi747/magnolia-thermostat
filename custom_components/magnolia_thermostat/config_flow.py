@@ -66,6 +66,7 @@ from .const import (
     CONF_TRV_ENABLED,
     CONF_TRV_OFFSET,
     CONF_PRESENCE_DELAY,
+    CONF_PRESENCE_RETURN_DELAY,
     CONF_PRESENCE_SETBACK,
     CONF_TRVS,
     CONF_VOLTAGE,
@@ -80,6 +81,7 @@ from .const import (
     DEFAULT_IFEEL_INTERVAL,
     DEFAULT_TRV_OFFSET,
     DEFAULT_PRESENCE_DELAY,
+    DEFAULT_PRESENCE_RETURN_DELAY,
     DEFAULT_PRESENCE_SETBACK,
     DEFAULT_WINDOW_GRACE,
     DOMAIN,
@@ -95,6 +97,7 @@ from .const import (
     MAX_IFEEL_INTERVAL,
     MAX_TRV_OFFSET,
     MAX_PRESENCE_DELAY,
+    MAX_PRESENCE_RETURN_DELAY,
     MAX_PRESENCE_SETBACK,
     MAX_WINDOW_GRACE,
     MIN_AC_MIN_RUN,
@@ -104,6 +107,7 @@ from .const import (
     MIN_DEVIATION,
     MIN_TRV_OFFSET,
     MIN_PRESENCE_DELAY,
+    MIN_PRESENCE_RETURN_DELAY,
     MIN_PRESENCE_SETBACK,
     MIN_WINDOW_GRACE,
     AWAY_KEYS,
@@ -276,6 +280,15 @@ def settings_schema(hass: HomeAssistant, saved: Mapping[str, Any] | None = None)
             selector.NumberSelectorConfig(
                 min=MIN_PRESENCE_DELAY,
                 max=MAX_PRESENCE_DELAY,
+                step=1,
+                unit_of_measurement="min",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(CONF_PRESENCE_RETURN_DELAY, default=DEFAULT_PRESENCE_RETURN_DELAY): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_PRESENCE_RETURN_DELAY,
+                max=MAX_PRESENCE_RETURN_DELAY,
                 step=1,
                 unit_of_measurement="min",
                 mode=selector.NumberSelectorMode.BOX,

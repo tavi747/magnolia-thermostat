@@ -996,7 +996,10 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         const text = `${target.toFixed(1)}°`;
         el.emptyIcon.setAttribute("icon", cools ? "mdi:thermometer-chevron-up" : "mdi:thermometer-chevron-down");
         el.emptyText.textContent = text;
-        el.empty.title = `Nobody in the room: the target is ${text} until someone is back`;
+        const resume = a.presence_resume_at ? new Date(a.presence_resume_at) : null;
+        el.empty.title = resume && !isNaN(resume)
+          ? `Someone is back: the target is ${text} until ${resume.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+          : `Nobody in the room: the target is ${text} until someone is back`;
       } else if (counting) {
         const left = at - Date.now(), s = Math.max(0, Math.ceil(left / 1000));
         const two = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
