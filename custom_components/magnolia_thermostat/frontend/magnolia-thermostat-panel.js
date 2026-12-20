@@ -538,7 +538,6 @@ select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background-
 .sch .ovlist h4{font-size:13px;font-weight:600;color:var(--text2);margin:0 0 6px}
 .sch .ovrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-top:1px solid var(--line)}
 .sch .ovrow.on{background:var(--ct-soft)}
-.sch .ovrow.past{opacity:.55}
 .sch .ovmain{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;background:none;border:0;padding:10px 6px;text-align:left;border-radius:8px;min-width:0}
 .sch .ovmain:hover{background:var(--ct-soft)}
 .sch .ovmain .dt{font-weight:600}
@@ -1166,6 +1165,10 @@ const personName = eid => st(eid)?.attributes?.friendly_name || eid;
 const MASTER = INPUTS.find(i => i.key === "master_entity");
 const settings = () => S.data?.settings || {};
 const clone = o => JSON.parse(JSON.stringify(o));
+// The overrides that are active now or still to come. Past ones stay saved, but are not shown
+// and don't count as a use of their profile.
+const todayKey = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10); };
+const coming = list => { const t = todayKey(); return (list || []).filter(o => o.to >= t); };
 // A custom schedule holds only its week and overrides. For editing, the central
 // temperatures and profiles (Settings) are attached; they are never saved with it.
 const ownPart = sc => { const { profiles, modes, ...rest } = sc; return rest; };
@@ -1269,7 +1272,8 @@ const sch = (() => {
   const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
   const snap = m => Math.round(m / 15) * 15;
   const ends = (segs, i) => i + 1 < segs.length ? segs[i + 1].s : 1440;
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // Whether two days have the same periods (their keys come in any order).
+  const same = (a, b) => a.length === b.length && a.every((g, i) => g.s === b[i].s && g.m === b[i].m);
   const merge = segs => segs.filter((g, i) => i === 0 || g.m !== segs[i - 1].m);
   const modeOf = id => sc().modes[id] || { name:"?", temp:null, color:"#888888" };
   const tTxt = m => m.temp == null ? "no heating" : m.temp.toFixed(1) + " °C";
@@ -1441,7 +1445,8 @@ const sch = (() => {
   /* --- overrides --- */
   const runs = () => { const r = []; for (const n of [...U.pick].sort((x, y) => x - y)) { const l = r[r.length - 1]; if (l && n === l[1] + 1) l[1] = n; else r.push([n, n]); } return r; };
   const setRange = (a, b, add) => { const t = today(); if (!add) U.pick = new Set(); for (let n = Math.min(a, b); n <= Math.max(a, b); n++) if (n >= t) U.pick.add(n); };
-  const ovAt = n => sc().overrides.findIndex(o => keyDn(o.from) <= n && n <= keyDn(o.to));
+  // The override shown on a day: none on a past one.
+  const ovAt = n => n < today() ? -1 : sc().overrides.findIndex(o => keyDn(o.from) <= n && n <= keyDn(o.to));
   const segsFor = n => { const k = ovAt(n); return k >= 0 ? sc().profiles[sc().overrides[k].p].segs : sc().days[wdOf(n)]; };
   const strip = segs => segs.map((g, i) => `<i style="width:${pct(ends(segs, i) - g.s)}%;background:${modeOf(g.m).color}"></i>`).join("");
   const exactOv = () => { const r = runs(); return r.length !== 1 ? -1 : sc().overrides.findIndex(o => keyDn(o.from) === r[0][0] && keyDn(o.to) === r[0][1]); };
@@ -1486,13 +1491,14 @@ const sch = (() => {
         <div class="lbl"><label for="sch-ovlabel">Label (optional)</label></div>
         <input class="in" id="sch-ovlabel" data-sx="ovlabel" placeholder="e.g. Holidays" value="${esc(U.ovLabel)}" maxlength="60" autocomplete="off">
         <div class="ovact">${ex >= 0 ? `<button class="btn primary" data-sa="ov-add">Update override</button><button class="btn" data-sa="ov-del" data-k="${ex}">Remove</button>` : `<button class="btn primary" data-sa="ov-add">Add override</button>`}<button class="btn ghost" data-sa="ov-clear">Clear selection</button></div>`;
-    const O = sc().overrides;
-    $("#sch-ovlist").innerHTML = `<h4>${O.length ? `${O.length} override${O.length > 1 ? "s" : ""}` : "No overrides yet"}</h4>` + O.map((o, k) => {
+    const O = sc().overrides, up = coming(O);
+    $("#sch-ovlist").innerHTML = `<h4>${up.length ? `${up.length} override${up.length > 1 ? "s" : ""}` : "No coming overrides"}</h4>` + up.map(o => {
+      const k = O.indexOf(o);
       const a = keyDn(o.from), b = keyDn(o.to), p = P[o.p];
-      const when = b < t ? "past" : a <= t ? "active now" : a - t === 1 ? "tomorrow" : `in ${a - t} days`;
-      return `<li class="ovrow${k === ex ? " on" : ""}${b < t ? " past" : ""}"><button class="ovmain" data-sa="ov-sel" data-k="${k}"><span><span class="dt">${rangeTxt(a, b)}</span><small>${o.label ? esc(o.label) + " · " : ""}${nDays(a, b)} · ${when}</small></span><span class="pf">${esc(p ? p.name : "?")}${p ? mini(p.segs) : ""}</span></button><button class="mdel" data-sa="ov-del" data-k="${k}" aria-label="Remove override ${rangeTxt(a, b)}" title="Remove">×</button></li>`;
+      const when = a <= t ? "active now" : a - t === 1 ? "tomorrow" : `in ${a - t} days`;
+      return `<li class="ovrow${k === ex ? " on" : ""}"><button class="ovmain" data-sa="ov-sel" data-k="${k}"><span><span class="dt">${rangeTxt(a, b)}</span><small>${o.label ? esc(o.label) + " · " : ""}${nDays(a, b)} · ${when}</small></span><span class="pf">${esc(p ? p.name : "?")}${p ? mini(p.segs) : ""}</span></button><button class="mdel" data-sa="ov-del" data-k="${k}" aria-label="Remove override ${rangeTxt(a, b)}" title="Remove">×</button></li>`;
     }).join("");
-    const up = O.filter(o => keyDn(o.to) >= t), MAXSUM = 4;
+    const MAXSUM = 4;
     const osum = $("#sch-osum"); if (osum) osum.innerHTML = !up.length ? `<span>No upcoming overrides</span>`
       : up.slice(0, MAXSUM).map(o => `<span>${rangeTxt(keyDn(o.from), keyDn(o.to))}<small>${esc(ovName(o))}</small></span>`).join("")
         + (up.length > MAXSUM ? `<span>+${up.length - MAXSUM} more</span>` : "");
@@ -1515,9 +1521,9 @@ const sch = (() => {
   // every other thermostat with a custom schedule that has overrides (saved ones).
   function ovSources(){
     const out = [], here = S.view === "settings" ? null : S.sel;
-    if (here) out.push({ id:"general", name:"General", n:(settings().schedule?.overrides || []).length });
+    if (here) out.push({ id:"general", name:"General", n:coming(settings().schedule?.overrides).length });
     for (const t of S.data?.thermostats || []) {
-      const n = (t.options.schedule?.overrides || []).length;
+      const n = coming(t.options.schedule?.overrides).length;
       if (t.entry_id !== here && t.options.custom_schedule && n) out.push({ id:t.entry_id, name:t.title, n });
     }
     return out;
@@ -1525,9 +1531,8 @@ const sch = (() => {
   // The overrides of a source (see ovSources) that are not over yet, their profiles
   // matched by id to this schedule's (a profile that no longer exists is skipped).
   function overridesOf(src){
-    const saved = settings().schedule?.profiles || [], t = today();
-    const list = src === "general" ? settings().schedule?.overrides || [] : thermo(src)?.options.schedule?.overrides || [];
-    return list.filter(o => keyDn(o.to) >= t).map(o => {
+    const saved = settings().schedule?.profiles || [];
+    return coming(src === "general" ? settings().schedule?.overrides : thermo(src)?.options.schedule?.overrides).map(o => {
       const id = saved[o.p]?.id, p = sc().profiles.findIndex(x => x.id === id);
       return p < 0 ? null : { ...clone(o), p };
     }).filter(Boolean);
@@ -1541,7 +1546,7 @@ const sch = (() => {
   }
   // "Copy to all rooms" (Settings): needs an override that is not over yet, and a room with its own calendar.
   function copyAllHtml(){
-    const on = S.sdraft.copyOverrides, rooms = ownCalendars(), any = sc().overrides.some(o => keyDn(o.to) >= today());
+    const on = S.sdraft.copyOverrides, rooms = ownCalendars(), any = coming(sc().overrides).length > 0;
     const why = on ? "They are copied when you save"
       : !rooms.length ? "Every room follows this calendar already"
       : !any ? "There are no coming overrides to copy"
@@ -1551,8 +1556,8 @@ const sch = (() => {
   function renderOvTools(){
     const el = $("#sch-ovtools"); if (!el) return;
     // Nothing left to copy (cleared, or all removed).
-    if (S.view === "settings" && !sc().overrides.some(o => keyDn(o.to) >= today())) S.sdraft.copyOverrides = false;
-    const src = ovSources(), n = sc().overrides.length;
+    if (S.view === "settings" && !coming(sc().overrides).length) S.sdraft.copyOverrides = false;
+    const src = ovSources(), n = coming(sc().overrides).length;
     el.innerHTML = `<select class="in" data-sx="ovcopy" aria-label="Copy overrides from thermostat" ${src.length ? "" : "disabled"}>
         <option value="">${src.length ? "Copy overrides from thermostat…" : "No other thermostat has overrides"}</option>
         ${src.map(x => `<option value="${esc(x.id)}">${esc(x.name)} · ${x.n} override${x.n > 1 ? "s" : ""}</option>`).join("")}</select>
@@ -1575,29 +1580,42 @@ const sch = (() => {
       <button class="btn primary" type="submit" id="sch-newpbtn">Add profile</button></form>
       <p class="hint" id="sch-newphint"></p></div></div>`;
   }
-  // Custom schedules (saved) whose overrides use the central profile with this id.
+  // Custom schedules (saved) whose coming overrides use the central profile with this id.
   function customUses(id){
     const saved = settings().schedule?.profiles || [], at = saved.findIndex(p => p.id === id);
     if (at < 0) return [];
-    return (S.data?.thermostats || []).filter(t => t.options.custom_schedule && (t.options.schedule?.overrides || []).some(o => o.p === at)).map(t => t.title);
+    return (S.data?.thermostats || []).filter(t => t.options.custom_schedule && coming(t.options.schedule?.overrides).some(o => o.p === at)).map(t => t.title);
   }
+  // Custom schedules (saved) with weekdays that have this profile's periods. Once a day is changed
+  // there, it no longer counts. They are copies: deleting the profile leaves them as they are.
+  function customDays(segs){
+    return (S.data?.thermostats || []).filter(t => t.options.custom_schedule)
+      .map(t => ({ name:t.title, days:(t.options.schedule?.days || []).map((dd, i) => same(dd, segs) ? i : -1).filter(i => i >= 0) })).filter(x => x.days.length);
+  }
+  // `replace`: uses that need another profile when this one is deleted.
   function usage(pi){
-    const days = daysUsing(pi), ovs = sc().overrides.filter(o => o.p === pi).length, rooms = S.view === "settings" ? customUses(sc().profiles[pi].id) : [];
-    return { days, ovs, rooms, any: days.length > 0 || ovs > 0 || rooms.length > 0,
+    const days = daysUsing(pi), ovs = coming(sc().overrides).filter(o => o.p === pi).length, rooms = S.view === "settings" ? customUses(sc().profiles[pi].id) : [];
+    const roomDays = S.view === "settings" ? customDays(sc().profiles[pi].segs) : [], replace = days.length > 0 || ovs > 0 || rooms.length > 0;
+    return { days, ovs, rooms, roomDays, replace, any: replace || roomDays.length > 0,
       text: [days.length ? days.map(i => SCH_DAYS[i]).join(", ") : "", ovs ? `${ovs} override${ovs > 1 ? "s" : ""}` : "",
         rooms.length ? `overrides of ${rooms.join(", ")}` : ""].filter(Boolean).join(" · ") };
   }
+  // Weekdays in a few letters: "Mon–Fri, Sun".
+  function daysShort(list){
+    const runs = []; for (const i of list) { const r = runs[runs.length - 1]; if (r && i === r[1] + 1) r[1] = i; else runs.push([i, i]); }
+    const d = n => SCH_DAYS[n].slice(0, 3);
+    return runs.map(([a, b]) => a === b ? d(a) : b === a + 1 ? `${d(a)}, ${d(b)}` : `${d(a)}–${d(b)}`).join(", ");
+  }
   // A profile's uses in a few words: "Mon–Fri · 2 overrides · Bedroom".
   function usageShort(u){
-    const runs = []; for (const i of u.days) { const r = runs[runs.length - 1]; if (r && i === r[1] + 1) r[1] = i; else runs.push([i, i]); }
-    const d = n => SCH_DAYS[n].slice(0, 3);
-    const days = runs.map(([a, b]) => a === b ? d(a) : b === a + 1 ? `${d(a)}, ${d(b)}` : `${d(a)}–${d(b)}`).join(", ");
-    return [days, u.ovs ? `${u.ovs} override${u.ovs > 1 ? "s" : ""}` : "", u.rooms.join(", ")].filter(Boolean).join(" · ");
+    const rooms = [...new Set([...u.roomDays.map(x => x.name), ...u.rooms])];
+    return [daysShort(u.days), u.ovs ? `${u.ovs} override${u.ovs > 1 ? "s" : ""}` : "", rooms.join(", ")].filter(Boolean).join(" · ");
   }
   // The In use badge's tooltip: one line per kind of use.
   function usageTip(u){
     return [u.days.length ? `Weekdays: ${u.days.map(i => SCH_DAYS[i]).join(", ")}` : "",
       u.ovs ? `Overrides: ${u.ovs} in this schedule` : "",
+      ...u.roomDays.map(x => `Weekdays of ${x.name}: ${daysShort(x.days)}`),
       u.rooms.length ? `Overrides of: ${u.rooms.join(", ")}` : ""].filter(Boolean).join("\n");
   }
   function renderProfiles(){
@@ -1649,15 +1667,18 @@ const sch = (() => {
       // Custom schedules' overrides switch on save (see settingsChanges).
       if (S.view === "settings" && S.sdraft) S.sdraft.replacements[P[pi].id] = P[to].id;
     }
+    // Only past overrides can still use it (those don't count as a use): they go with it.
+    s.overrides = s.overrides.filter(o => o.p !== pi);
     P.splice(pi, 1);
     s.overrides.forEach(o => { if (o.p > pi) o.p--; });
     closePop(); edit();
-    toastUndo(to != null ? `Deleted ${name}; ${u.text}: now ${toName}` : `Deleted profile ${name}`);
+    toastUndo(to != null ? `Deleted ${name}; ${u.text}: now ${toName}` : `Deleted profile ${name}${u.roomDays.length ? `; ${keepDays(u)}` : ""}`);
   }
+  const keepDays = u => `the weekdays of ${u.roomDays.map(x => x.name).join(", ")} keep their periods`;
   function deleteMenu(btn, pi){
     const P = sc().profiles, p = P[pi], u = usage(pi), def = P.findIndex(x => x.locked);
     open(btn, `<h5>Delete ${esc(p.name)}?</h5>
-      <p class="pnote">It is used by ${esc(u.text)}. Pick the profile they should use instead.</p>
+      <p class="pnote">It is used by ${esc(u.text)}. Pick the profile they should use instead.${u.roomDays.length ? ` ${esc(keepDays(u).replace(/^t/, "T"))}.` : ""}</p>
       <label class="lbl" for="sch-prep">Replace with</label>
       <select class="in" id="sch-prep">${P.map((x, i) => i === pi ? "" : `<option value="${i}" ${i === def ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
       <div class="pfoot"><button class="btn ghost sm" data-sa="close">Cancel</button><button class="btn danger sm" data-sa="pdel-ok">Delete</button></div>`, "Delete profile");
@@ -1787,13 +1808,13 @@ const sch = (() => {
     "cal-prev": () => { if (--U.calM < 0) { U.calM = 11; U.calY--; } ov('[data-sa="cal-prev"]:not([disabled])'); },
     "ov-reset": () => replaceOverrides("general"),
     "ov-copyall": () => {
-      const n = sc().overrides.filter(o => keyDn(o.to) >= today()).length, rooms = ownCalendars();
+      const n = coming(sc().overrides).length, rooms = ownCalendars();
       snapshot(); S.sdraft.copyOverrides = true; edit();
       toastUndo(`Save to copy ${n} override${n === 1 ? "" : "s"} to ${rooms.join(", ")}`);
     },
     "ov-clearall": () => {
-      if (!sc().overrides.length) return;
-      snapshot(); const n = sc().overrides.length; sc().overrides = [];
+      const n = coming(sc().overrides).length; if (!n) return;
+      snapshot(); sc().overrides = [];
       U.pick = new Set(); U.anchor = null; U.ovLabel = ""; edit(); toastUndo(`Cleared ${n} override${n > 1 ? "s" : ""}`);
     },
     "cal-next": () => { if (++U.calM > 11) { U.calM = 0; U.calY++; } ov(); },
@@ -1823,7 +1844,7 @@ const sch = (() => {
     pdel: b => {
       const pi = +b.dataset.p; if (sc().profiles[pi]?.locked) return;
       closePop();
-      if (usage(pi).any) deleteMenu(b, pi); else removeProfile(pi, null);
+      if (usage(pi).replace) deleteMenu(b, pi); else removeProfile(pi, null);
     },
     "pdel-ok": () => { const pi = +U.pop.dataset.p, to = +U.pop.querySelector("#sch-prep").value; removeProfile(pi, to); },
     "ov-pick": b => { U.ovP = +b.dataset.p; ov(`.plist [data-p="${U.ovP}"]`); },
@@ -4111,8 +4132,8 @@ function bind(el){
     case "custom": if (d && d.custom !== el.checked) {
       // Start a new custom schedule as a copy of the global one.
       d.custom = el.checked; if (d.custom && !d.schedule && settings().schedule) d.schedule = withShared(settings().schedule);
-      // A custom schedule without overrides starts with the global ones.
-      if (d.custom && d.schedule && !d.schedule.overrides?.length) d.schedule.overrides = clone(settings().schedule?.overrides || []);
+      // A custom schedule without coming overrides starts with the global ones.
+      if (d.custom && d.schedule && !coming(d.schedule.overrides).length) d.schedule.overrides = clone(settings().schedule?.overrides || []);
       render();
     } break;
     case "s.master": if (S.sdraft) { S.sdraft.master = v; updateSettingsUi(); } break;
