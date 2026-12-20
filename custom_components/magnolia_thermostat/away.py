@@ -101,6 +101,8 @@ class RoomOwners:
     when the thermostat's settings change, stop() when it is removed, and gets
     `on_change` called whenever an owner comes or goes. `left_at` is when the
     last owner left, from before a restart, if Away was still to be turned on.
+    `empty_since`, if given, says since when the thermostat has seen the room
+    empty (kept across restarts), or None.
     """
 
     def __init__(
@@ -109,8 +111,10 @@ class RoomOwners:
         entry: MagnoliaThermostatConfigEntry,
         on_change: Callable[[], None],
         left_at: datetime | None = None,
+        empty_since: Callable[[], datetime | None] | None = None,
     ) -> None:
         self._hass = hass
+        self._empty_since = empty_since
         self._entry = entry
         self._on_change = on_change
         self._owners: tuple[str, ...] | None = None  # None: not started yet
@@ -219,7 +223,11 @@ class RoomOwners:
         if state is None or state.state != STATE_OFF:
             return None
         delay = max(float(self._option(CONF_PRESENCE_DELAY, DEFAULT_PRESENCE_DELAY)), 0)
-        return state.last_changed + timedelta(minutes=delay)
+        since = state.last_changed
+        # After a restart the sensor looks newly changed: the thermostat knows better.
+        if self._empty_since is not None and (earlier := self._empty_since()) is not None:
+            since = min(since, earlier)
+        return since + timedelta(minutes=delay)
 
     @callback
     def _evaluate(self) -> None:

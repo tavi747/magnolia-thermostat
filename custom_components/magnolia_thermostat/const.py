@@ -364,6 +364,11 @@ ATTR_PRESENCE_SETBACK_AT: Final = "presence_setback_at"
 # While the target is lowered but someone is back and the return delay runs,
 # when the target goes back (ISO).
 ATTR_PRESENCE_RESUME_AT: Final = "presence_resume_at"
+# Kept across restarts: the presence sensor's state as the thermostat last saw
+# it, and since when (ISO). A restart makes the sensor look newly changed, so
+# without them the empty room's and the return delay would start over.
+ATTR_PRESENCE_STATE: Final = "presence_state"
+ATTR_PRESENCE_SINCE: Final = "presence_since"
 # While "Use average temperature" is on: the average outdoor temperature that
 # decides, over how many days, and since when there is history (ISO time; later
 # than the days ask while the recorder doesn't keep that much).
