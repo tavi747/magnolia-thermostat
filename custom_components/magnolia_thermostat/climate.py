@@ -61,7 +61,9 @@ heating, A/C cooling, radiator valves) can be turned off on its own.
   "on" or "off" at the start of each period, and again when the A/C starts
   (many A/Cs reset it then). A change made by hand lasts until then.
 * The thermostat switches the A/C off only if it switched it on itself, so an
-  A/C started by hand is left alone.
+  A/C started by hand is left alone, until the next period. While the room is
+  away, though, an A/C started by hand is taken over at once (unless Override
+  is on): it gets the away settings, or is switched off.
 * Commands to the A/C (mode, setpoint, fan, light) are spaced by the hub's
   pause between commands, since cloud integrations may drop commands sent back
   to back. After a setpoint, fan or light command the thermostat checks that
@@ -1321,6 +1323,16 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
             if self._ac and self._period_started:
                 self._take_over_ac(ac_state)
+            elif (
+                self._ac
+                and self._entry.runtime_data.away
+                and not self._ac_owned
+                and self._ac_may_be_taken_over(ac_state)
+            ):
+                # An A/C started by hand (its remote or its app) while the room
+                # is away is taken over at once, as at the start of a period:
+                # it gets the away settings, or is switched off.
+                self._take_over_ac(ac_state)
 
             held = self._ac_startup_hold() if self._ac else None
             if self._ac and held is None and self._after_restart and not self._ac_ready():
@@ -1380,7 +1392,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
     @callback
     def _take_over_ac(self, ac_state: State | None) -> None:
-        """At the start of a schedule period, apply the period's settings to the A/C.
+        """At the start of a schedule period, or when the A/C is started by hand
+        while the room is away, apply the period's settings to the A/C.
 
         The setpoint and fan are sent again, even if they were changed on the
         A/C. Unless Override is on, an A/C started by hand is taken over too:
@@ -1391,13 +1404,17 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._ac_command = None
         self._light_sent = None
         self._ac_verify = {}
-        if (
+        if self._ac_may_be_taken_over(ac_state):
+            self._ac_owned = True
+
+    def _ac_may_be_taken_over(self, ac_state: State | None) -> bool:
+        """Whether the A/C runs and the thermostat may take it over: in use, Override off."""
+        return (
             self._ac_in_use
             and not self._entry.runtime_data.override
             and ac_state is not None
             and ac_state.state not in (*_INACTIVE, HVACMode.OFF)
-        ):
-            self._ac_owned = True
+        )
 
     async def _async_call(self, domain: str, service: str, data: dict[str, Any]) -> bool:
         try:

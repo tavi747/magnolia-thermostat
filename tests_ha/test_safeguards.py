@@ -8,6 +8,8 @@ from homeassistant.components.persistent_notification import _async_get_or_creat
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.util import dt as dt_util
 
+from custom_components.magnolia_thermostat.away import async_set_away
+
 from .helpers import AC, add_room, set_ac
 from .test_ifeel_thermostat import ac  # noqa: F401 - a fixture
 from .test_room_presence import FLOOR, add_office, all_day, floor  # noqa: F401 - a fixture
@@ -148,6 +150,71 @@ async def test_unchecking_the_ac_stops_one_the_thermostat_started(hass, api, ac)
     await evaluate(hass, ROOM)
     assert hass.states.get(AC).state == "off"
     # Let go of it now: started by hand, it stays on.
+    set_ac(hass, "heat")
+    await evaluate(hass, ROOM)
+    assert hass.states.get(AC).state == "heat"
+
+
+async def away_room(hass, api, away_temperature="off", **options):
+    """A room with an A/C, scheduled Active all day, that is now away."""
+    await api("PATCH", "/settings", {"schedule": all_day("active")})
+    entry = await add_room(hass, api, **options)
+    await api("PATCH", f"/thermostats/{entry.entry_id}", {"options": {"away_temperature": away_temperature}})
+    if hass.states.get(AC).state != "off":
+        hass.states.async_remove(AC)
+        set_ac(hass, "heat")  # started an hour ago: past its minimum run time
+    async_set_away(hass, entry, True)
+    await hass.async_block_till_done()
+    await evaluate(hass, ROOM)
+    return entry
+
+
+async def test_an_ac_started_by_hand_while_away_is_switched_off(hass, api, ac):  # noqa: F811
+    await away_room(hass, api)
+    assert hass.states.get(AC).state == "off"
+
+    # Started from its app while nobody is home: no period starts, still it stops.
+    set_ac(hass, "heat")
+    await evaluate(hass, ROOM)
+    assert hass.states.get(AC).state == "off"
+
+    # And again, the next time.
+    set_ac(hass, "heat")
+    await evaluate(hass, ROOM)
+    assert hass.states.get(AC).state == "off"
+
+
+async def test_an_ac_started_by_hand_while_away_stops_when_the_away_temperature_needs_nothing(hass, api, ac):  # noqa: F811
+    # On/off control at the Away temperature (15 °C) in a room at 20 °C: no demand.
+    await away_room(hass, api, away_temperature="away", ac_control="on_off")
+    assert hass.states.get(AC).state == "off"
+
+    set_ac(hass, "heat", temperature=26)
+    await evaluate(hass, ROOM)
+    assert hass.states.get(AC).state == "off"
+
+
+async def test_an_ac_started_by_hand_while_away_waits_for_its_minimum_run(hass, api, ac):  # noqa: F811
+    await away_room(hass, api)
+
+    hass.states.async_set(AC, "heat", hass.states.get(AC).attributes)  # just now
+    await evaluate(hass, ROOM)
+    assert hass.states.get(AC).state == "heat"
+
+
+async def test_an_ac_started_by_hand_while_away_with_override_is_left_alone(hass, api, ac):  # noqa: F811
+    entry = await away_room(hass, api)
+    entry.runtime_data.override = True
+
+    set_ac(hass, "heat")
+    await evaluate(hass, ROOM)
+    assert hass.states.get(AC).state == "heat"
+
+
+async def test_an_ac_started_by_hand_at_home_is_still_left_alone(hass, api, ac):  # noqa: F811
+    await api("PATCH", "/settings", {"schedule": all_day("off")})
+    await add_room(hass, api)
+
     set_ac(hass, "heat")
     await evaluate(hass, ROOM)
     assert hass.states.get(AC).state == "heat"
