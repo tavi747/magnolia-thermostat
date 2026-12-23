@@ -1,4 +1,4 @@
-// Settings: "Copy to all rooms" on the Override Calendar, past overrides, and the A/C tab.
+// Settings: "Copy to all rooms" on the Override Calendar, past overrides, and the General and A/C tabs.
 // Run: node --test "tests/frontend/*.test.mjs"   (needs Playwright with Chromium)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -131,10 +131,25 @@ test("a room counts as using a profile while its weekdays still have the profile
   } finally { await browser.close(); }
 });
 
+test("the outdoor temperature is on the General tab, which marks its errors", async () => {
+  const { browser, errors, root, save } = await open(state([], [room("t1", "Kitchen")]), "general");
+  try {
+    for (const id of ["s-outdoor", "s-outdoor-fb", "s-avg", "s-avg-days"]) {
+      assert.equal(await root.locator(`#tp-general #${id}`).isVisible(), true, id);
+      assert.equal(await root.locator(`#tp-ac #${id}`).count(), 0, id);
+    }
+    await root.locator("#s-outdoor").fill("sensor.missing");
+    assert.equal(await root.locator("#tab-general").getAttribute("data-err"), "1");
+    assert.equal(await root.locator("#tab-ac").getAttribute("data-err"), "0");
+    assert.equal(await save.isDisabled(), true);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("the A/C settings have their own tab, which marks their errors", async () => {
   const { browser, errors, root, save } = await open(state([], [room("t1", "Kitchen")]), "ac");
   try {
-    for (const id of ["s-outdoor", "s-outdoor-fb", "s-avg", "s-heat-below", "s-cool-above", "s-ac-delay", "s-ac-startup"]) {
+    for (const id of ["s-heat-below", "s-cool-above", "s-ac-delay", "s-ac-startup"]) {
       assert.equal(await root.locator(`#tp-ac #${id}`).isVisible(), true, id);
       assert.equal(await root.locator(`#tp-general #${id}`).count(), 0, id);
     }

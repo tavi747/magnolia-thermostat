@@ -201,10 +201,11 @@ test("Settings hide the A/C-only fields while no room uses an A/C", async () => 
       await root.locator("#settingsBtn").click();
       await root.locator("#s-master").waitFor();
       assert.equal(await root.locator("#tp-general .row:has(#s-coolmaster)").isHidden(), hidden, `s-coolmaster ${JSON.stringify(opts)}`);
+      assert.equal(await root.locator("#s-outdoor").isVisible(), true, "s-outdoor");
       await root.locator("#tab-ac").click();
       for (const id of ["s-ac-delay", "s-ac-startup"]) assert.equal(await root.locator(`#tp-ac .row:has(#${id})`).isHidden(), hidden, `${id} ${JSON.stringify(opts)}`);
-      // The outdoor settings stay: they decide heating too.
-      for (const id of ["s-outdoor", "s-heat-below", "s-cool-above"]) assert.equal(await root.locator("#" + id).isVisible(), true, id);
+      // The outdoor limits stay, like the outdoor sensor on General: they decide heating too.
+      for (const id of ["s-heat-below", "s-cool-above"]) assert.equal(await root.locator("#" + id).isVisible(), true, id);
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

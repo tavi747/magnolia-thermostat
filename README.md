@@ -56,16 +56,16 @@ The thermostat's modes follow its devices: **Heat** when it can heat, **Cool** w
 
 **Cooling.** Cooling has its own hysteresis around a cooling target. In Cool mode that is the target itself. In Auto it is the target plus the **cooling offset** (default 2 °C), so heating and cooling never chase each other: with a target of 22 °C and a deviation of 0.3 °C, the A/C cools from 24.3 °C down to 23.7 °C. Cooling ignores the master *heating* switch, but stops while the window is open, and while the **master cool switch** (see [Setup](#setup)) is off.
 
-**Auto: heating or cooling.** In Auto the thermostat picks the A/C's mode from the room temperature (below the target: heat; above target + offset: cool) and the outdoor temperature, set in **Settings → A/C**:
+**Auto: heating or cooling.** In Auto the thermostat picks the A/C's mode from the room temperature (below the target: heat; above target + offset: cool) and the outdoor temperature. The outdoor sensor is set in **Settings → General**, its two limits in **Settings → A/C**:
 
 - the A/C starts **heating** only while it is colder outside than **A/C heats when outside is below** (default 20 °C)
 - it starts **cooling** only while it is warmer outside than **A/C cools when outside is above** (default 18 °C)
 
-Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. One rule is absolute: while it is colder outside than the heating limit, there is no cool demand and the A/C never cools, in any mode, and an A/C that is cooling is stopped. A **fallback outdoor sensor** (**Settings → A/C**, optional; for example a temperature sensor from a weather service) is used while the outdoor sensor has no reading. While neither has one (for example right after a restart), the last reading is used: it is kept across restarts. With no reading at all, the A/C may heat but never cools. Without an outdoor sensor, the room temperature alone decides. With no heating or cooling demand, an A/C that regulates itself starts in heat (it idles above the target); it starts cooling only on a cool demand. If an A/C goes to cool on its own (some do, for example after a restart) or by hand while cooling isn't allowed (colder outside than the heating limit, no outdoor reading yet, or the master cool switch off), the thermostat switches it back to heat when the room may be heated, or off otherwise, after its minimum run time; a mode the A/C leaves again is sent again at once. The underfloor heating doesn't look at the outdoor temperature, except to know whether heating is allowed when it has no master switch (see [Heating and cooling allowed](#heating-and-cooling-allowed)).
+Once running, the A/C keeps going until the room is comfortable, even if the outdoor reading crosses the limit. One rule is absolute: while it is colder outside than the heating limit, there is no cool demand and the A/C never cools, in any mode, and an A/C that is cooling is stopped. A **fallback outdoor sensor** (**Weather service temperature** in **Settings → General**, optional; for example a temperature sensor from a weather service) is used while the outdoor sensor has no reading. While neither has one (for example right after a restart), the last reading is used: it is kept across restarts. With no reading at all, the A/C may heat but never cools. Without an outdoor sensor, the room temperature alone decides. With no heating or cooling demand, an A/C that regulates itself starts in heat (it idles above the target); it starts cooling only on a cool demand. If an A/C goes to cool on its own (some do, for example after a restart) or by hand while cooling isn't allowed (colder outside than the heating limit, no outdoor reading yet, or the master cool switch off), the thermostat switches it back to heat when the room may be heated, or off otherwise, after its minimum run time; a mode the A/C leaves again is sent again at once. The underfloor heating doesn't look at the outdoor temperature, except to know whether heating is allowed when it has no master switch (see [Heating and cooling allowed](#heating-and-cooling-allowed)).
 
 <img src="docs/images/help-outdoor-limits.png" alt="The help for the outdoor limits: when the A/C may heat and when it may cool" width="420">
 
-**Average outdoor temperature.** With **Use average temperature** ticked (**Settings → A/C**), the outdoor limits are compared with the average outdoor temperature over the last **Number of days to record** (1–30, default 3) instead of the reading of the moment, so a warm winter afternoon doesn't switch the A/C to cooling. The own outdoor sensor counts first, and the weather service (the fallback sensor) while it has no reading; time with neither is left out. Each reading counts for as long as it lasted. The average starts from Home Assistant's recorder history, so it is right at once, also after a restart; the recorder keeps 10 days by default (`purge_keep_days`), and a longer average fills in as days pass. Until there is any reading, the reading of the moment decides. The average shows on each A/C room's status page and as the card field `outdoor_average` ("6.4 °C / 3 days").
+**Average outdoor temperature.** With **Use average temperature** ticked (**Settings → General**), the outdoor limits are compared with the average outdoor temperature over the last **Number of days to record** (1–30, default 3) instead of the reading of the moment, so a warm winter afternoon doesn't switch the A/C to cooling. The own outdoor sensor counts first, and the weather service (the fallback sensor) while it has no reading; time with neither is left out. Each reading counts for as long as it lasted. The average starts from Home Assistant's recorder history, so it is right at once, also after a restart; the recorder keeps 10 days by default (`purge_keep_days`), and a longer average fills in as days pass. Until there is any reading, the reading of the moment decides. The average shows on each A/C room's status page and as the card field `outdoor_average` ("6.4 °C / 3 days").
 
 **Compressor protection.** Two settings keep the A/C's compressor from short cycling:
 
@@ -174,9 +174,9 @@ Then add one thermostat per room: on the **Thermostats** page, or on the integra
 
 The gear button at the top of the **Thermostats** page opens **Settings**, which has these tabs: **General**, **A/C**, **Weekly Schedule**, **Override Calendar**, **Manage day profiles** and **iFeel remotes**.
 
-On **General**, the **master heat switch** is the `input_boolean` of every thermostat that has none of its own: they heat only while it is on. The **master cool switch** is one `input_boolean` for all thermostats: while it is off (or unavailable), no A/C cools, and an A/C that is cooling stops. Both are optional.
+On **General**, the **master heat switch** is the `input_boolean` of every thermostat that has none of its own: they heat only while it is on. The **master cool switch** is one `input_boolean` for all thermostats: while it is off (or unavailable), no A/C cools, and an A/C that is cooling stops. Both are optional. Below them are the outdoor temperature sensor, the weather service that stands in for it, and the average outdoor temperature (see [How it controls the A/C](#how-it-controls-the-ac)).
 
-<img src="docs/images/settings-general.png" alt="Settings, General tab: the master switches and the room sensors">
+<img src="docs/images/settings-general.png" alt="Settings, General tab: the master switches and the outdoor temperature">
 
 ### When a room sensor stops reporting
 
@@ -199,9 +199,9 @@ Whether heating, and cooling, may run at all is decided by the first of these th
 
 The climate entity's `heat_allowed` and `cool_allowed` attributes show the result, and `heat_source` and `cool_source` what decided it (`switch`, `outdoor` or `season`).
 
-The **A/C** tab holds the outdoor temperature sensors, the average outdoor temperature and the two outdoor limits that Auto uses, and, when a room has an A/C, the pause between A/C commands and the wait after a restart (see [How it controls the A/C](#how-it-controls-the-ac)).
+The **A/C** tab holds the two outdoor limits that Auto uses and, when a room has an A/C, the pause between A/C commands and the wait after a restart (see [How it controls the A/C](#how-it-controls-the-ac)).
 
-<img src="docs/images/settings-ac.png" alt="Settings, A/C tab: the outdoor sensors and limits, and how commands are sent to the A/Cs">
+<img src="docs/images/settings-ac.png" alt="Settings, A/C tab: the outdoor limits, and how commands are sent to the A/Cs">
 
 The **Weekly Schedule** and **Override Calendar** tabs hold the heating schedule, one plan for all thermostats:
 
