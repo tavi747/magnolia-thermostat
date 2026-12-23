@@ -1057,11 +1057,9 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       el.card.classList.toggle("still", c.animations === false);
       if (el.stxt) el.stxt.textContent = status.text;
       else {
-        // Icons: only for what the thermostat can do, and always the one that runs.
-        const modes = a.hvac_modes || [];
-        const cools = modes.includes("cool") || status.cls === "cooling";
+        const cools = this._cools(st, status.cls);
         el.scool.classList.toggle("hidden", !cools);
-        el.sheat.classList.toggle("hidden", cools && !modes.includes("heat") && status.cls !== "heating" && status.cls !== "warn");
+        el.sheat.classList.toggle("hidden", cools);
         el.status.title = status.text;
         el.status.setAttribute("aria-label", status.text);
       }
@@ -1191,6 +1189,17 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       // Without its own master switch, the global settings decide (switch, outdoor temperature or season).
       if (!master && st.state === "heat" && st.attributes.heat_allowed === false) return { cls: "off", text: "Heating off" };
       return { cls: "idle", text: "Idle" };
+    }
+
+    // Which status icon shows, the snowflake or the flame: what runs, else the
+    // mode, else (Auto, or off) what the thermostat may do now.
+    _cools(st, cls) {
+      if (cls === "cooling") return true;
+      if (cls === "heating" || cls === "warn" || !st) return false;
+      if (st.state === "cool" || st.state === "heat") return st.state === "cool";
+      const a = st.attributes, modes = a.hvac_modes || [];
+      if (!modes.includes("cool")) return false;
+      return !modes.includes("heat") || (a.cool_allowed === true && a.heat_allowed === false);
     }
 
     _sceneState() {
@@ -1751,7 +1760,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       schema: [
         { name: "status_style", selector: { select: { mode: "dropdown", options: [
           { value: "text", label: "Text (dot and \"Heating\")" },
-          { value: "icon", label: "Icons (flame, snowflake)" },
+          { value: "icon", label: "Icon (flame or snowflake)" },
         ] } } },
         { name: "presence_style", selector: { select: { mode: "dropdown", options: [
           { value: "text", label: "Text (dot and \"Presence\")" },
@@ -1830,7 +1839,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
   };
 
   const HELPERS = {
-    status_style: "As icons: the flame flashes red while heating, the snowflake light blue while cooling.",
+    status_style: "As an icon: a flame, flashing red while heating, or a snowflake, flashing light blue while cooling.",
     presence_style: "Flashes red while someone is detected, grey while nobody is.",
     fields: "Fields whose entity is not configured on the thermostat are hidden automatically.",
     price_entity: "Used for the cost fields; overrides the fixed price.",

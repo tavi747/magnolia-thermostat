@@ -34,17 +34,17 @@ async function withPage(run) {
       });
     }, ICONS);
     await page.addScriptTag({ content: CARD });
-    const show = (presence, config = {}, attrs = {}) => page.evaluate(({ presence, config, attrs }) => {
+    const show = (presence, config = {}, attrs = {}, mode = "heat") => page.evaluate(({ presence, config, attrs, mode }) => {
       document.querySelector("magnolia-thermostat-card")?.remove();
       const el = document.createElement("magnolia-thermostat-card");
       el.setConfig({ entity:"climate.room", view:"icons", name:"Bedroom", entities:{ presence:"binary_sensor.presence" }, ...config });
       document.body.appendChild(el);
       const s = (entity_id, state, attributes) => ({ entity_id, state, attributes, last_updated:"1" });
       el.hass = { themes:{}, formatEntityState: x => x.state, locale:{}, callService: async () => {}, states:{
-        "climate.room": s("climate.room", "heat", { temperature:25, current_temperature:23.6, hvac_modes:["heat", "off"], hvac_action:"heating", min_temp:5, max_temp:35, ...attrs }),
+        "climate.room": s("climate.room", mode, { temperature:25, current_temperature:23.6, hvac_modes:["heat", "off"], hvac_action:"heating", min_temp:5, max_temp:35, ...attrs }),
         "binary_sensor.presence": s("binary_sensor.presence", presence, {}),
       } };
-    }, { presence, config, attrs });
+    }, { presence, config, attrs, mode });
     const pres = page.locator("magnolia-thermostat-card").locator(".pres");
     const icon = () => pres.locator("ha-icon").evaluate(e => { const c = getComputedStyle(e); return { color:c.color, animation:c.animationName }; });
     const main = page.locator("magnolia-thermostat-card").locator(".main");
@@ -96,26 +96,38 @@ test("status: text by default", () => withPage(async ({ show, main }) => {
   assert.equal(await main.locator("ha-icon").count(), 0);
 }));
 
-test("status icons: red flame while heating, light blue snowflake while cooling, grey otherwise", () => withPage(async ({ page, show, main, state, shot }) => {
+test("status icon: red flame while heating, light blue snowflake while cooling, else grey by mode", () => withPage(async ({ page, show, main, state, shot }) => {
   const config = { status_style:"icon", presence_style:"icon" };
   const both = async () => [await state(".sheat"), await state(".scool")];
+  const FLAME = [`${GREY} none`, "hidden"], SNOW = ["hidden", `${GREY} none`];
   await show("on", config, { hvac_modes:BOTH });
-  assert.deepEqual(await both(), [`${RED} ${FLASH}`, `${GREY} none`]);
+  assert.deepEqual(await both(), [`${RED} ${FLASH}`, "hidden"]);
   assert.equal(await main.getAttribute("aria-label"), "Heating");
   await shot("status-heating");
   await show("on", config, { hvac_modes:BOTH, hvac_action:"cooling" });
-  assert.deepEqual(await both(), [`${GREY} none`, `${BLUE} ${FLASH}`]);
+  assert.deepEqual(await both(), ["hidden", `${BLUE} ${FLASH}`]);
   assert.equal(await main.getAttribute("title"), "Cooling");
   await shot("status-cooling");
-  await show("off", config, { hvac_modes:BOTH, hvac_action:"idle" });
-  assert.deepEqual(await both(), [`${GREY} none`, `${GREY} none`]);
+  // Idle: the mode decides.
+  const idle = { hvac_modes:BOTH, hvac_action:"idle" };
+  await show("off", config, idle, "heat");
+  assert.deepEqual(await both(), FLAME);
   assert.equal(await main.getAttribute("title"), "Idle");
-  await shot("status-idle");
-  // Only what the thermostat can do.
-  await show("off", config, { hvac_action:"idle" });
-  assert.deepEqual(await both(), [`${GREY} none`, "hidden"]);
-  await show("off", config, { hvac_modes:["cool", "off"], hvac_action:"idle" });
-  assert.deepEqual(await both(), ["hidden", `${GREY} none`]);
+  await shot("status-idle-heat");
+  await show("off", config, idle, "cool");
+  assert.deepEqual(await both(), SNOW);
+  await shot("status-idle-cool");
+  // Auto or off: what is allowed now.
+  for (const mode of ["auto", "off"]) {
+    await show("off", config, { ...idle, heat_allowed:false, cool_allowed:true }, mode);
+    assert.deepEqual(await both(), SNOW);
+    for (const [heat_allowed, cool_allowed] of [[true, false], [true, true], [false, false]]) {
+      await show("off", config, { ...idle, heat_allowed, cool_allowed }, mode);
+      assert.deepEqual(await both(), FLAME);
+    }
+  }
+  await show("off", config, { hvac_modes:["heat", "off"], heat_allowed:false, cool_allowed:true }, "off");
+  assert.deepEqual(await state(".scool"), "hidden");
   // No flashing without animations, or when the device asks for reduced motion.
   await show("on", { ...config, animations:false });
   assert.equal(await state(".sheat"), `${RED} none`);
