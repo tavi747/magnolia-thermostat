@@ -67,8 +67,8 @@
   // Display modes: the animated scene, or three state icons.
   const VIEWS = ["graphical", "icons"];
 
-  // The presence indicator: a dot with its name, or an icon alone.
-  const PRESENCE_STYLES = ["text", "icon"];
+  // The status and presence indicators: a dot with text, or icons alone.
+  const INDICATOR_STYLES = ["text", "icon"];
 
   const DEFAULTS = {
     view: "graphical",
@@ -76,6 +76,7 @@
     step: 0.5,
     decimals: 2,
     show_status: true,
+    status_style: "text",
     show_window: true,
     show_request: true,
     show_presence: true,
@@ -128,6 +129,8 @@
   --ct-cold:var(--state-climate-cool-color,#4fa3ff);
   --ct-ok:var(--success-color,#43a047);
   --ct-presence:#ff1744;
+  --ct-status-heat:#ff1744;
+  --ct-status-cool:#4fc3f7;
   --ct-away:#2BA89A;
   --ct-empty:#ff7b7b;
   --ct-icon-heat:#e53935;
@@ -157,11 +160,16 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .pres.on{color:var(--primary-text-color)}
 .pres.on .dot{background:var(--ct-presence);box-shadow:0 0 0 3px color-mix(in srgb,var(--ct-presence) 35%,transparent);animation:ct-pres-flash 1s ease-in-out infinite}
 @keyframes ct-pres-flash{50%{opacity:.25;box-shadow:0 0 0 6px color-mix(in srgb,var(--ct-presence) 10%,transparent)}}
-.pres ha-icon{--mdc-icon-size:20px;flex:none;color:var(--disabled-text-color,#9e9e9e);transition:color .3s}
-.pres.on ha-icon{color:var(--ct-presence);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--ct-presence) 60%,transparent));animation:ct-pres-icon-flash 1s ease-in-out infinite}
-@keyframes ct-pres-icon-flash{50%{opacity:.25;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--ct-presence) 20%,transparent))}}
-.still .pres.on .dot,.still .pres.on ha-icon{animation:none}
-@media (prefers-reduced-motion:reduce){.pres.on .dot,.pres.on ha-icon{animation:none}}
+/* Indicators shown as icons: grey, or flashing in their color (--ci) while on. */
+.status ha-icon{--mdc-icon-size:20px;flex:none;color:var(--disabled-text-color,#9e9e9e);transition:color .3s}
+.pres.on ha-icon,.heating .main .sheat,.cooling .main .scool{color:var(--ci);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--ci) 60%,transparent));animation:ct-icon-flash 1s ease-in-out infinite}
+.pres{--ci:var(--ct-presence)}
+.main .sheat{--ci:var(--ct-status-heat)}
+.main .scool{--ci:var(--ct-status-cool)}
+.warn .main .sheat{color:var(--warning-color,#ffa726)}
+@keyframes ct-icon-flash{50%{opacity:.25;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--ci) 20%,transparent))}}
+.still .pres.on .dot,.still .status ha-icon{animation:none!important}
+@media (prefers-reduced-motion:reduce){.pres.on .dot,.status ha-icon{animation:none!important}}
 @keyframes ct-pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--ct-heat) 10%,transparent)}}
 .win{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:500;padding:3px 9px 3px 6px;border-radius:12px;
   background:rgba(127,127,127,.12);color:var(--secondary-text-color);cursor:pointer;white-space:nowrap}
@@ -788,7 +796,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       if (!String(config.entity).startsWith("climate.")) throw new Error("entity must be a climate entity");
       this._config = { ...DEFAULTS, ...config };
       if (!VIEWS.includes(this._config.view)) this._config.view = "graphical";
-      if (!PRESENCE_STYLES.includes(this._config.presence_style)) this._config.presence_style = "text";
+      for (const k of ["status_style", "presence_style"]) if (!INDICATOR_STYLES.includes(this._config[k])) this._config[k] = "text";
       if (!Array.isArray(this._config.fields)) this._config.fields = DEFAULT_FIELDS;
       this._config.fields = this._config.fields.filter((f) => FIELDS[f]);
       this._built = false;
@@ -893,7 +901,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         <div class="own hidden" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
         <div class="status pres" role="button" tabindex="0">${this._config.presence_style === "icon" ? `<ha-icon icon="mdi:motion-sensor"></ha-icon>` : `<span class="dot"></span><span>Presence</span>`}</div>
         <div class="status req" role="button" tabindex="0"><span class="dot"></span><span class="rtxt">Request</span></div>
-        <div class="status main"><span class="dot"></span><span class="stxt"></span></div>
+        ${this._config.status_style === "icon" ? `<div class="status main" role="img"><ha-icon class="sheat" icon="mdi:fire"></ha-icon><ha-icon class="scool" icon="mdi:snowflake"></ha-icon></div>` : `<div class="status main"><span class="dot"></span><span class="stxt"></span></div>`}
       </div>
     </div>
     ${this._config.view === "icons" ? `<div class="body iconview">
@@ -925,7 +933,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const $ = (s) => this.shadowRoot.querySelector(s);
       this._el = {
         card: $("ha-card"), name: $(".name"), win: $(".win"), winIcon: $(".win ha-icon"), winText: $(".win span"),
-        status: $(".status.main"), req: $(".req"), pres: $(".pres"), rtxt: $(".rtxt"), stxt: $(".stxt"), illus: $(".illus"), canvas: $("canvas"), tiles: $(".tiles"),
+        status: $(".status.main"), req: $(".req"), pres: $(".pres"), rtxt: $(".rtxt"), stxt: $(".stxt"), sheat: $(".sheat"), scool: $(".scool"), illus: $(".illus"), canvas: $("canvas"), tiles: $(".tiles"),
         ctl: $(".ctl"), mode: $(".mode"), minus: $(".minus"), plus: $(".plus"), set: $(".set"), tv: $(".tv"), tl: $(".set .tl"), ovr: $(".ovr"), apply: $(".apply"), away: $(".away"),
         own: $(".own"), ownIcon: $(".own ha-icon"), ownText: $(".own span"),
         empty: $(".empty"), emptyIcon: $(".empty ha-icon"), emptyText: $(".empty span"),
@@ -1047,7 +1055,16 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const status = this._status(st);
       el.card.className = `${status.cls}${available ? "" : " unavailable"}`;
       el.card.classList.toggle("still", c.animations === false);
-      el.stxt.textContent = status.text;
+      if (el.stxt) el.stxt.textContent = status.text;
+      else {
+        // Icons: only for what the thermostat can do, and always the one that runs.
+        const modes = a.hvac_modes || [];
+        const cools = modes.includes("cool") || status.cls === "cooling";
+        el.scool.classList.toggle("hidden", !cools);
+        el.sheat.classList.toggle("hidden", cools && !modes.includes("heat") && status.cls !== "heating" && status.cls !== "warn");
+        el.status.title = status.text;
+        el.status.setAttribute("aria-label", status.text);
+      }
       el.status.classList.toggle("hidden", !c.show_status);
 
       // window indicator
@@ -1729,11 +1746,18 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       ],
     },
     {
-      name: "presence_style",
-      selector: { select: { mode: "dropdown", options: [
-        { value: "text", label: "Text (dot and \"Presence\")" },
-        { value: "icon", label: "Icon" },
-      ] } },
+      type: "grid",
+      name: "",
+      schema: [
+        { name: "status_style", selector: { select: { mode: "dropdown", options: [
+          { value: "text", label: "Text (dot and \"Heating\")" },
+          { value: "icon", label: "Icons (flame, snowflake)" },
+        ] } } },
+        { name: "presence_style", selector: { select: { mode: "dropdown", options: [
+          { value: "text", label: "Text (dot and \"Presence\")" },
+          { value: "icon", label: "Icon" },
+        ] } } },
+      ],
     },
     {
       type: "grid",
@@ -1790,6 +1814,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
     show_window: "Show window indicator",
     show_request: "Show thermostat request indicator",
     show_presence: "Show presence indicator",
+    status_style: "Heating / cooling status style",
     presence_style: "Presence indicator style",
     show_owners: "Show room owners",
     show_controls: "Show − / + controls",
@@ -1805,6 +1830,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
   };
 
   const HELPERS = {
+    status_style: "As icons: the flame flashes red while heating, the snowflake light blue while cooling.",
     presence_style: "Flashes red while someone is detected, grey while nobody is.",
     fields: "Fields whose entity is not configured on the thermostat are hidden automatically.",
     price_entity: "Used for the cost fields; overrides the fixed price.",

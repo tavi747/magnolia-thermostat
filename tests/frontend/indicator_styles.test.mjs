@@ -1,4 +1,4 @@
-// The card's presence indicator: a dot with its name, or an icon alone.
+// The card's presence and heating / cooling indicators: a dot with text, or icons alone.
 // Run: node --test "tests/frontend/*.test.mjs"   (needs Playwright with Chromium)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,21 +34,23 @@ async function withPage(run) {
       });
     }, ICONS);
     await page.addScriptTag({ content: CARD });
-    const show = (presence, config = {}) => page.evaluate(({ presence, config }) => {
+    const show = (presence, config = {}, attrs = {}) => page.evaluate(({ presence, config, attrs }) => {
       document.querySelector("magnolia-thermostat-card")?.remove();
       const el = document.createElement("magnolia-thermostat-card");
       el.setConfig({ entity:"climate.room", view:"icons", name:"Bedroom", entities:{ presence:"binary_sensor.presence" }, ...config });
       document.body.appendChild(el);
       const s = (entity_id, state, attributes) => ({ entity_id, state, attributes, last_updated:"1" });
       el.hass = { themes:{}, formatEntityState: x => x.state, locale:{}, callService: async () => {}, states:{
-        "climate.room": s("climate.room", "heat", { temperature:25, current_temperature:23.6, hvac_modes:["heat", "off"], hvac_action:"heating", min_temp:5, max_temp:35 }),
+        "climate.room": s("climate.room", "heat", { temperature:25, current_temperature:23.6, hvac_modes:["heat", "off"], hvac_action:"heating", min_temp:5, max_temp:35, ...attrs }),
         "binary_sensor.presence": s("binary_sensor.presence", presence, {}),
       } };
-    }, { presence, config });
+    }, { presence, config, attrs });
     const pres = page.locator("magnolia-thermostat-card").locator(".pres");
     const icon = () => pres.locator("ha-icon").evaluate(e => { const c = getComputedStyle(e); return { color:c.color, animation:c.animationName }; });
+    const main = page.locator("magnolia-thermostat-card").locator(".main");
+    const state = (cls) => main.locator(cls).evaluate(e => { const c = getComputedStyle(e); return c.display === "none" ? "hidden" : `${c.color} ${c.animationName}`; });
     const shot = async (name) => { if (SHOTS) { mkdirSync(SHOTS, { recursive:true }); await page.waitForTimeout(900); await page.screenshot({ path:`${SHOTS}/${name}.png` }); } };
-    await run({ page, show, pres, icon, shot });
+    await run({ page, show, pres, icon, main, state, shot });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 }
@@ -68,7 +70,7 @@ test("icon: flashing red while someone is detected, grey and still otherwise", (
   await show("on", config);
   assert.equal(await pres.textContent(), "");
   assert.equal(await pres.locator(".dot").count(), 0);
-  assert.deepEqual(await icon(), { color:RED, animation:"ct-pres-icon-flash" });
+  assert.deepEqual(await icon(), { color:RED, animation:"ct-icon-flash" });
   assert.equal(await pres.getAttribute("title"), "Presence detected");
   await shot("presence-icon-on");
   await show("off", config);
@@ -85,13 +87,52 @@ test("icon: flashing red while someone is detected, grey and still otherwise", (
   assert.equal(await pres.isHidden(), true);
 }));
 
+const BLUE = "rgb(79, 195, 247)", FLASH = "ct-icon-flash";
+const BOTH = ["auto", "heat", "cool", "off"];
+
+test("status: text by default", () => withPage(async ({ show, main }) => {
+  await show("off");
+  assert.equal(await main.textContent(), "Heating");
+  assert.equal(await main.locator("ha-icon").count(), 0);
+}));
+
+test("status icons: red flame while heating, light blue snowflake while cooling, grey otherwise", () => withPage(async ({ page, show, main, state, shot }) => {
+  const config = { status_style:"icon", presence_style:"icon" };
+  const both = async () => [await state(".sheat"), await state(".scool")];
+  await show("on", config, { hvac_modes:BOTH });
+  assert.deepEqual(await both(), [`${RED} ${FLASH}`, `${GREY} none`]);
+  assert.equal(await main.getAttribute("aria-label"), "Heating");
+  await shot("status-heating");
+  await show("on", config, { hvac_modes:BOTH, hvac_action:"cooling" });
+  assert.deepEqual(await both(), [`${GREY} none`, `${BLUE} ${FLASH}`]);
+  assert.equal(await main.getAttribute("title"), "Cooling");
+  await shot("status-cooling");
+  await show("off", config, { hvac_modes:BOTH, hvac_action:"idle" });
+  assert.deepEqual(await both(), [`${GREY} none`, `${GREY} none`]);
+  assert.equal(await main.getAttribute("title"), "Idle");
+  await shot("status-idle");
+  // Only what the thermostat can do.
+  await show("off", config, { hvac_action:"idle" });
+  assert.deepEqual(await both(), [`${GREY} none`, "hidden"]);
+  await show("off", config, { hvac_modes:["cool", "off"], hvac_action:"idle" });
+  assert.deepEqual(await both(), ["hidden", `${GREY} none`]);
+  // No flashing without animations, or when the device asks for reduced motion.
+  await show("on", { ...config, animations:false });
+  assert.equal(await state(".sheat"), `${RED} none`);
+  await page.emulateMedia({ reducedMotion:"reduce" });
+  await show("on", config, { hvac_modes:BOTH, hvac_action:"cooling" });
+  assert.equal(await state(".scool"), `${BLUE} none`);
+  await show("on", { ...config, show_status:false });
+  assert.equal(await main.isHidden(), true);
+}));
+
 test("the editor offers both styles", () => withPage(async ({ page }) => {
-  const field = await page.evaluate(() => {
+  const fields = await page.evaluate(() => {
     const ed = document.createElement("magnolia-thermostat-card-editor");
     ed.setConfig({ entity:"climate.room" });
     ed.hass = { states:{} };
-    const form = ed.querySelector("ha-form"), f = form.schema.find(x => x.name === "presence_style");
-    return { label:form.computeLabel(f), value:form.data.presence_style, options:f.selector.select.options.map(o => o.value) };
+    const form = ed.querySelector("ha-form"), all = form.schema.flatMap(x => x.schema || [x]);
+    return ["status_style", "presence_style"].map(n => { const f = all.find(x => x.name === n); return { label:form.computeLabel(f), value:form.data[n], options:f.selector.select.options.map(o => o.value) }; });
   });
-  assert.deepEqual(field, { label:"Presence indicator style", value:"text", options:["text", "icon"] });
+  assert.deepEqual(fields, ["Heating / cooling status style", "Presence indicator style"].map(label => ({ label, value:"text", options:["text", "icon"] })));
 }));
