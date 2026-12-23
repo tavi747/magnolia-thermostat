@@ -342,6 +342,7 @@ The card shows:
 
 - **Status**: *Heating* while the relay or the A/C heats, *Cooling* while the A/C cools. Otherwise *Idle*, *Off*, *Master off* or *Relay unavailable*.
 - **Window indicator**: *Window open* or *Window closed*, from the thermostat's window sensor.
+- **Presence indicator**: flashes red while the presence sensor detects someone, grey while it doesn't. Shown as a dot with the word *Presence*, or as an icon alone (**Presence indicator style** in the card's editor). Select it to open the sensor. The flashing stops with `animations: false` or when your device asks for reduced motion.
 - **Animation**: an underfloor heating scene. While the master switch is on, a soft light pulse travels along the pipe and the thermostat's LED breathes. While the relay is on, hot water flows through the pipe, the floor glows and heat rises from it. When the window opens, it swings open and cold air flows in. The animation pauses when the card is off screen, and stays still when your device asks for reduced motion.
 - **Tiles**: the values you choose.
 - **Icon view** (`view: icons`): instead of the animation, three icons, each colored by what it is doing and flashing softly while it runs. Select an icon to open its entity.
@@ -372,6 +373,7 @@ The card finds the window, relay, master switch and measurement sensors on the t
 | `step` | `0.5` | Target change per tap of − or +. |
 | `decimals` | `2` | Most decimals shown on numeric tiles, from 0 to 2. Values above 2 are treated as 2. A sensor's own display precision is used when it is lower. |
 | `show_status`, `show_window`, `show_request`, `show_presence`, `show_owners`, `show_controls`, `show_apply`, `show_away`, `animations` | `true` | Show or hide each part. `show_owners` is the room owners chip, `show_apply` the Apply schedule button, `show_away` the Away button. |
+| `presence_style` | `text` | The presence indicator: `text` is a dot with the word *Presence*, `icon` an icon alone. |
 | `price` | | Price per kWh, for the cost tiles. |
 | `price_entity` | | Entity holding the price per kWh. Used instead of `price`. |
 | `currency` | Home Assistant's currency | Shown with the cost. |
