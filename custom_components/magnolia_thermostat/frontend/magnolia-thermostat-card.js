@@ -120,6 +120,12 @@
   // Used when Home Assistant's own icon element is not available.
   const DOMAIN_ICON = { switch: "mdi:toggle-switch-variant", light: "mdi:lightbulb", input_boolean: "mdi:toggle-switch-outline", climate: "mdi:air-conditioner", binary_sensor: "mdi:window-closed-variant" };
 
+  // Seconds as m:ss, or h:mm:ss from an hour on.
+  const clockText = (s) => {
+    const two = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+  };
+
   // ------------------------------------------------------------------ styles
 
   const CSS = `
@@ -227,12 +233,26 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 .empty ha-icon{--mdc-icon-size:16px;flex:none}
 .empty.low{background:color-mix(in srgb,var(--ct-empty) 24%,transparent);color:var(--ce);animation:ct-empty-flash 1.4s ease-in-out infinite}
 .empty:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+/* The A/C waits out its restart delay: a countdown until it starts, orange before heating, blue before cooling. */
+.acwait{--ca:var(--ct-heat);display:flex;align-items:center;gap:4px;font-size:12px;font-weight:500;padding:3px 8px 3px 6px;border-radius:12px;
+  background:color-mix(in srgb,var(--ca) 20%,transparent);color:var(--primary-text-color);cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+.acwait.cool{--ca:var(--ct-cool)}
+.acwait ha-icon{--mdc-icon-size:16px;flex:none;color:var(--ca)}
+.acwait:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 @keyframes ct-empty-flash{50%{opacity:.35}}
 .still .empty.low{animation:none}
 @media (prefers-reduced-motion:reduce){.empty.low{animation:none}}
 /* It leaves the room's name its place on a narrow card: the dot alone says Presence meanwhile. */
 @container (max-width:400px){.empty{padding:3px 8px}.empty ha-icon{display:none}}
 @container (max-width:370px){.empty:not(.hidden)~.pres span:last-child{display:none}}
+/* The A/C countdown keeps its icon, to tell the two apart; a closed window and Presence shrink to their icon and dot. */
+@container (max-width:480px){
+  .chips:has(.acwait:not(.hidden)){gap:7px}
+  .acwait:not(.hidden)~.pres span:last-child{display:none}
+  .chips:has(.acwait:not(.hidden)) .win:not(.open){padding:3px 6px}
+  .chips:has(.acwait:not(.hidden)) .win:not(.open) span{display:none}
+}
+@container (max-width:370px){.chips:has(.empty:not(.hidden)~.acwait:not(.hidden)) .win:not(.open){display:none}}
 /* Narrow cards: smaller buttons, so the target keeps room. */
 @container (max-width:340px){.ctl,.ctl .temp,.ctl .btns{gap:5px}.ctl button{width:36px;height:40px;border-radius:10px}.ctl .set{height:40px}.ctl button ha-icon{--mdc-icon-size:20px}}
 @keyframes ct-spin{to{transform:rotate(360deg)}}
@@ -823,7 +843,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
 
     connectedCallback() {
       if (this._built && !this._scene) this._startScene();
-      if (this._built && this._hass) this._renderEmpty();
+      if (this._built && this._hass) { this._renderEmpty(); this._renderAcWait(); }
     }
 
     disconnectedCallback() {
@@ -831,6 +851,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._scene = null;
       clearTimeout(this._sendTimer);
       clearTimeout(this._emptyTimer);
+      clearTimeout(this._acWaitTimer);
       for (const key of Object.keys(this._opt)) this._settle(key, false);
     }
 
@@ -898,6 +919,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       <div class="chips">
         <div class="win" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
         <div class="empty hidden" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
+        <div class="acwait hidden" role="button" tabindex="0"><ha-icon icon="mdi:air-conditioner"></ha-icon><span></span></div>
         <div class="own hidden" role="button" tabindex="0"><ha-icon></ha-icon><span></span></div>
         <div class="status pres" role="button" tabindex="0">${this._config.presence_style === "icon" ? `<ha-icon icon="mdi:motion-sensor"></ha-icon>` : `<span class="dot"></span><span>Presence</span>`}</div>
         <div class="status req" role="button" tabindex="0"><span class="dot"></span><span class="rtxt">Request</span></div>
@@ -936,7 +958,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         status: $(".status.main"), req: $(".req"), pres: $(".pres"), rtxt: $(".rtxt"), stxt: $(".stxt"), sheat: $(".sheat"), scool: $(".scool"), illus: $(".illus"), canvas: $("canvas"), tiles: $(".tiles"),
         ctl: $(".ctl"), mode: $(".mode"), minus: $(".minus"), plus: $(".plus"), set: $(".set"), tv: $(".tv"), tl: $(".set .tl"), ovr: $(".ovr"), apply: $(".apply"), away: $(".away"),
         own: $(".own"), ownIcon: $(".own ha-icon"), ownText: $(".own span"),
-        empty: $(".empty"), emptyIcon: $(".empty ha-icon"), emptyText: $(".empty span"),
+        acwait: $(".acwait"), acwaitText: $(".acwait span"), empty: $(".empty"), emptyIcon: $(".empty ha-icon"), emptyText: $(".empty span"),
       };
       const more = (id) => id && this._fire("hass-more-info", { entityId: id });
       const key = (fn) => (e) => {
@@ -968,6 +990,9 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._el.pres.addEventListener("keydown", key(openPres));
       this._el.empty.addEventListener("click", openPres);
       this._el.empty.addEventListener("keydown", key(openPres));
+      const openAc = () => { const st = this._hass.states[this._config.entity]; more(st && st.attributes.ac_entity); };
+      this._el.acwait.addEventListener("click", openAc);
+      this._el.acwait.addEventListener("keydown", key(openAc));
       // The room owners chip opens the first owner at home, else the first one.
       const openOwner = () => {
         const a = (this._hass.states[this._config.entity] || {}).attributes || {};
@@ -990,6 +1015,26 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._tileKey = null;
       this._built = true;
       if (this.isConnected) this._startScene();
+    }
+
+    // The room wants the A/C, but its restart delay holds it back: counts down to
+    // its start. At 0 it stays until the thermostat reports that the wait is over.
+    _renderAcWait() {
+      clearTimeout(this._acWaitTimer);
+      const el = this._el;
+      const st = this._hass.states[this._config.entity];
+      const a = (st && st.attributes) || {};
+      const due = isKnown(st) && st.state !== "off" && a.ac_resume_at ? new Date(a.ac_resume_at) : null;
+      const on = !!due && !isNaN(due);
+      el.acwait.classList.toggle("hidden", !on);
+      if (!on) return;
+      const cool = a.ac_mode === "cool";
+      const left = due - Date.now(), s = Math.max(0, Math.ceil(left / 1000));
+      el.acwait.classList.toggle("cool", cool);
+      el.acwaitText.textContent = clockText(s);
+      el.acwait.title = `The A/C starts ${cool ? "cooling" : "heating"} at ${due.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}, once its restart delay is over`;
+      el.acwait.setAttribute("aria-label", `${el.acwait.title}. ${el.acwaitText.textContent}`);
+      if (s > 0 && this.isConnected) this._acWaitTimer = setTimeout(() => this._renderAcWait(), left - (s - 1) * 1000 + 5);
     }
 
     // Nobody in the room: counts down to when the thermostat lowers its target
@@ -1020,9 +1065,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       } else if (at || resume) {
         const due = at || resume;
         const left = due - Date.now(), s = Math.max(0, Math.ceil(left / 1000));
-        const two = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
         el.emptyIcon.setAttribute("icon", at ? "mdi:timer-sand" : "mdi:account-clock");
-        el.emptyText.textContent = h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+        el.emptyText.textContent = clockText(s);
         el.empty.title = at
           ? `Nobody in the room: the target changes at ${hhmm(at)}, to save energy`
           : `Someone is back: the target goes back to normal at ${hhmm(resume)}`;
@@ -1091,6 +1135,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       el.pres.title = !isKnown(pres) ? "Presence unavailable" : presOn ? "Presence detected" : "No presence detected";
 
       this._renderEmpty();
+      this._renderAcWait();
 
       // room owners: who is home, or that they are all out
       const owners = this._owners(a);
