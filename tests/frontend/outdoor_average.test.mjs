@@ -75,7 +75,6 @@ test("the days field works only while the checkbox is ticked, and both save", as
   try {
     const root = page.locator("magnolia-thermostat-panel");
     await root.locator("#settingsBtn").click();
-    await root.locator("#tab-ac").click();
     const cb = root.locator("#s-avg"), days = root.locator("#s-avg-days");
     await cb.waitFor();
     assert.equal(await cb.isChecked(), false);
@@ -117,7 +116,6 @@ test("without an outdoor sensor the checkbox is disabled", async () => {
   try {
     const root = page.locator("magnolia-thermostat-panel");
     await root.locator("#settingsBtn").click();
-    await root.locator("#tab-ac").click();
     await root.locator("#s-avg").waitFor();
     assert.equal(await root.locator("#s-avg").isDisabled(), true);
     assert.match(await root.locator("#sh-outdoor_average_days").innerText(), /Set an outdoor sensor/);

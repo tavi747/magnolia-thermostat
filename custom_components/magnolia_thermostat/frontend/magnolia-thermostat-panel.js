@@ -752,7 +752,7 @@ const SET_TABS = [
   { id:"remotes", label:"iFeel remotes" },
 ];
 // The Settings fields on the A/C tab, by error key; the others are on General.
-const SET_AC_FIELDS = ["outdoor", "outdoorFallback", "outdoor_average_days", "ac_heat_below", "ac_cool_above", "ac_command_delay", "ac_startup_delay"];
+const SET_AC_FIELDS = ["ac_heat_below", "ac_cool_above", "ac_command_delay", "ac_startup_delay"];
 // The A/C input is used only while A/C heating or A/C cooling is checked in Devices.
 const acOn = d => d.options.ac_heat_enabled !== false || d.options.ac_cool_enabled !== false;
 // Whether any room uses an A/C. Without one, the A/C-only Settings (master cool switch, the pause
@@ -2656,7 +2656,7 @@ function renderSettings(head, body, backBtn){
   const entityField = (id, cands, bind, value, placeholder) => `<input class="in mono" type="text" id="${id}" data-cands="${cands}" role="combobox" aria-autocomplete="list" aria-expanded="false" data-bind="${bind}" value="${esc(value)}" placeholder="${placeholder}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`;
   const panels = {};
   const noAc = anyAc(S.data) ? "" : "hidden";
-  // General: the master switches and the room sensors.
+  // General: the master switches, the outdoor temperature and the room sensors.
   panels.general = `<div class="sechead"><h3>Master switches</h3></div><ul class="rows" role="list">
     <li class="row">${rowHead("heat", "Master heat switch", "master_heat", { cls:"heat", chip:"data-slive", forId:"s-master" })}
       ${entityField("s-master", "master_entity", "s.master", d.master, "Not used (leave empty)")}
@@ -2668,16 +2668,7 @@ function renderSettings(head, body, backBtn){
       <div class="seg" role="group" aria-label="Season" style="margin-top:12px">${[["heat", "Heating", P.heat], ["cool", "Cooling", P.snow], ["off", "Off", P.power]].map(([v, l, ic]) =>
         `<button type="button" data-act="s-season" data-mode="${v}" aria-pressed="${d.season === v}">${svg(ic)}${l}</button>`).join("")}</div>
       <p class="hint" id="sh-season"></p></li></ul>`;
-  panels.general += `<div class="sechead"><h3>Room sensors</h3><span class="rsub">when one stops reporting</span></div><ul class="rows" role="list">
-    <li class="row">${rowHead("thermo", "Room sensor time limit", "sensor_timeout")}
-      <div class="field"><label class="l" for="s-sensor-timeout">Time without a report (hours, ${SENSOR_QUIET.min}–${SENSOR_QUIET.max}; 0 = no limit)</label>
-          ${spin(`<input class="in" id="s-sensor-timeout" type="number" inputmode="numeric" step="1" min="${SENSOR_QUIET.min}" max="${SENSOR_QUIET.max}" data-bind="s.num" data-key="sensor_timeout" value="${esc(d.sensor_timeout)}">`, "Room sensor time limit")}</div>
-      <div class="field" id="s-stale-row"><span class="fl" id="s-stale-label">After that</span>
-        <div class="seg" role="group" aria-labelledby="s-stale-label">${[["stop", "Stop heating and cooling", P.power], ["notify", "Only notify me", P.info]].map(([v, l, ic]) =>
-        `<button type="button" data-act="s-stale" data-mode="${v}" aria-pressed="${d.sensor_stale_action === v}">${svg(ic)}${l}</button>`).join("")}</div></div>
-      <p class="hint" id="sh-sensor_timeout"></p></li></ul>`;
-  // A/C: the outdoor sensor and limits, and how commands are sent.
-  panels.ac = `<div class="sechead"><h3>Outdoor temperature</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
+  panels.general += `<div class="sechead"><h3>Outdoor temperature</h3><span class="rsub">helps decide heating or cooling</span></div><ul class="rows" role="list">
     <li class="row">${rowHead("sun", "Outdoor temperature sensor", "outdoor_sensor", { chip:"data-olive", forId:"s-outdoor" })}
       ${entityField("s-outdoor", "outdoor_entity", "s.outdoor", d.outdoor, "Not used (leave empty)")}
       <p class="hint" id="sh-outdoor"></p>
@@ -2688,7 +2679,17 @@ function renderSettings(head, body, backBtn){
       <label class="cbrow" for="s-avg" style="margin-top:12px"><input type="checkbox" id="s-avg" data-bind="s.avg" ${d.outdoor_average ? "checked" : ""}>
         <span class="rtxt"><span class="rname">Use average temperature</span><span class="rsub">Heating and cooling follow the average over the last days, not the reading of the moment.</span></span></label>
       <div class="field awaydelay" id="s-avg-days-row"><label class="l" for="s-avg-days">Number of days to record (${OUT_AVG.min}–${OUT_AVG.max})</label>
-          ${spin(`<input class="in" id="s-avg-days" type="number" inputmode="numeric" step="1" min="${OUT_AVG.min}" max="${OUT_AVG.max}" data-bind="s.num" data-key="outdoor_average_days" value="${esc(d.outdoor_average_days)}">`, "Number of days to record")}<p class="hint" id="sh-outdoor_average_days"></p></div></li>
+          ${spin(`<input class="in" id="s-avg-days" type="number" inputmode="numeric" step="1" min="${OUT_AVG.min}" max="${OUT_AVG.max}" data-bind="s.num" data-key="outdoor_average_days" value="${esc(d.outdoor_average_days)}">`, "Number of days to record")}<p class="hint" id="sh-outdoor_average_days"></p></div></li></ul>`;
+  panels.general += `<div class="sechead"><h3>Room sensors</h3><span class="rsub">when one stops reporting</span></div><ul class="rows" role="list">
+    <li class="row">${rowHead("thermo", "Room sensor time limit", "sensor_timeout")}
+      <div class="field"><label class="l" for="s-sensor-timeout">Time without a report (hours, ${SENSOR_QUIET.min}–${SENSOR_QUIET.max}; 0 = no limit)</label>
+          ${spin(`<input class="in" id="s-sensor-timeout" type="number" inputmode="numeric" step="1" min="${SENSOR_QUIET.min}" max="${SENSOR_QUIET.max}" data-bind="s.num" data-key="sensor_timeout" value="${esc(d.sensor_timeout)}">`, "Room sensor time limit")}</div>
+      <div class="field" id="s-stale-row"><span class="fl" id="s-stale-label">After that</span>
+        <div class="seg" role="group" aria-labelledby="s-stale-label">${[["stop", "Stop heating and cooling", P.power], ["notify", "Only notify me", P.info]].map(([v, l, ic]) =>
+        `<button type="button" data-act="s-stale" data-mode="${v}" aria-pressed="${d.sensor_stale_action === v}">${svg(ic)}${l}</button>`).join("")}</div></div>
+      <p class="hint" id="sh-sensor_timeout"></p></li></ul>`;
+  // A/C: the outdoor limits, and how commands are sent.
+  panels.ac = `<div class="sechead"><h3>Outdoor limits</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
     <li class="row">${rowHead("heat", "A/C heats when outside is below", "outdoor_limits", { cls:"heat" })}
       <div class="field"><label class="l" for="s-heat-below">Outside temperature (°C)</label>
           ${spin(`<input class="in" id="s-heat-below" type="number" inputmode="decimal" step="0.5" min="${OUTDOOR.min}" max="${OUTDOOR.max}" data-bind="s.num" data-key="ac_heat_below" value="${esc(d.ac_heat_below)}">`, "A/C heats below")}<p class="hint" id="sh-ac_heat_below"></p></div></li>
@@ -3474,7 +3475,7 @@ const HELP = {
     <ol><li><b>Without a master switch</b>, it decides whether heating and cooling may run at all: heating while it is colder outside than the heating limit, cooling while it is warmer than the cooling limit.</li>
       <li><b>In Auto</b>, an A/C starts heating only below the heating limit, and starts cooling only above the cooling limit. Once running, it keeps going until the room is comfortable.</li></ol>
     ${tip("Below the heating limit an A/C never cools, in any mode: it's heating weather.", true)}
-    <p>Without an outdoor sensor, the room temperature alone decides. The limits are set just below.</p>` },
+    <p>Without an outdoor sensor, the room temperature alone decides. The limits are set on the <b>A/C</b> tab.</p>` },
   ac_command_delay: { title:"Pause between A/C commands", body: v => `
     <p>Cloud A/Cs (Gree, TCL, …) may miss commands sent back to back. When a period starts, the mode, setpoint, fan and light are sent <b>${f1(v.cmdDelay)} s apart</b>, then checked.</p>
     ${fig(timelineSvg([{ n:"Sent", bars:[[0, 14, "--accent", "mode"], [20, 38, "--accent", "setpoint"], [44, 58, "--accent", "fan"], [64, 78, "--accent", "light"]] },
@@ -3529,7 +3530,7 @@ const HELP = {
       <li>Below the heating limit it never cools, in <b>any</b> mode: it is heating weather. An A/C that is cooling then is turned off.</li>
       <li>An A/C that already runs keeps going until the room is comfortable, so a reading near a limit can't make it flap.</li></ul>
     <p>Without a master switch, the same limits also decide whether heating and cooling may run at all, in every mode: heating below the heating limit, cooling above the cooling limit (see <i>Season</i>).</p>
-    ${tip("Without an outdoor sensor these limits aren't used, and the room temperature alone decides.")}` },
+    ${tip("Without an outdoor sensor (on the <b>General</b> tab) these limits aren't used, and the room temperature alone decides.")}` },
 };
 
 function inputHint(key, text, err){
