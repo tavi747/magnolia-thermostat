@@ -336,7 +336,14 @@ type: custom:magnolia-thermostat-card
 entity: climate.bathroom
 ```
 
-<img src="docs/images/card-icons.png" alt="The card's icon view: underfloor heating and A/C heating, window closed" width="420">
+The screenshots below show the card's icon view (`view: icons`) for a living room with underfloor heating and an A/C:
+
+| | |
+|---|---|
+| <img src="docs/images/card-icons.png" alt="The card's icon view: underfloor heating and A/C heating, window closed" width="400"> | <img src="docs/images/card-icon-styles.png" alt="The same card with the status and presence shown as icons" width="400"> |
+| **Heating.** Both the underfloor heating and the A/C heat (red, with their power), the window is closed. At the top: Alex, the room owner at home; *Presence*, flashing red because someone is in the room; and the status, *Heating*. Below the tiles, − / + around the target, then the power and Away buttons. | **Status and presence as icons.** The same room with **Heating / cooling status style** and **Presence indicator style** set to an icon in the card's editor: the motion sensor icon flashes red while someone is in the room, and the flame flashes red while heating (a snowflake, light blue, while cooling). |
+| <img src="docs/images/card-countdowns.png" alt="The card counting down to the lowered target and to the A/C's restart" width="400"> | <img src="docs/images/card-empty-room.png" alt="The card showing the lowered target while the room is empty" width="400"> |
+| **Countdowns.** Nobody has been in the room for a little while, so *Presence* is grey. The hourglass counts down to when the thermostat lowers the target ([Empty room](#empty-room)). The orange A/C chip counts down to when the A/C starts heating again, once its restart delay is over (blue when it will cool). The underfloor heating is *Ready*: it may heat, but the relay is off. | **Room empty.** The countdown has ended: the chip shows the lowered target, 20.0°, flashing light red until someone is back. The target tile and the − / + keep the schedule's 22.0°, which comes back when someone returns. The A/C regulates itself at the lower target, so it is *idle*. |
 
 The card shows:
 

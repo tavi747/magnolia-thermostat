@@ -276,7 +276,7 @@ const STUBS = icons => {
   });
 };
 
-async function card(config, width = 520){
+async function card(config, width = 520, states = STATES){
   const p = await page(width + 48, 900);
   await p.evaluate(STUBS, ICONS);
   await p.addScriptTag({ content:CARD });
@@ -287,7 +287,7 @@ async function card(config, width = 520){
     document.body.appendChild(el);
     el.hass = { states, entities:{}, themes:{ darkMode:true }, user:{ is_admin:true }, locale:{ language:"en" }, language:"en",
       formatEntityState: s => s.state, callService: async () => {} };
-  }, { states:STATES, config, width });
+  }, { states, config, width });
   await p.waitForTimeout(1500);
   return { p, el:p.locator("magnolia-thermostat-card") };
 }
@@ -298,6 +298,15 @@ const LIVING = {
     total_power:"sensor.living_room_total_power", total_energy_month:"sensor.living_room_total_energy_month", away:"switch.living_room_away" },
   humidity_entity:"sensor.living_room_humidity", price:0.18, currency:"EUR",
 };
+
+// The living room with changes: its climate attributes, and other entities' states.
+const living = (attrs, state = {}, others = {}) => {
+  const out = JSON.parse(JSON.stringify(STATES)), c = out["climate.living_room"];
+  Object.assign(c.attributes, attrs); Object.assign(c, state);
+  for (const [eid, st] of Object.entries(others)) Object.assign(out[eid], st);
+  return out;
+};
+const CARD_FIELDS = ["temperature", "target", "outdoor", "ac"];
 
 // A section of the page: its heading and the card under it.
 const section = async (p, root, title, name) => {
@@ -347,8 +356,29 @@ const SHOTS = [
   ["settings-overrides", async () => { const { p, root } = await settings("overrides"); await save(p, "settings-overrides"); }],
   ["settings-profiles", async () => { const { p } = await settings("profiles"); await save(p, "settings-profiles"); }],
   ["card-icons", async () => {
-    const { p, el } = await card({ ...LIVING, view:"icons", fields:["temperature", "target", "outdoor", "ac"] });
+    const { p, el } = await card({ ...LIVING, view:"icons", fields:CARD_FIELDS });
     await around(p, el, "card-icons", 24);
+  }],
+  // Status and presence as icons: the flame flashing while heating, the motion sensor icon.
+  ["card-icon-styles", async () => {
+    const { p, el } = await card({ ...LIVING, view:"icons", fields:CARD_FIELDS, status_style:"icon", presence_style:"icon" });
+    await around(p, el, "card-icon-styles", 24);
+  }],
+  // The room just emptied: counting down to the lowered target, and the A/C waiting out its restart delay.
+  ["card-countdowns", async () => {
+    const states = living({ hvac_action:"idle", heat_demand:true, ac_mode:"heat", ac_resume_at:"2026-12-09T12:22:15Z", presence_setback_at:"2026-12-09T12:26:30Z", presence_setback:0 },
+      {}, { "binary_sensor.living_room_presence":{ state:"off" }, "climate.living_room_ac":{ state:"off", attributes:{ ...STATES["climate.living_room_ac"].attributes, hvac_action:"off" } },
+        "switch.living_room_floor":{ state:"off" }, "sensor.living_room_ac_power":{ state:"0" }, "sensor.living_room_floor_power":{ state:"0" } });
+    const { p, el } = await card({ ...LIVING, view:"icons", fields:CARD_FIELDS }, 520, states);
+    await around(p, el, "card-countdowns", 24);
+  }],
+  // Nobody in the room: the target is lowered by 2 °C, shown flashing until someone is back.
+  ["card-empty-room", async () => {
+    const states = living({ hvac_action:"idle", heat_demand:false, presence_setback:2, presence_setback_at:null },
+      {}, { "binary_sensor.living_room_presence":{ state:"off" }, "switch.living_room_floor":{ state:"off" }, "sensor.living_room_floor_power":{ state:"0" },
+        "climate.living_room_ac":{ attributes:{ ...STATES["climate.living_room_ac"].attributes, temperature:20, hvac_action:"idle" } }, "sensor.living_room_ac_power":{ state:"18" } });
+    const { p, el } = await card({ ...LIVING, view:"icons", fields:CARD_FIELDS }, 520, states);
+    await around(p, el, "card-empty-room", 24);
   }],
 ];
 
