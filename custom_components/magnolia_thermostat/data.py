@@ -75,9 +75,14 @@ class ThermostatRuntime:
     away: bool = False
     away_source: str | None = None
     away_since: str | None = None
-    # Set by the Apply schedule button: the next evaluation applies the current
+    # Set by Apply schedule, and when Away takes effect or ends: the next evaluation applies the current
     # period as if it had just started.
     apply_period: bool = False
+
+    @property
+    def away_in_effect(self) -> bool:
+        """The room is away and nothing was set by hand: Override comes before Away."""
+        return self.away and not self.override
     # Sends the A/C its temperature. None while iFeel is off or has no usable remote.
     ifeel: IFeelSender | None = None
 

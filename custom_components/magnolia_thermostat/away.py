@@ -2,10 +2,10 @@
 
 While it is on, the thermostat uses its schedule's Away temperature (its
 target, A/C fan and panel light) instead of the period in effect, until it is
-turned off. Turning it on also turns Override off, so a room on manual control
-stops heating for nobody; Override can be turned on again meanwhile. Turning
-it off returns the thermostat to the period in effect now, applied as if it had
-just started.
+turned off. Override comes first: while it is on, Away can be turned on and off
+(by hand or by the room owners) but changes nothing, and it takes effect once
+Override is turned off. Turning Away off returns the thermostat to the period
+in effect now, applied as if it had just started.
 
 The temperature used while away is the room's away temperature: the
 schedule's Away temperature unless another one is chosen on the panel.
@@ -71,7 +71,8 @@ def async_set_away(
     """Turn a room's Away on or off. Return False when it already was.
 
     The thermostat applies the change at once, as if a schedule period had just
-    started, so the A/C gets the new setpoint, fan and light.
+    started, so the A/C gets the new setpoint, fan and light. While Override is
+    on it changes nothing yet: what was set by hand stays.
     """
     runtime = entry.runtime_data
     if runtime.away == on:
@@ -79,10 +80,9 @@ def async_set_away(
     runtime.away = on
     runtime.away_source = source
     runtime.away_since = dt_util.now().isoformat()
-    if on:
-        runtime.override = False
-    runtime.apply_period = True
-    # The Away and Override switches follow; the thermostat re-evaluates at once.
+    if not runtime.override:
+        runtime.apply_period = True
+    # The Away switch follows; the thermostat re-evaluates at once.
     async_dispatcher_send(hass, signal_state(entry.entry_id))
     async_dispatcher_send(hass, signal_settings(entry.entry_id))
     return True
@@ -141,6 +141,10 @@ class RoomOwners:
     def home(self) -> list[str]:
         """The room owners who are at home now."""
         return [o for o in self._owners or () if (s := self._hass.states.get(o)) and s.state == STATE_HOME]
+
+    def all_away(self) -> bool | None:
+        """Whether the room has owners and all are away; None when nobody can tell."""
+        return self._count_all_away()
 
     def _count_all_away(self) -> bool | None:
         """Whether every owner is away; None when there is an owner nobody can tell."""

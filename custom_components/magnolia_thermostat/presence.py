@@ -4,7 +4,8 @@ A room with a presence sensor (a binary sensor, on while someone is detected)
 can lower its heating target, and raise its cooling target, by a few degrees
 once nobody has been detected for some minutes. Only in the periods whose
 temperature reacts to room presence: a presence sensor may miss someone asleep,
-so a temperature like Sleep can leave it off.
+so a temperature like Sleep can leave it off. Never while Override is on: a
+target set by hand stays as it is.
 
 When someone is detected again, the target can stay lowered for a few minutes
 more (the return delay): someone passing through, or a pet setting the sensor

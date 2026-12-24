@@ -63,6 +63,11 @@ SENSOR_STALE_STOP: Final = "stop"
 SENSOR_STALE_NOTIFY: Final = "notify"
 SENSOR_STALE_ACTIONS: Final = (SENSOR_STALE_STOP, SENSOR_STALE_NOTIFY)
 DEFAULT_SENSOR_STALE_ACTION: Final = SENSOR_STALE_STOP
+# Hub settings: while a room's owners are all away and it is still on Override,
+# they are reminded every so many minutes (0: never), and so are the Home
+# Assistant administrators unless this is off (see reminder.py).
+CONF_OVERRIDE_REMINDER: Final = "override_reminder"
+CONF_OVERRIDE_REMINDER_ADMINS: Final = "override_reminder_admins"
 # A room's Away switch (see away.py): who set it last. Today only by hand (the
 # switch, the dashboard card, an automation). A presence follower (a person,
 # zone or device tracker) would set it with its own source, so a manual change
@@ -293,6 +298,9 @@ MAX_AC_STARTUP_DELAY: Final = 5
 DEFAULT_SENSOR_TIMEOUT: Final = 6  # hours
 MIN_SENSOR_TIMEOUT: Final = 0
 MAX_SENSOR_TIMEOUT: Final = 48
+DEFAULT_OVERRIDE_REMINDER: Final = 60  # minutes
+MIN_OVERRIDE_REMINDER: Final = 0
+MAX_OVERRIDE_REMINDER: Final = 1440
 # After a setpoint, fan or light command, the thermostat checks that the A/C
 # reports it and sends it again, at most this many times, waiting at least
 # AC_VERIFY_AFTER between checks. Once confirmed, a change made on the A/C
@@ -411,6 +419,8 @@ ATTR_AWAY_AT: Final = "away_at"
 # the last owner left (ISO), while Away is still to be turned on, for a restart.
 ATTR_AWAY_WAITS: Final = "away_waits_for_room"
 ATTR_OWNERS_LEFT_AT: Final = "owners_left_at"
+# While all owners are away and Override is on: when they are reminded next.
+ATTR_OVERRIDE_REMINDER_AT: Final = "override_reminder_at"
 
 # Sidebar panel
 PANEL_URL_PATH: Final = "magnolia-thermostat"

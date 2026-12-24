@@ -21,6 +21,9 @@ hysteresis" blueprint:
   temperature (the schedule's Away one unless another is chosen) stands in for
   the period in effect, until it is turned off. The room's owners, when it has
   some, turn Away on and off as they leave and come home.
+* Override comes before both Away and room presence: while it is on, the target
+  and mode set by hand are what the devices get, however empty the room is.
+  While all room owners are away meanwhile, they are reminded (see reminder.py).
 
 A room may also have an A/C (a climate entity), which can heat and cool, and
 radiator valves (TRVs, climate entities). Each device (underfloor relay, A/C
@@ -182,6 +185,7 @@ from .const import (
     ATTR_NEXT_SWITCH,
     ATTR_OVERRIDE,
     ATTR_OVERRIDE_ENTITY,
+    ATTR_OVERRIDE_REMINDER_AT,
     ATTR_SCHEDULE_COLOR,
     ATTR_SCHEDULE_MODE,
     ATTR_OUTDOOR_AVERAGE,
@@ -297,6 +301,7 @@ from .const import (
     signal_state,
 )
 from .away import RoomOwners
+from .reminder import OverrideReminder
 from .data import MagnoliaThermostatConfigEntry, ac_hold_until, hub_entry, started_with_hass
 from .outdoor import outdoor_average
 from .schedule import away_mode, default_schedule, reacts_to_presence, schedule_for, scheduled_mode
@@ -419,6 +424,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._outdoor_cool: bool | None = None
         # Follows the room owners; set up once the entity is added.
         self._room_owners: RoomOwners | None = None
+        # Reminds them, while they are all away, that Override is still on.
+        self._reminder: OverrideReminder | None = None
         # iFeel: the temperature the A/C is told, and what that makes it do (or
         # why it isn't told one).
         self._ifeel_value: float | None = None
@@ -593,6 +600,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._after_restart = started_with_hass(self.hass)
 
         owners_left_at: datetime | None = None
+        reminder_at: datetime | None = None
         if (last_state := await self.async_get_last_state()) is not None:
             if last_state.state in tuple(HVACMode):
                 self._attr_hvac_mode = HVACMode(last_state.state)
@@ -613,6 +621,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             runtime.away_source = last_state.attributes.get(ATTR_AWAY_SOURCE)
             runtime.away_since = last_state.attributes.get(ATTR_AWAY_SINCE)
             owners_left_at = dt_util.parse_datetime(str(last_state.attributes.get(ATTR_OWNERS_LEFT_AT)))
+            reminder_at = dt_util.parse_datetime(str(last_state.attributes.get(ATTR_OVERRIDE_REMINDER_AT)))
             # Room presence: whether the target was lowered, and since when the
             # sensor showed what it showed. Only for the same sensor.
             if self._presence and last_state.attributes.get(ATTR_PRESENCE_SINCE):
@@ -659,17 +668,38 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self.async_on_remove(self._stop_outdoor_tracking)
         self._track_outdoor()
         self._room_owners = RoomOwners(
-            self.hass, self._entry, self.async_write_ha_state, owners_left_at, self._presence_empty_since
+            self.hass, self._entry, self._owners_changed, owners_left_at, self._presence_empty_since
+        )
+        self._reminder = OverrideReminder(
+            self.hass,
+            self._entry,
+            self._room_owners,
+            lambda: (self._attr_hvac_mode, self._attr_native_target_temperature),
+            self.async_write_ha_state,
+            reminder_at,
         )
         self._room_owners.start()
         self.async_on_remove(self._room_owners.stop)
+        self.async_on_remove(self._reminder.stop)
         # Evaluate once Home Assistant has started (immediately when it already
         # runs, for example after the entry is reloaded).
         self.async_on_remove(async_at_started(self.hass, self._async_started))
 
     async def _async_started(self, _hass: HomeAssistant) -> None:
         """Run the first evaluation after start."""
+        self._update_reminder()
         await self._async_control()
+
+    @callback
+    def _owners_changed(self) -> None:
+        """A room owner came or went."""
+        self._update_reminder()
+        self.async_write_ha_state()
+
+    @callback
+    def _update_reminder(self) -> None:
+        if self._reminder is not None:
+            self._reminder.update()
 
     @callback
     def _track_outdoor(self) -> None:
@@ -706,6 +736,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._schedule_window_grace_timer()
         if self._room_owners is not None:
             self._room_owners.start()
+        self._update_reminder()
         # Show a new Override at once, before the devices are switched.
         self.async_write_ha_state()
         await self._async_control()
@@ -713,6 +744,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
     async def _async_global_changed(self) -> None:
         """Apply new global settings: the schedule, the outdoor sensors and limits, the master switches and the season."""
         self._track_outdoor()
+        self._update_reminder()
         await self._async_control()
 
     async def _async_average_changed(self) -> None:
@@ -845,6 +877,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                     ATTR_AWAY_AT: None if away_at is None or self._entry.runtime_data.away else away_at.isoformat(),
                     ATTR_AWAY_WAITS: self._room_owners.waits_for_room and not self._entry.runtime_data.away,
                     ATTR_OWNERS_LEFT_AT: None if left_at is None or self._entry.runtime_data.away else left_at.isoformat(),
+                    ATTR_OVERRIDE_REMINDER_AT: self._reminder.next_at.isoformat()
+                    if self._reminder is not None and self._reminder.next_at
+                    else None,
                 }
             )
         if self._presence:
@@ -904,12 +939,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
         The period's fan level is used for the A/C also while Override is on.
         While the room is away, its away temperature stands in for the period
-        in effect, until Away is turned off.
+        in effect, until Away is turned off; not while Override is on.
         """
         _source, schedule = self._schedule_source()
         try:
             now = dt_util.now()
-            if self._entry.runtime_data.away:
+            if self._entry.runtime_data.away_in_effect:
                 mode_id, until = away_mode(self._entry.options, schedule), None
                 if mode_id not in schedule["modes"]:  # Away can't be removed; be safe
                     schedule = {**schedule, "modes": default_schedule()["modes"]}
@@ -925,8 +960,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         mode = schedule["modes"].get(mode_id) or {"name": mode_id, "temp": None, "color": None}
         self._fan_level = mode.get("fan")
         self._light = mode.get("light")
-        # Also while Override is on: the period in effect decides.
-        self._presence_reacts = mode.get("temp") is not None and reacts_to_presence(mode, mode_id)
+        # A target set by hand is never lowered for an empty room.
+        self._presence_reacts = (
+            not self._entry.runtime_data.override
+            and mode.get("temp") is not None
+            and reacts_to_presence(mode, mode_id)
+        )
         # A period starts when the time passes the end of the previous one (not
         # at start-up). Saving a schedule that changes the current period's
         # settings starts it again too (see api.py).
@@ -1325,7 +1364,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 self._take_over_ac(ac_state)
             elif (
                 self._ac
-                and self._entry.runtime_data.away
+                and self._entry.runtime_data.away_in_effect
                 and not self._ac_owned
                 and self._ac_may_be_taken_over(ac_state)
             ):

@@ -80,6 +80,11 @@ from .const import (
     CONF_SENSOR_TIMEOUT,
     DEFAULT_SENSOR_STALE_ACTION,
     DEFAULT_SENSOR_TIMEOUT,
+    CONF_OVERRIDE_REMINDER,
+    CONF_OVERRIDE_REMINDER_ADMINS,
+    DEFAULT_OVERRIDE_REMINDER,
+    MAX_OVERRIDE_REMINDER,
+    MIN_OVERRIDE_REMINDER,
     MAX_SENSOR_TIMEOUT,
     MIN_SENSOR_TIMEOUT,
     SENSOR_STALE_ACTIONS,
@@ -303,7 +308,7 @@ def _rebind(
     if entry.state is not ConfigEntryState.LOADED:
         return
     now = dt_util.now()
-    away = entry.runtime_data.away
+    away = entry.runtime_data.away_in_effect
     try:
         old_schedule, new_schedule = schedule_for(old_options, old_hub), schedule_for(new_options, new_hub)
         # While the room is away, its away temperature is in effect.
@@ -586,6 +591,8 @@ class ThermostatStateView(_ThermostatView):
             CONF_AC_STARTUP_DELAY: options.get(CONF_AC_STARTUP_DELAY, DEFAULT_AC_STARTUP_DELAY),
             CONF_SENSOR_TIMEOUT: options.get(CONF_SENSOR_TIMEOUT, DEFAULT_SENSOR_TIMEOUT),
             CONF_SENSOR_STALE_ACTION: options.get(CONF_SENSOR_STALE_ACTION, DEFAULT_SENSOR_STALE_ACTION),
+            CONF_OVERRIDE_REMINDER: options.get(CONF_OVERRIDE_REMINDER, DEFAULT_OVERRIDE_REMINDER),
+            CONF_OVERRIDE_REMINDER_ADMINS: options.get(CONF_OVERRIDE_REMINDER_ADMINS, True),
         }
         return self.json(
             {
@@ -769,10 +776,11 @@ class SettingsView(_ThermostatView):
                     if not matches_device_class(state, "temperature"):
                         raise _BadRequest(f"{value} is not a temperature sensor")
                     options[key] = value
-            if CONF_OUTDOOR_AVERAGE in body:
-                if not isinstance(body[CONF_OUTDOOR_AVERAGE], bool):
-                    raise _BadRequest(f"'{CONF_OUTDOOR_AVERAGE}' must be true or false")
-                options[CONF_OUTDOOR_AVERAGE] = body[CONF_OUTDOOR_AVERAGE]
+            for key in (CONF_OUTDOOR_AVERAGE, CONF_OVERRIDE_REMINDER_ADMINS):
+                if key in body:
+                    if not isinstance(body[key], bool):
+                        raise _BadRequest(f"'{key}' must be true or false")
+                    options[key] = body[key]
             if CONF_OUTDOOR_AVERAGE_DAYS in body:
                 value = body[CONF_OUTDOOR_AVERAGE_DAYS]
                 if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value):
@@ -796,6 +804,7 @@ class SettingsView(_ThermostatView):
                 (CONF_AC_COMMAND_DELAY, MIN_AC_COMMAND_DELAY, MAX_AC_COMMAND_DELAY, "seconds"),
                 (CONF_AC_STARTUP_DELAY, MIN_AC_STARTUP_DELAY, MAX_AC_STARTUP_DELAY, "minutes"),
                 (CONF_SENSOR_TIMEOUT, MIN_SENSOR_TIMEOUT, MAX_SENSOR_TIMEOUT, "hours"),
+                (CONF_OVERRIDE_REMINDER, MIN_OVERRIDE_REMINDER, MAX_OVERRIDE_REMINDER, "minutes"),
             ):
                 if key in body:
                     value = body[key]

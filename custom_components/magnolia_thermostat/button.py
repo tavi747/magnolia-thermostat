@@ -39,10 +39,10 @@ class ApplyScheduleButton(ButtonEntity):
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
 
     async def async_press(self) -> None:
-        # Back on schedule: the room is no longer away either.
-        async_set_away(self.hass, self._entry, False, AWAY_SOURCE_MANUAL)
         runtime = self._entry.runtime_data
         runtime.override = False
+        # Back on schedule: the room is no longer away either.
+        async_set_away(self.hass, self._entry, False, AWAY_SOURCE_MANUAL)
         runtime.apply_period = True
         # The Override switch follows; the thermostat re-evaluates at once.
         async_dispatcher_send(self.hass, signal_state(self._entry.entry_id))
