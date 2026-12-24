@@ -60,6 +60,12 @@ test("the card's Away button says that it waits for the room to be empty", () =>
   await show(states({}));
   assert.match(await away.getAttribute("title"), /Select to turn Away on/);
   assert.equal(await waits(), false);
+  // Override comes first: Away has no effect meanwhile, and the card shows Override.
+  const manual = states({ override:true, away:true, temperature:23 });
+  manual["switch.office_away"].state = "on";
+  await show(manual);
+  assert.match(await away.getAttribute("title"), /Override comes first/);
+  assert.equal(await page.locator("magnolia-thermostat-card").locator(".set .tl").innerText(), "Override");
 }));
 
 for (const presence of [true, false]) {

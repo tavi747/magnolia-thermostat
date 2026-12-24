@@ -1191,7 +1191,9 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
         awayOn ? "mdi:home-export-outline"
           : waiting ? "mdi:home-clock-outline" : owners.allAway ? "mdi:home-alert-outline" : "mdi:home-account");
       const atText = timed ? awayAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
-      el.away.title = awayOn
+      el.away.title = hasOverride && overrideOn
+        ? `Away: ${awayOn ? "on" : "off"}. Override comes first: Away has no effect until Override is off`
+        : awayOn
         ? (sa.away_source === "presence" ? "Away: on, since all room owners left. Select to turn it off and resume the schedule" : "Away: on. Select when you are back, to resume the schedule")
         : timed ? `All room owners are away: Away turns on at ${atText}. Select to turn it on now`
         : waiting ? "All room owners are away: Away turns on once the presence sensor sees that the room is empty. Select to turn it on now"

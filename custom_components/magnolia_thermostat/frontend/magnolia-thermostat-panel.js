@@ -2824,7 +2824,7 @@ function statusHtml(t){
   const back = owners.length && t.options.home_on_return !== false ? "a room owner is back" : "you turn Away off";
   const dot = `<i class="sdot" style="background:${esc(a.schedule_color || "var(--text2)")}"></i>`;
   const info = ov
-    ? "Controlled by hand. Turn Override off to return to the schedule."
+    ? away ? "Controlled by hand. The room is away: turn Override off to use the away temperature." : "Controlled by hand. Turn Override off to return to the schedule."
     : away
     ? `${dot}Away: <b>${esc(a.schedule_mode || "Away")}</b> until ${back}.`
     : `${dot}${src}: <b>${esc(a.schedule_mode || "—")}</b>${a.next_switch ? " until " + esc(fmtNext(a.next_switch)) : ""}.`;
@@ -2854,9 +2854,9 @@ function statusHtml(t){
       ${modes.map(m => `<button data-act="mode" data-mode="${m}" aria-pressed="${mode === m}" ${lock}>${svg(P[{ auto:"auto", heat:"heat", cool:"snow", off:"power" }[m]])}${MODE_LABEL[m]}</button>`).join("")}</div>
     <hr class="sdiv">
     ${showAway ? `<div class="trow">
-      <button class="tgl away" data-act="away" role="switch" aria-checked="${away}" title="${away ? "Turn off when someone is back, to resume the schedule" : "Turn on when nobody is in the room, to use the Away temperature until you turn it off"}"><span class="knob" aria-hidden="true"></span>
+      <button class="tgl away" data-act="away" role="switch" aria-checked="${away}" title="${ov ? "Manual override comes first: Away has no effect until Override is off" : away ? "Turn off when someone is back, to resume the schedule" : "Turn on when nobody is in the room, to use the Away temperature until you turn it off"}"><span class="knob" aria-hidden="true"></span>
         <span class="ttxt"><b>Away mode</b><small${ownersTip ? ` title="${esc(ownersTip)}"` : ""}>${esc(ownersText || (away ? "On" : "Off"))}</small></span></button>
-      ${away ? `<span class="tstate">Active</span>` : ""}</div>` : ""}
+      ${away ? `<span class="tstate">${ov ? "After override" : "Active"}</span>` : ""}</div>` : ""}
     <div class="trow">
       <button class="tgl" data-act="override" role="switch" aria-checked="${ov}" ${ovEnt ? "" : "disabled"}><span class="knob" aria-hidden="true"></span>
         <span class="ttxt"><b>Manual override</b><small>${ov ? "Enabled" : "Disabled"}</small></span></button>
@@ -3279,7 +3279,7 @@ const HELP = {
     <p class="hint">From ${PARAMS.trv_offset.min} to +${PARAMS.trv_offset.max} °C, in steps of ${PARAMS.trv_offset.step}. Now: ${f1(v.trvOff)} °C.</p>` },
   presence_setback: { title:"Lower temperature when the room is empty", body: v => `
     <p>With a <b>presence sensor</b> on the Inputs tab, the room can save energy while nobody is in it. Once the sensor has seen nobody for the <i>room empty</i> time, the heating target is <b>lowered</b> by this much, and the A/C&rsquo;s cooling target <b>raised</b> by as much. When someone is detected again, the target goes back, at once or after the <i>someone back</i> time.</p>
-    <p>Only in the periods whose temperature has <b>React to room presence</b> checked, in Settings. A presence sensor may miss someone asleep or sitting still, so leave it unchecked for temperatures like <b>Sleep</b>: the room then never drops below the temperature you set.</p>
+    <p>Only in the periods whose temperature has <b>React to room presence</b> checked, in Settings. A presence sensor may miss someone asleep or sitting still, so leave it unchecked for temperatures like <b>Sleep</b>: the room then never drops below the temperature you set. While <b>Manual override</b> is on, the target you set is never lowered.</p>
     <ul><li><b>0</b>: never lower the target.</li><li><b>1 – 3 °C</b>: suits most rooms; the room warms up again quickly.</li><li>Up to ${PARAMS.presence_setback.max} °C.</li></ul>
     ${tip("An unavailable or unknown presence sensor counts as someone being there: the target is not lowered.")}
     <p class="hint">From ${PARAMS.presence_setback.min} to ${PARAMS.presence_setback.max} °C, in steps of ${PARAMS.presence_setback.step}. Now: ${f1(v.setback)} °C, so a target of ${f1(v.target)} °C becomes ${f1(v.target - v.setback)} °C.</p>` },
@@ -3588,6 +3588,7 @@ function updateDraftUi(){
         : !has ? "" : back && resume ? `Someone is back: the target is lowered by <b>${fmtT(back)} °C</b> until ${esc(resume.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }))}.`
         : back ? `The room is empty: the target is lowered by <b>${fmtT(back)} °C</b> now.`
         : at ? `The room is empty: the target is lowered at ${esc(at.toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }))}.`
+        : a.override === true ? "Not now: Manual override is on, so the target you set is kept."
         : a.presence_reacts === false ? "Not now: the temperature in effect doesn't react to room presence (Settings)." : "Only in the periods whose temperature reacts to room presence (Settings).";
     }
     const dh = $("#h-presence_delay"); if (dh) dh.innerHTML = errs.presence_delay ? `<span class="bad">${esc(errs.presence_delay)}</span>` : "";

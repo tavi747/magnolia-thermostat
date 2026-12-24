@@ -21,6 +21,8 @@ hysteresis" blueprint:
   temperature (the schedule's Away one unless another is chosen) stands in for
   the period in effect, until it is turned off. The room's owners, when it has
   some, turn Away on and off as they leave and come home.
+* Override comes before both Away and room presence: while it is on, the target
+  and mode set by hand are what the devices get, however empty the room is.
 
 A room may also have an A/C (a climate entity), which can heat and cool, and
 radiator valves (TRVs, climate entities). Each device (underfloor relay, A/C
@@ -904,12 +906,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
 
         The period's fan level is used for the A/C also while Override is on.
         While the room is away, its away temperature stands in for the period
-        in effect, until Away is turned off.
+        in effect, until Away is turned off; not while Override is on.
         """
         _source, schedule = self._schedule_source()
         try:
             now = dt_util.now()
-            if self._entry.runtime_data.away:
+            if self._entry.runtime_data.away_in_effect:
                 mode_id, until = away_mode(self._entry.options, schedule), None
                 if mode_id not in schedule["modes"]:  # Away can't be removed; be safe
                     schedule = {**schedule, "modes": default_schedule()["modes"]}
@@ -925,8 +927,12 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         mode = schedule["modes"].get(mode_id) or {"name": mode_id, "temp": None, "color": None}
         self._fan_level = mode.get("fan")
         self._light = mode.get("light")
-        # Also while Override is on: the period in effect decides.
-        self._presence_reacts = mode.get("temp") is not None and reacts_to_presence(mode, mode_id)
+        # A target set by hand is never lowered for an empty room.
+        self._presence_reacts = (
+            not self._entry.runtime_data.override
+            and mode.get("temp") is not None
+            and reacts_to_presence(mode, mode_id)
+        )
         # A period starts when the time passes the end of the previous one (not
         # at start-up). Saving a schedule that changes the current period's
         # settings starts it again too (see api.py).
@@ -1325,7 +1331,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
                 self._take_over_ac(ac_state)
             elif (
                 self._ac
-                and self._entry.runtime_data.away
+                and self._entry.runtime_data.away_in_effect
                 and not self._ac_owned
                 and self._ac_may_be_taken_over(ac_state)
             ):

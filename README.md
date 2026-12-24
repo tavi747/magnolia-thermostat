@@ -226,7 +226,7 @@ The **Manage day profiles** tab lists the day profiles. Edit each one like a day
 
 Every thermostat follows the schedule: at each switch time it takes that period's temperature (and its A/C fan speed), and an **Off** period turns it off. While Override is on, the A/C still uses the fan speed of the current period. A thermostat with **Custom schedule** turned on (on its page, on the **Weekly Schedule** tab) follows its own week and overrides instead, edited the same way. While Custom schedule is off, the thermostat's **Override Calendar** tab is greyed out: it follows the global override calendar in **Settings**. Its own week and overrides stay saved, but are not used until Custom schedule is turned on again. A custom schedule holds only the schedule: temperatures and day profiles are shared, and come from **Settings**. On a thermostat the temperatures are shown but not edited, with a link to **Settings**; a temperature made with **New temperature…** in a period's menu, or a day saved as a profile, is saved to **Settings** right away. Deleting a temperature in **Settings** turns its periods Off, in custom schedules too. Custom schedules from older versions keep working: their own temperatures and profiles are moved to **Settings** once. One that matches a temperature or profile already there is merged with it; any other is added, with the room's name when its name is taken (for example *Active (Bedroom)* for a different Active temperature), so each room keeps doing what it did. When a saved schedule change alters the period that is active now (its temperature, target, fan or panel light), each thermostat following that schedule applies it at once as if the period had just started, so the A/C gets the new setpoint, fan and light; Override is left as it is.
 
-While a thermostat follows its schedule, its target temperature and mode cannot be changed by hand. Turn on its **Override** switch (on its page, on the dashboard card, or the `switch.<name>_override` entity) to control it by hand; the schedule is ignored until you turn Override off again, and then it applies at once.
+While a thermostat follows its schedule, its target temperature and mode cannot be changed by hand. Turn on its **Override** switch (on its page, on the dashboard card, or the `switch.<name>_override` entity) to control it by hand; the schedule, [Away](#away) and the [empty room](#empty-room) lowering are ignored until you turn Override off again, and then they apply at once.
 
 ### Away
 
@@ -234,7 +234,7 @@ Each thermostat has an **Away** switch (`switch.<name>_away`, the house button o
 
 For example, Bedroom North is Active from 08:00 to 22:30. Its occupant leaves at 11:30 and presses Away: the room goes to 15 °C at once. Back at 16:00, they press Away again and the room returns to Active.
 
-- Turning Away **on** also turns Override off, so a room left on manual control doesn't keep heating for nobody. You can still turn Override on meanwhile.
+- **Override comes first.** While Override is on, the target and mode you set by hand stay, whether Away is turned on by you, an automation or the room owners. Away is remembered and takes effect once you turn Override off, if it is still on then.
 - Turning Away **off** returns the thermostat to its schedule at once: it applies the period in effect now as if it had just started, so the A/C gets that period's setpoint, fan and light. **Apply schedule** turns Away off too.
 - Away is remembered across restarts. The climate entity's `away_source` attribute tells who set it last (`manual` for the switch, the card and automations, `presence` for the room owners) and `away_since` when.
 
@@ -244,10 +244,10 @@ A room with a **presence sensor** can save energy while nobody is in it. Once th
 
 It happens only in the periods whose temperature has **React to room presence** checked, on its card under **Settings → Temperatures** (shown once a thermostat has a presence sensor). A presence sensor may miss someone asleep or sitting still, so leave it unchecked for a temperature like **Sleep**: the room then never goes below the temperature you set. New temperatures react; in schedules saved before this setting existed, **Sleep** and **Away** don't and the others do. **Off** never does.
 
-- The thermostat still shows the target you set: the lowering is in the climate entity's `presence_setback` attribute (°C, 0 while not lowered), with `presence_reacts` (whether the period in effect reacts) `presence_setback_at` (while the room is empty and the delay runs, when the target drops) and `presence_resume_at` (while someone is back and **Someone back for** runs, when the target goes back).
+- The thermostat still shows the target you set: the lowering is in the climate entity's `presence_setback` attribute (°C, 0 while not lowered), with `presence_reacts` (whether the period in effect reacts; false while Override is on) `presence_setback_at` (while the room is empty and the delay runs, when the target drops) and `presence_resume_at` (while someone is back and **Someone back for** runs, when the target goes back).
 - A presence sensor that is unavailable or unknown counts as someone being there.
 - A Home Assistant restart doesn't start the delays over: while the sensor shows what it showed before, a lowered target stays lowered and a countdown carries on (the climate entity keeps `presence_state` and `presence_since` for that). If the sensor changed meanwhile, the delay counts from the restart. While the sensor is still unavailable or unknown after the start, the room goes on as the sensor showed before the restart, for up to 30 minutes.
-- It applies while Override is on too, and while the room is Away, in both cases following the temperature of the period in effect or the away temperature.
+- It never applies while Override is on: the target you set by hand is kept. It applies while the room is Away if the away temperature reacts to room presence.
 
 #### Room owners
 

@@ -61,7 +61,7 @@ async def async_setup_entry(
 
 
 class OverrideSwitch(SwitchEntity):
-    """On: the thermostat is controlled by hand. Off: it follows its schedule."""
+    """On: the thermostat is controlled by hand, whatever Away and room presence say. Off: it follows its schedule."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -92,7 +92,10 @@ class OverrideSwitch(SwitchEntity):
         await self._async_set(False)
 
     async def _async_set(self, value: bool) -> None:
-        self._entry.runtime_data.override = value
+        runtime = self._entry.runtime_data
+        if runtime.override and not value and runtime.away:
+            runtime.apply_period = True  # Away, on meanwhile, takes effect now
+        runtime.override = value
         self.async_write_ha_state()
         # The thermostat re-evaluates: back on schedule at once when turned off.
         async_dispatcher_send(self.hass, signal_settings(self._entry.entry_id))
@@ -141,7 +144,8 @@ class DeviceSwitch(SwitchEntity):
 class AwaySwitch(SwitchEntity):
     """On: nobody is in the room, and the thermostat uses the Away temperature.
 
-    Off: it follows its schedule again. Automations can drive it, for example
+    Off: it follows its schedule again. While Override is on, it changes
+    nothing until Override is turned off. Automations can drive it, for example
     from the occupant's person entity. Who set it last and when are kept on the
     climate entity (away_source, away_since), which restores them.
     """

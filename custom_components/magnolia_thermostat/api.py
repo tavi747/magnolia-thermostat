@@ -303,7 +303,7 @@ def _rebind(
     if entry.state is not ConfigEntryState.LOADED:
         return
     now = dt_util.now()
-    away = entry.runtime_data.away
+    away = entry.runtime_data.away_in_effect
     try:
         old_schedule, new_schedule = schedule_for(old_options, old_hub), schedule_for(new_options, new_hub)
         # While the room is away, its away temperature is in effect.
