@@ -864,6 +864,8 @@ const AC_DELAY = { min:0, max:20, def:10 };
 const AC_STARTUP = { min:0, max:5, def:2 };
 // A room sensor that reports nothing for this many hours has stopped working (0: never).
 const SENSOR_QUIET = { min:0, max:48, def:6 };
+// Reminders that a room is still on Override while its owners are away: minutes between them.
+const OV_REMIND = { min:0, max:1440, def:60 };
 const TARGET = { min:5, max:35, step:0.1 };
 
 function mount(host, root){
@@ -1181,6 +1183,7 @@ function newSettingsDraft(){
   const s = settings();
   return { master: s.default_master_entity || "", coolMaster: s.cool_master_entity || "", outdoor: s.outdoor_entity || "", outdoorFallback: s.outdoor_fallback_entity || "", season: s.season || "heat", ac_heat_below: s.ac_heat_below ?? 20, ac_cool_above: s.ac_cool_above ?? 18, outdoor_average: !!s.outdoor_average, outdoor_average_days: s.outdoor_average_days ?? OUT_AVG.def, ac_command_delay: s.ac_command_delay ?? AC_DELAY.def, ac_startup_delay: s.ac_startup_delay ?? AC_STARTUP.def,
     sensor_timeout: s.sensor_timeout ?? SENSOR_QUIET.def, sensor_stale_action: s.sensor_stale_action || "stop",
+    override_reminder: s.override_reminder ?? OV_REMIND.def, override_reminder_admins: s.override_reminder_admins !== false,
     schedule: s.schedule ? clone(s.schedule) : null, replacements:{}, copyOverrides:false };
 }
 // Errors by field: master, coolMaster, outdoor, outdoorFallback, ac_heat_below, ac_cool_above, outdoor_average_days, ac_command_delay, ac_startup_delay, sensor_timeout.
@@ -1195,6 +1198,7 @@ function settingsErrors(d){
   { const v = num(d.ac_command_delay); if (v === null || !Number.isInteger(v) || v < AC_DELAY.min || v > AC_DELAY.max) e.ac_command_delay = `A whole number from ${AC_DELAY.min} to ${AC_DELAY.max}.`; }
   { const v = num(d.ac_startup_delay); if (v === null || !Number.isInteger(v) || v < AC_STARTUP.min || v > AC_STARTUP.max) e.ac_startup_delay = `A whole number from ${AC_STARTUP.min} to ${AC_STARTUP.max}.`; }
   { const v = num(d.sensor_timeout); if (v === null || !Number.isInteger(v) || v < SENSOR_QUIET.min || v > SENSOR_QUIET.max) e.sensor_timeout = `A whole number of hours from ${SENSOR_QUIET.min} to ${SENSOR_QUIET.max}.`; }
+  { const v = num(d.override_reminder); if (v === null || !Number.isInteger(v) || v < OV_REMIND.min || v > OV_REMIND.max) e.override_reminder = `A whole number of minutes from ${OV_REMIND.min} to ${OV_REMIND.max}.`; }
   return e;
 }
 const settingsError = d => Object.keys(settingsErrors(d)).length > 0;
@@ -1212,6 +1216,8 @@ function settingsChanges(d){
   { const x = num(d.ac_startup_delay); if (x !== null && x !== num(s.ac_startup_delay ?? AC_STARTUP.def)) out.ac_startup_delay = x; }
   { const x = num(d.sensor_timeout); if (x !== null && x !== num(s.sensor_timeout ?? SENSOR_QUIET.def)) out.sensor_timeout = x; }
   if (d.sensor_stale_action !== (s.sensor_stale_action || "stop")) out.sensor_stale_action = d.sensor_stale_action;
+  { const x = num(d.override_reminder); if (x !== null && x !== num(s.override_reminder ?? OV_REMIND.def)) out.override_reminder = x; }
+  if (d.override_reminder_admins !== (s.override_reminder_admins !== false)) out.override_reminder_admins = d.override_reminder_admins;
   if (d.schedule && canon(d.schedule) !== canon(settings().schedule)) {
     out.schedule = d.schedule;
     // Which profile replaces each deleted one, for the custom schedules' overrides.
@@ -2688,6 +2694,13 @@ function renderSettings(head, body, backBtn){
         <div class="seg" role="group" aria-labelledby="s-stale-label">${[["stop", "Stop heating and cooling", P.power], ["notify", "Only notify me", P.info]].map(([v, l, ic]) =>
         `<button type="button" data-act="s-stale" data-mode="${v}" aria-pressed="${d.sensor_stale_action === v}">${svg(ic)}${l}</button>`).join("")}</div></div>
       <p class="hint" id="sh-sensor_timeout"></p></li></ul>`;
+  panels.general += `<div class="sechead"><h3>Manual override</h3><span class="rsub">while the room owners are away</span></div><ul class="rows" role="list">
+    <li class="row" id="s-remind-row">${rowHead("info", "Reminder", "override_reminder")}
+      <div class="field"><label class="l" for="s-remind">Notify every (minutes, ${OV_REMIND.min}–${OV_REMIND.max}; 0 = never)</label>
+          ${spin(`<input class="in" id="s-remind" type="number" inputmode="numeric" step="1" min="${OV_REMIND.min}" max="${OV_REMIND.max}" data-bind="s.num" data-key="override_reminder" value="${esc(d.override_reminder)}">`, "Minutes between reminders")}</div>
+      <label class="cbrow" for="s-remind-admins" style="margin-top:12px"><input type="checkbox" id="s-remind-admins" data-bind="s.remindadmins" ${d.override_reminder_admins ? "checked" : ""}>
+        <span class="rtxt"><span class="rname">Also notify administrators</span><span class="rsub">Every Home Assistant administrator with the companion app, not only the room owners.</span></span></label>
+      <p class="hint" id="sh-override_reminder"></p></li></ul>`;
   // A/C: the outdoor limits, and how commands are sent.
   panels.ac = `<div class="sechead"><h3>Outdoor limits</h3><span class="rsub">how Auto picks heating or cooling</span></div><ul class="rows" role="list">
     <li class="row">${rowHead("heat", "A/C heats when outside is below", "outdoor_limits", { cls:"heat" })}
@@ -2749,6 +2762,12 @@ function updateSettingsUi(){
       : off ? "No limit: the last reading is used however old it is."
       : d.sensor_stale_action === "notify" ? "You get a notification; the last reading is still used."
       : "You get a notification, and the underfloor heating and the A/C stay off until the sensor reports again."; }
+  { const off = num(d.override_reminder) === 0, bad = errs.override_reminder, x = $("#sh-override_reminder");
+    $("#s-remind")?.setAttribute("aria-invalid", bad ? "true" : "false");
+    const cb = $("#s-remind-admins"); if (cb) cb.disabled = off;
+    if (x) x.innerHTML = bad ? `<span class="bad">${esc(bad)}</span>`
+      : off ? "Off: nobody is told that a room is still on Manual override."
+      : "Until Manual override is off or a room owner is back."; }
   // The average needs an outdoor sensor; its days need "Use average temperature".
   { const sensor = !!(o || d.outdoorFallback.trim()), on = sensor && d.outdoor_average;
     const cb = $("#s-avg"); if (cb) cb.disabled = !sensor;
@@ -2769,7 +2788,7 @@ function updateSettingsUi(){
   for (const id of ["general", "ac"]) { const tb = $("#tab-" + id); if (tb) tb.dataset.err = Object.keys(errs).some(k => SET_AC_FIELDS.includes(k) === (id === "ac")) ? "1" : "0"; }
   syncSpins();
   const sr = $("#saveRoot"); if (!sr) return;
-  const names = { schedule:"schedule", profile_replacements:null, copy_overrides:"copy overrides to all rooms", default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", outdoor_average:"average temperature", outdoor_average_days:"days to record", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart", sensor_timeout:"room sensor time limit", sensor_stale_action:"what happens after it" };
+  const names = { schedule:"schedule", profile_replacements:null, copy_overrides:"copy overrides to all rooms", default_master_entity:"master heat switch", cool_master_entity:"master cool switch", season:"season", outdoor_entity:"outdoor sensor", outdoor_fallback_entity:"fallback outdoor sensor", ac_heat_below:"heating limit", ac_cool_above:"cooling limit", outdoor_average:"average temperature", outdoor_average_days:"days to record", ac_command_delay:"pause between A/C commands", ac_startup_delay:"wait after a restart", sensor_timeout:"room sensor time limit", sensor_stale_action:"what happens after it", override_reminder:"override reminder", override_reminder_admins:"who is reminded" };
   const what = Object.keys(settingsChanges(d)).map(k => names[k]).filter(Boolean);
   setSaveBar(sr, what.length ? `<div class="savebar"><span>${err ? "Fix the highlighted field" : "Unsaved changes: " + what.join(", ")}</span>
       <button class="btn ghost" data-act="discard-settings">Discard</button><button class="btn primary" data-act="save-settings" ${err || S.busy ? "disabled" : ""}>${S.busy ? "Saving…" : "Save"}</button></div>` : "");
@@ -2956,6 +2975,7 @@ function helpVals(){
     minrun: pick(o.ac_min_run, PARAMS.ac_min_run.def), setback: pick(o.presence_setback, PARAMS.presence_setback.def), emptyFor: pick(o.presence_delay, PARAMS.presence_delay.def), backFor: pick(o.presence_return_delay, PARAMS.presence_return_delay.def), trvOff: pick(o.trv_offset, PARAMS.trv_offset.def), ifStart: pick(o.ifeel_start, PARAMS.ifeel_start.def), ifReduce: pick(o.ifeel_reduce, PARAMS.ifeel_reduce.def), ifStop: pick(o.ifeel_stop, PARAMS.ifeel_stop.def), away: pick(o.away_delay, 10), awayOn: o.away_on_leave !== false,
     avgDays: pick(s.outdoor_average_days ?? settings().outdoor_average_days, OUT_AVG.def), heatBelow: pick(s.ac_heat_below ?? settings().ac_heat_below, 20), coolAbove: pick(s.ac_cool_above ?? settings().ac_cool_above, 18),
     cmdDelay: pick(s.ac_command_delay ?? settings().ac_command_delay, AC_DELAY.def), startup: pick(s.ac_startup_delay ?? settings().ac_startup_delay, AC_STARTUP.def),
+    remind: pick(s.override_reminder ?? settings().override_reminder, OV_REMIND.def),
     quiet: pick(s.sensor_timeout ?? settings().sensor_timeout, SENSOR_QUIET.def),
   };
 }
@@ -3499,6 +3519,14 @@ const HELP = {
       <li>You get a notification in Home Assistant either way. It goes away once the sensor reports.</li></ul>
     ${tip("Many battery sensors report only when the temperature changes, and combined sensors (a min/max or a group helper) only when one of theirs does. In a steady room that can take hours: a limit that is too short stops the heating while nothing is wrong.", true)}
     <p>0 turns the limit off.</p>`; } },
+  override_reminder: { title:"Manual override reminder", body: v => `
+    <p>Manual override comes before Away, so a room left on it keeps the temperature you set after everyone has left. While <b>all room owners are away</b> and Manual override is on, the room owners get a notification on their phones, ${v.remind ? `again every <b>${f1(v.remind)} min</b>` : "again and again (<b>off now</b>)"}.</p>
+    <ul><li>The first one comes after the room&rsquo;s own away delay (<b>Room owners</b> on its General tab).</li>
+      <li>They stop, and the notification goes away, once Manual override is off or a room owner is back.</li>
+      <li>The Home Assistant administrators get them too, unless you untick it.</li>
+      <li>A room with no room owners has no reminders.</li></ul>
+    ${tip("Phones need the Home Assistant companion app, signed in as that person. If none has it, the notification appears in Home Assistant instead.")}
+    <p>0 turns the reminders off.</p>` },
   outdoor_fallback: { title:"Weather service temperature", body: () => `
     <p>A second outdoor temperature, used only while the outdoor sensor above has <b>no reading</b>: its battery is flat, it's out of range, or its integration is still loading after a restart.</p>
     ${fig(timelineSvg([
@@ -4143,6 +4171,7 @@ function bind(el){
     case "s.outdoor": if (S.sdraft) { S.sdraft.outdoor = v; updateSettingsUi(); } break;
     case "s.outdoorfb": if (S.sdraft) { S.sdraft.outdoorFallback = v; updateSettingsUi(); } break;
     case "s.num": if (S.sdraft) { S.sdraft[key] = v; updateSettingsUi(); } break;
+    case "s.remindadmins": if (S.sdraft) { S.sdraft.override_reminder_admins = el.checked; updateSettingsUi(); } break;
     case "s.avg": if (S.sdraft) { S.sdraft.outdoor_average = el.checked; updateSettingsUi(); } break;
     case "n.name": if (n) { n.name = v; updateNewUi(); } break;
     case "n.area": if (n) { n.area_id = v; updateNewUi(); } break;

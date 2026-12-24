@@ -71,6 +71,32 @@ test("the time limit and what happens after it are saved", async () => {
   } finally { await browser.close(); }
 });
 
+test("the override reminder and who gets it are saved", async () => {
+  const { browser, page, errors, root } = await open();
+  try {
+    await root.locator("#settingsBtn").click();
+    const every = root.locator("#s-remind"), admins = root.locator("#s-remind-admins"), hint = root.locator("#sh-override_reminder"), save = root.locator('[data-act="save-settings"]');
+    await every.waitFor();
+    assert.equal(await every.inputValue(), "60");
+    assert.equal(await admins.isChecked(), true);
+    await shot(root.locator("#s-remind-row"), "override-reminder");
+    await every.fill("1441");
+    assert.match(await hint.innerText(), /from 0 to 1440/);
+    assert.equal(await save.isDisabled(), true);
+    await every.fill("0");
+    assert.match(await hint.innerText(), /^Off/);
+    assert.equal(await admins.isDisabled(), true);
+    await every.fill("30");
+    await admins.uncheck();
+    await save.click();
+    await page.waitForFunction(() => window.__patches.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.__patches[0]), { override_reminder:30, override_reminder_admins:false });
+    await root.locator('[data-help="override_reminder"]').click();
+    assert.match(await root.locator('[role="dialog"]').innerText(), /companion app/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("its help opens", async () => {
   const { browser, errors, root } = await open();
   try {

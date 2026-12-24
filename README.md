@@ -189,6 +189,15 @@ Either way there is a notification in Home Assistant, which goes away once the s
 
 Many battery sensors report only when the temperature changes, and combined sensors (such as a *min/max* helper) only when one of theirs does, so in a steady room hours can pass without a report. Don't set the limit too short. A combined sensor also keeps reporting while only one of its sensors has stopped, so the limit doesn't notice that. After a Home Assistant restart the time starts again.
 
+### Reminder of a manual override
+
+A room left on **Override** keeps the temperature you set, also after everyone has left. While all of a room's [owners](#room-owners) are away and its Override is on, they get a notification on their phones, repeated until Override is off or one of them is back. The notification then goes away. Under **Manual override**, **General** sets two things for all thermostats:
+
+- **Notify every** (default 60 minutes, up to 1440; 0 means never). The first notification comes after the room's own away delay.
+- **Also notify administrators** (on by default): every active Home Assistant administrator, not only the room owners.
+
+The phones need the Home Assistant companion app, signed in as that person or used as one of their device trackers. When none of them has it, the notification appears in Home Assistant instead. The climate entity's `override_reminder_at` attribute holds the time of the next one.
+
 ### Heating and cooling allowed
 
 Whether heating, and cooling, may run at all is decided by the first of these that is set:
@@ -234,7 +243,7 @@ Each thermostat has an **Away** switch (`switch.<name>_away`, the house button o
 
 For example, Bedroom North is Active from 08:00 to 22:30. Its occupant leaves at 11:30 and presses Away: the room goes to 15 °C at once. Back at 16:00, they press Away again and the room returns to Active.
 
-- **Override comes first.** While Override is on, the target and mode you set by hand stay, whether Away is turned on by you, an automation or the room owners. Away is remembered and takes effect once you turn Override off, if it is still on then.
+- **Override comes first.** While Override is on, the target and mode you set by hand stay, whether Away is turned on by you, an automation or the room owners. Away is remembered and takes effect once you turn Override off, if it is still on then. Meanwhile the owners are [reminded](#reminder-of-a-manual-override).
 - Turning Away **off** returns the thermostat to its schedule at once: it applies the period in effect now as if it had just started, so the A/C gets that period's setpoint, fan and light. **Apply schedule** turns Away off too.
 - Away is remembered across restarts. The climate entity's `away_source` attribute tells who set it last (`manual` for the switch, the card and automations, `presence` for the room owners) and `away_since` when.
 

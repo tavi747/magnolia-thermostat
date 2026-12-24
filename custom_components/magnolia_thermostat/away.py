@@ -142,6 +142,10 @@ class RoomOwners:
         """The room owners who are at home now."""
         return [o for o in self._owners or () if (s := self._hass.states.get(o)) and s.state == STATE_HOME]
 
+    def all_away(self) -> bool | None:
+        """Whether the room has owners and all are away; None when nobody can tell."""
+        return self._count_all_away()
+
     def _count_all_away(self) -> bool | None:
         """Whether every owner is away; None when there is an owner nobody can tell."""
         if not self._owners:

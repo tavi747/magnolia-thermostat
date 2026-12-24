@@ -2,6 +2,8 @@
   "domain": "magnolia_thermostat",
   "name": "Magnolia Thermostat",
   "after_dependencies": [
+    "mobile_app",
+    "person",
     "recorder"
   ],
   "categories": [
