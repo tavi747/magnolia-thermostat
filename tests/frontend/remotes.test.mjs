@@ -162,6 +162,7 @@ it("learns a remote from start to end", {}, async ({ page, root, tab, calls, ste
   const keep = tab.locator("#rl-go");
   await tab.locator('[data-act="r-learn"]').click();
   assert.equal(await keep.isDisabled(), true);   // no mode and fan yet
+  assert.match(await tab.innerText(), /If the remote shows °F, set it to °C first/);
   await tab.locator("#rl-mode").selectOption("heat");
   await tab.locator("#rl-fan").selectOption("medium");
   await shot(page, "learn-1-prepare");

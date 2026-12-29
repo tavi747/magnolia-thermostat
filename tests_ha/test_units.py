@@ -208,18 +208,55 @@ async def test_an_ac_that_rounds_in_celsius_is_not_told_again(fahrenheit, hass, 
     """71 °F becomes 22 °C in the A/C, which Home Assistant shows as 72 °F."""
     set_ac(hass, "off", **FAHRENHEIT_AC)
     room = await quiet_room(hass, api, devices)
-    entity = hass.data["climate"].get_entity(ROOM)
     await by_hand(hass, room, target=(71 - 32) / 1.8)
     assert devices == [(AC, 71)]
     assert hass.states.get(AC).attributes["temperature"] == 72
-    for _ in range(4):
-        entity._ac_verify = {k: (v, at - timedelta(minutes=5), n) for k, (v, at, n) in entity._ac_verify.items()}
-        await evaluate(hass, ROOM)
+    await check_later(hass)
     assert devices == [(AC, 71)]
     assert "still reports" not in caplog.text
     # One degree is a change all the same, though the A/C seems to be there already.
     await by_hand(hass, room, target=(73 - 32) / 1.8)
     assert devices[1:] == [(AC, 73)]
+
+
+async def check_later(hass, times=6):
+    """The checks that follow a command, each after its 2 minutes."""
+    entity = hass.data["climate"].get_entity(ROOM)
+    for _ in range(times):
+        entity._ac_verify = {k: (v, at - timedelta(minutes=5), n) for k, (v, at, n) in entity._ac_verify.items()}
+        await evaluate(hass, ROOM)
+
+
+@pytest.mark.parametrize("target", range(18, 28))
+async def test_an_ac_that_rounds_in_fahrenheit_is_not_told_again(hass, api, devices, caplog, target):
+    """On a °C system: 22 °C becomes 72 °F in the A/C, which Home Assistant shows as 22.2 °C."""
+
+    async def set_temperature(call):
+        devices.append(call.data["temperature"])
+        shown, native = hass.states.get(AC), round(TemperatureConverter.convert(call.data["temperature"], C, F))
+        hass.states.async_set(AC, shown.state, {**shown.attributes, "temperature": display_temp(hass, native, F, 0.1)})
+
+    set_ac(hass, "off", **CELSIUS_AC)
+    room = await quiet_room(hass, api, devices)
+    hass.services.async_register("climate", "set_temperature", set_temperature)
+    await by_hand(hass, room, target=target)
+    await check_later(hass)
+    assert devices == [target]
+    assert "still reports" not in caplog.text
+
+
+@pytest.mark.parametrize(("step", "before"), [(0.5, 21.5), (0.1, 21.8)])
+async def test_a_small_change_that_got_lost_is_sent_again_in_celsius(hass, api, devices, step, before):
+    async def ignored(call):
+        devices.append(call.data["temperature"])
+
+    set_ac(hass, "off", **{**CELSIUS_AC, "target_temp_step": step, "temperature": before})
+    room = await quiet_room(hass, api, devices)
+    hass.services.async_register("climate", "set_temperature", ignored)
+    await by_hand(hass, room)
+    assert devices == [22]
+    await check_later(hass, 1)
+    assert devices == [22, 22]
 
 
 async def test_a_lost_setpoint_is_sent_again(fahrenheit, hass, api, devices):

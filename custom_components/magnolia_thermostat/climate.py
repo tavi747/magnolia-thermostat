@@ -336,8 +336,10 @@ _HEATING_MODES = (HVACMode.HEAT, HVACMode.AUTO)
 _COOLING_MODES = (HVACMode.COOL, HVACMode.AUTO)
 # A cloud A/C can take a while to report a new mode: don't send the same mode again sooner.
 AC_COMMAND_RETRY = timedelta(seconds=90)
-# How far from the setpoint it was sent a device may report on a Fahrenheit system (°F).
+# How far from the setpoint it was sent a device that works in the other unit may
+# report, in the system's unit: on a Fahrenheit system (°F), and on a Celsius one (°C).
 FAHRENHEIT_ROUNDING = 1.0
+CELSIUS_ROUNDING = 0.35
 
 
 class MagnoliaThermostat(RestoreClimate):
@@ -1547,7 +1549,7 @@ class MagnoliaThermostat(RestoreClimate):
         if sent == value:
             if pending is None or pending[0] != value:
                 return True
-            if self._took(key, reported, value):
+            if self._took(device, key, reported, value):
                 del verify[key]
                 return True
             if now - pending[1] < AC_VERIFY_AFTER - AC_VERIFY_SLACK:
@@ -1581,17 +1583,23 @@ class MagnoliaThermostat(RestoreClimate):
         """The setpoint step, in the system's unit, of a device that doesn't tell its own."""
         return 0.5 if is_celsius(self.hass) else 1.0
 
-    def _took(self, key: str, reported: Any, value: Any) -> bool:
+    def _took(self, device: str | None, key: str, reported: Any, value: Any) -> bool:
         """Whether a device reports what it was sent.
 
-        On a Fahrenheit system, a device that works in °C rounds the setpoint to
-        its own step, and Home Assistant rounds what it shows: up to 1 °F off.
+        A device that works in the other unit rounds the setpoint to its own step,
+        and Home Assistant rounds what it shows: up to 1 °F off on a Fahrenheit
+        system. On a Celsius one, half a °F: less than a step of 0.5 °C. A device
+        with finer steps than that has to report the exact value there.
         """
         if reported == value:
             return True
-        if key != ATTR_TEMPERATURE or reported is None or is_celsius(self.hass):
+        if key != ATTR_TEMPERATURE or reported is None:
             return False
-        return abs(reported - value) <= FAHRENHEIT_ROUNDING
+        if not is_celsius(self.hass):
+            return abs(reported - value) <= FAHRENHEIT_ROUNDING
+        state = self.hass.states.get(device) if device else None
+        step = as_number(state.attributes.get("target_temp_step")) if state else None
+        return (step is None or step >= 0.5) and abs(reported - value) <= CELSIUS_ROUNDING
 
     def _ac_reported(self) -> dict[str, Any]:
         """The A/C's attributes as it reports them now."""

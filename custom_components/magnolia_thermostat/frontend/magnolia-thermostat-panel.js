@@ -2153,7 +2153,7 @@ const ifr = (() => {
     const d = D(), f = R.form;
     if (!d.receivers.length) return empty("signal", "No infrared receiver", "Home Assistant has none yet. A Shelly IR Controller is one: turn on raw IR receiving in its settings.");
     return `<div class="card"><p class="leadp">You need the A/C&rsquo;s own remote. You don&rsquo;t need the A/C yet.</p>
-      <ul class="bul"><li>First you press temperature up 5 times, and enter the temperature the remote shows.</li><li>Then you do the same with <b>iFeel</b> (or <b>Follow me</b>, <b>I sense</b>) on. You can skip that.</li>
+      <ul class="bul"><li>If the remote shows °F, <b>set it to °C first</b>.</li><li>Then you press temperature up 5 times, and enter the temperature the remote shows.</li><li>After that you do the same with <b>iFeel</b> (or <b>Follow me</b>, <b>I sense</b>) on. You can skip that.</li>
         <li>You may leave this page and come back: learning goes on for up to 2 hours.</li></ul>
       ${field("rl-receiver", "IR receiver", select("rl-receiver", "r.l", "receiver", d.receivers.map(e => [e.entity_id, e.name]), f.receiver || d.receivers[0].entity_id), "You point the remote at this one.")}
       <div class="grid2">${optionField("mode", "Mode on the remote now", REMOTE_MODES, f.mode || "", "Choose")}${optionField("fan", "Fan speed on the remote now", REMOTE_FANS, f.fan || "", "Choose")}</div>

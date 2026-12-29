@@ -106,7 +106,7 @@ Turn iFeel on in the A/C with its remote first, then take the remote's batteries
 
 #### iFeel remotes
 
-**Settings → iFeel remotes** lists the remotes that the rooms can choose from. A Gree remote is built in. For another one, select **Learn a remote** and follow the steps: you press buttons on the A/C's own remote, pointed at an infrared receiver in Home Assistant, and enter what it shows. Nothing is sent to the A/C while learning, unless you try it at the end. You can leave the page and come back for up to 2 hours.
+**Settings → iFeel remotes** lists the remotes that the rooms can choose from. A Gree remote is built in. For another one, select **Learn a remote** and follow the steps: you press buttons on the A/C's own remote, pointed at an infrared receiver in Home Assistant, and enter what it shows. If the remote shows °F, set it to °C first. Nothing is sent to the A/C while learning, unless you try it at the end. You can leave the page and come back for up to 2 hours.
 
 <img src="docs/images/settings-remotes.png" alt="Settings, iFeel remotes tab: the built-in Gree remote and a learned TCL remote, with Learn a remote and Import a remote">
 
