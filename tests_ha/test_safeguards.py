@@ -278,6 +278,20 @@ async def test_the_relay_of_a_deleted_room_is_switched_off(hass, api, floor):  #
     assert hass.states.get(FLOOR).state == "off"
 
 
+async def test_the_relay_of_a_deleted_room_stays_on_for_another_one(hass, api, floor):  # noqa: F811
+    entry = await add_office(hass, api, all_day("active"))
+    hass.states.async_set(NEW_FLOOR, "off")
+    other = await add_room(hass, api, "Hall", ac_entity=None, floor_enabled=True, heater_entity=NEW_FLOOR)
+    # The panel refuses a relay that is in use, but an older configuration may still share one.
+    hass.config_entries.async_update_entry(other, options={**other.options, "heater_entity": FLOOR})
+    await hass.async_block_till_done()
+    assert hass.states.get(FLOOR).state == "on"
+    await api("DELETE", f"/thermostats/{entry.entry_id}")
+    assert hass.states.get(FLOOR).state == "on"
+    await api("DELETE", f"/thermostats/{other.entry_id}")
+    assert hass.states.get(FLOOR).state == "off"
+
+
 async def test_a_reload_keeps_the_relay_on(hass, api, floor):  # noqa: F811
     entry = await add_office(hass, api, all_day("active"))
     calls = []

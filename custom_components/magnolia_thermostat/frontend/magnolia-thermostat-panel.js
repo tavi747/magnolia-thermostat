@@ -920,13 +920,27 @@ const P = {
 const S = { data:null, loading:true, loadErr:null, sel:null, view:"thermo", tab:"status", stab:"general", sdraft:null, screen:"list", q:"", error:null, busy:false, draft:null, sheet:null, pending:{} };
 const hass = () => host._hass;
 const st = id => (id && hass()?.states?.[id]) || null;
+// The panel works in °C, as the thermostat does. Home Assistant shows the temperatures of climate
+// entities, and takes a new target, in the unit system's unit; a sensor has its own.
+const systemUnit = () => hass()?.config?.unit_system?.temperature || "°C";
+const toC = (v, unit) => { const x = v == null || v === "" ? null : num(v); return x === null ? null : Math.round((unit === "°F" ? (x - 32) / 1.8 : unit === "K" ? x - 273.15 : x) * 100) / 100; };
+const toSystem = c => systemUnit() === "°F" ? Math.round((c * 1.8 + 32) * 100) / 100 : c;
+const sensorC = s => toC(s?.state, s?.attributes.unit_of_measurement);
+// A climate entity with its temperatures in °C. The thermostat's own attributes (cool_target, outdoor_temperature, …) already are.
+function climateSt(id){
+  const s = st(id), unit = systemUnit();
+  if (!s || unit === "°C") return s;
+  const attributes = { ...s.attributes };
+  for (const k of ["temperature", "current_temperature", "min_temp", "max_temp"]) if (attributes[k] != null) attributes[k] = toC(attributes[k], unit);
+  return { ...s, attributes };
+}
 const thermo = id => S.data?.thermostats.find(t => t.entry_id === id) || null;
 const cur = () => S.view === "thermo" ? thermo(S.sel) : null;
 const areaName = id => S.data?.areas.find(a => a.area_id === id)?.name || "";
 const candidates = key => S.data?.candidates?.[key] || [];
 const isCandidate = (key, eid) => candidates(key).some(c => c.entity_id === eid);
 
-function climateOf(t){ return st(t?.entities?.climate); }
+function climateOf(t){ return climateSt(t?.entities?.climate); }
 function statusOf(t){
   const c = climateOf(t);
   if (!t.loaded || !c || c.state === "unavailable") return "warn";
@@ -1097,7 +1111,7 @@ function ifeelLiveHtml(t){
   if (!ifeelOn(t) || !t.options.ifeel_remote) return `<p class="hint" style="margin:0">Choose a remote and an IR emitter below, and save to start sending the temperature.</p>`;
   if (!c || c.state === "unavailable") return `<p class="hint" style="margin:0">The thermostat entity is not available.</p>`;
   const a = c.attributes, cooling = a.ac_mode === "cool", reading = v => v == null || v === "" ? null : num(v), room = reading(a.current_temperature), corr = num(t.options.ifeel_correction) || 0;
-  const down = !n || n.state === "unavailable", sent = down ? null : reading(n.state), why = sent === null ? "" : n.attributes?.not_sent_because || "";
+  const down = !n || n.state === "unavailable", sent = down ? null : sensorC(n), why = sent === null ? "" : n.attributes?.not_sent_because || "";
   const target = cooling ? a.cool_target : a.temperature, ok = confirmEntity(t) ? st(t.entities.ifeel_confirmed)?.state : null;
   const [okText, okSt] = ok === null ? ["Not checked", "off"] : sent === null || why ? ["\u2014", "off"] : ok === "on" ? ["Yes", "on"] : ok === "off" ? ["No", "missing"] : ["Waiting", "off"];
   const last = st(t.entities.ifeel_last_sent)?.state;
@@ -2565,7 +2579,7 @@ function trvHints(d, errs){
 }
 // A valve's live state: its mode and what it measures.
 function trvLive(eid){
-  const s = st(eid);
+  const s = climateSt(eid);
   if (!s) return { text:"missing", st:"missing" };
   if (["unavailable","unknown"].includes(s.state)) return { text:s.state, st:s.state };
   const a = s.attributes, cur = num(a.current_temperature), set = num(a.temperature);
@@ -3649,7 +3663,7 @@ function updateDraftUi(){
     if (h) h.innerHTML = html + (k === "ifeel_remote" ? `<button type="button" class="link" data-act="remotes">Manage the remotes</button>` : "");
   }
   // What the confirming entity shows now, to tell the A/C's own reading from the room sensor's.
-  { const mode = confirmMode(d.options), h = $("#h-ifeel_confirm"), eid = confirmEntity(d), s = !errs.ifeel_confirm && st(eid), v = s && num((eid.startsWith("climate.") ? s.attributes.current_temperature : s.state) ?? NaN);
+  { const mode = confirmMode(d.options), h = $("#h-ifeel_confirm"), eid = confirmEntity(d), s = !errs.ifeel_confirm && st(eid), v = s && (eid.startsWith("climate.") ? toC(s.attributes.current_temperature, systemUnit()) : sensorC(s));
     const custom = $("#ifeelConfirmCustom"), inp = $("#in-ifeel_confirm");
     if (custom) custom.hidden = mode !== "custom";
     if (inp) { inp.disabled = mode !== "custom"; inp.setAttribute("aria-label", "Custom confirmation entity"); }
@@ -3753,7 +3767,7 @@ function renderSheet(){
   } else if (s.type === "delete") {
     const t = thermo(s.id); if (!t) { S.sheet = null; r.innerHTML = ""; return; }
     title = "Delete this thermostat?";
-    body = `<p><b>${esc(t.title)}</b>, its device and its entities will be removed. The relay is left in its current state, and your input entities are not touched.</p>`;
+    body = `<p><b>${esc(t.title)}</b>, its device and its entities will be removed. The relay is switched off. Your input entities are not touched.</p>`;
     foot = `<button class="btn" data-act="sheet-close">Keep it</button><button class="btn danger solid" data-act="do-delete" ${S.busy ? "disabled" : ""}>${S.busy ? "Deleting…" : "Delete thermostat"}</button>`;
   } else [title, body, foot] = ifr.sheet(s);
   const err = s.error ? `<div class="serr" role="alert">${esc(s.error)}</div>` : "";
@@ -3882,7 +3896,7 @@ function updateLive(){
   if (S.draft?.trvs?.length) trvHints(S.draft, draftErrors(S.draft));
   root.querySelectorAll("[data-person]").forEach(el => { const lv = personState(el.dataset.person); el.textContent = lv.text; el.dataset.st = lv.st; });
   const c = climateOf(t), pend = S.pending[t.entry_id];
-  if (pend !== undefined && c && num(c.attributes.temperature) === pend) delete S.pending[t.entry_id];
+  if (pend !== undefined && c && Math.round(num(c.attributes.temperature) * 10) / 10 === pend) delete S.pending[t.entry_id];
   // Redraw the status card (Override can lock or unlock it) and keep focus on the same control.
   const sc = $("#statusCard");
   if (sc) {
@@ -3908,7 +3922,7 @@ function stepTarget(delta){
   clearTimeout(targetTimers[t.entry_id]);
   const eid = t.entities.climate, id = t.entry_id;
   targetTimers[id] = setTimeout(() => {
-    hass().callService("climate", "set_temperature", { entity_id: eid, temperature: next })
+    hass().callService("climate", "set_temperature", { entity_id: eid, temperature: toSystem(next) })
       .catch(e => { delete S.pending[id]; S.error = errMsg(e); render(); });
   }, 700);
 }

@@ -88,6 +88,8 @@ class Learner:
         self.known = known
         self.step = Step.SET
         self.problem: Problem | None = None
+        # The captured temperatures can be used as they are. Worked out with the problem: the page asks every second.
+        self.can_use_table = False
         # The press that seems wrong: without it the others make sense.
         self.suspect: int | None = None
         # What was heard for this press, how much of it can be read, and when it last came.
@@ -272,6 +274,7 @@ class Learner:
         """Go to a step, listening afresh. What comes after it is looked at again."""
         self.step = step
         self.problem = None
+        self.can_use_table = False
         self.suspect = None
         self.clear()
         if step in (Step.SET, Step.IFEEL, Step.ROOM):
@@ -292,12 +295,12 @@ class Learner:
         """The presses that tell about the command. For another room temperature a remote may send only that."""
         return [*self.of(Step.SET), *self.of(Step.IFEEL), *self.of(Step.OPTIONS)]
 
-    async def _async_learn_command(self, presses: list[Press]) -> Command | None:
+    async def _async_learn_command(self, presses: list[Press], table: bool | None = None) -> Command | None:
         return await self.hass.async_add_executor_job(
             lambda: learn_command(
                 presses,
                 report=self.report,
-                table=self.table,
+                table=self.table if table is None else table,
                 room=self.inside.field if self.inside and self.keeps_room else None,
             )
         )
@@ -306,11 +309,12 @@ class Learner:
         """Look for the room temperature in the command. It may differ between the presses."""
         presses = self.of(Step.IFEEL)
         command = await self._async_learn_command([*self.of(Step.SET), *presses[:1]])
-        return find_room_inside(presses, command)
+        return await self.hass.async_add_executor_job(find_room_inside, presses, command)
 
     async def async_analyze(self) -> None:
         """Look what the presses tell, and go on to the next step when that is enough."""
         self.problem = None
+        self.can_use_table = False
         self.suspect = None
         if self.needed:
             return
@@ -324,6 +328,7 @@ class Learner:
     async def _async_analyze_set(self) -> None:
         self.command = await self._async_learn_command(self.of(Step.SET))
         if self.command is None:
+            self.can_use_table = await self._async_learn_command(self.of(Step.SET), table=True) is not None
             await self._async_fail(Problem.NO_RULE)
         elif self.wanted_set is not None and not self.range_accepted:
             self.problem = Problem.RANGE
@@ -392,15 +397,20 @@ class Learner:
         """Go on with what was found out about the room temperature's report."""
         if status is Report.FOUND:
             self.report = report
+            self.problem = None  # it was there when the captured temperatures are used
             if self.command is not None and self.of(Step.OPTIONS):  # back from an earlier step
                 await self._async_learn_all(Step.OPTIONS)
             self._next(Step.DONE if self.skipped else Step.OPTIONS)
             return
-        self.inside = find_room_inside(self.of(Step.IFEEL, Step.ROOM), self.command)
+        table = status is Report.NOT_FOUND and (await self._async_learn_report(table=True))[0] is Report.FOUND
+        self.inside = await self.hass.async_add_executor_job(
+            find_room_inside, self.of(Step.IFEEL, Step.ROOM), self.command
+        )
         self._next(Step.ROOM)
         self.problem = {
             Report.SAME_SET: Problem.SAME_SET, Report.INSIDE: Problem.INSIDE, Report.NOT_FOUND: Problem.NOT_FOUND,
         }.get(status)  # fmt: skip
+        self.can_use_table = table
 
     async def _async_learn_all(self, doubtful: Step) -> None:
         """Learn the command from all presses, or without those of a step that don't go with the others."""
@@ -416,6 +426,7 @@ class Learner:
     @callback
     def _next(self, step: Step) -> None:
         self.step = step
+        self.can_use_table = False
         self.clear()
 
     async def _async_fail(self, problem: Problem) -> None:
@@ -464,16 +475,6 @@ class Learner:
         return row_of(last)[field.start : field.start + 8] != field.off
 
     # -------------------------------------------------------- other ways on
-
-    @property
-    def can_use_table(self) -> bool:
-        """The captured temperatures can be used as they are."""
-        if self.problem is Problem.NO_RULE:
-            return learn_command(self.of(Step.SET), table=True) is not None
-        if self.problem is Problem.NOT_FOUND:
-            presses = self.of(Step.IFEEL, Step.ROOM)
-            return learn_report(presses, self.command, table=True)[0] is Report.FOUND
-        return False
 
     async def async_use_table(self) -> None:
         """Go on with the captured temperatures only."""

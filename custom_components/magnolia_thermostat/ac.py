@@ -50,9 +50,12 @@ def pick_fan_mode(level: str | None, fan_modes: Sequence[str] | None) -> str | N
     return speeds[(len(speeds) - 1) // 2]  # medium
 
 
-def ac_setpoint(target: float, attributes: dict[str, Any]) -> float:
-    """Round a target to the A/C's step and keep it within the A/C's range."""
-    step = as_number(attributes.get("target_temp_step")) or 0.5
+def ac_setpoint(target: float, attributes: dict[str, Any], default_step: float = 0.5) -> float:
+    """Round a target to the A/C's step and keep it within the A/C's range.
+
+    The target is in the unit the A/C's attributes are in: the one of the unit system.
+    """
+    step = as_number(attributes.get("target_temp_step")) or default_step
     value = round(target / step) * step
     if (low := as_number(attributes.get("min_temp"))) is not None:
         value = max(value, low)

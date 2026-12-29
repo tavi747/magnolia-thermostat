@@ -119,10 +119,10 @@ from homeassistant.components.climate import (
     SERVICE_SET_FAN_MODE,
     SERVICE_SET_HVAC_MODE,
     SERVICE_SET_TEMPERATURE,
-    ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
     HVACMode,
+    RestoreClimate,
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
@@ -160,7 +160,6 @@ from homeassistant.helpers.event import (
     async_track_time_change,
     async_track_time_interval,
 )
-from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.start import async_at_started
 import homeassistant.util.dt as dt_util
 
@@ -168,7 +167,8 @@ from .ac import ac_setpoint, as_number, pick_fan_mode
 from .ifeel import Feedback, report
 from .ir.protocol.profile import ProfileError
 from .presence import presence_setback
-from .trv import trv_command
+from .trv import TRV_FLOOR_TEMP, trv_command
+from .units import from_system, is_celsius, sensor_celsius, to_system
 from .const import (
     ATTR_AC_ENTITY,
     ATTR_AC_MODE,
@@ -336,9 +336,11 @@ _HEATING_MODES = (HVACMode.HEAT, HVACMode.AUTO)
 _COOLING_MODES = (HVACMode.COOL, HVACMode.AUTO)
 # A cloud A/C can take a while to report a new mode: don't send the same mode again sooner.
 AC_COMMAND_RETRY = timedelta(seconds=90)
+# How far from the setpoint it was sent a device may report on a Fahrenheit system (°F).
+FAHRENHEIT_ROUNDING = 1.0
 
 
-class MagnoliaThermostat(ClimateEntity, RestoreEntity):
+class MagnoliaThermostat(RestoreClimate):
     """A virtual thermostat that drives a heating relay and/or an A/C."""
 
     _attr_has_entity_name = True
@@ -395,7 +397,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         self._light_sent: str | None = None
         self._override_entity: str | None = None
         # The A/C: whether the thermostat runs it (restored), what it wants it to
-        # do, and the setpoint and fan mode last sent to it.
+        # do, and the setpoint (in the system's unit) and fan mode last sent to it.
         self._ac_owned = False
         self._ac_mode: str | None = None
         self._ac_sent: dict[str, Any] = {}
@@ -604,8 +606,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if (last_state := await self.async_get_last_state()) is not None:
             if last_state.state in tuple(HVACMode):
                 self._attr_hvac_mode = HVACMode(last_state.state)
-            if (target := _as_float(last_state.attributes.get(ATTR_TEMPERATURE))) is not None:
-                self._attr_native_target_temperature = target
+            # In °C, whatever the state shows. One out of range is a mix-up of units: don't use it.
+            climate = await self.async_get_last_climate_data(validate_range=True)
+            if climate is not None and climate.native_target_temperature is not None:
+                self._attr_native_target_temperature = climate.native_target_temperature
             self._heat_demand = bool(last_state.attributes.get(ATTR_HEAT_DEMAND, False))
             # The last outdoor reading, until the sensor reports again after a restart.
             self._outdoor_temperature = _as_float(last_state.attributes.get(ATTR_OUTDOOR_TEMPERATURE))
@@ -998,7 +1002,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         isn't used: the room has no temperature, as with an unavailable sensor.
         """
         state = self.hass.states.get(self._sensor)
-        reading = _as_float(state.state if state else None)
+        reading = sensor_celsius(state)
         self._sensor_stale_since = None
         # last_reported also moves when the sensor reports the same value again.
         if (
@@ -1287,8 +1291,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             self._outdoor_temperature = None
             return
         for sensor in sensors:
-            state = self.hass.states.get(sensor)
-            if (reading := _as_float(state.state if state else None)) is not None:
+            if (reading := sensor_celsius(self.hass.states.get(sensor))) is not None:
                 self._outdoor_temperature = reading
                 return
 
@@ -1544,7 +1547,7 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         if sent == value:
             if pending is None or pending[0] != value:
                 return True
-            if reported == value:
+            if self._took(key, reported, value):
                 del verify[key]
                 return True
             if now - pending[1] < AC_VERIFY_AFTER - AC_VERIFY_SLACK:
@@ -1572,6 +1575,23 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             return False
         verify[key] = (value, dt_util.utcnow(), tries)
         return True
+
+    @property
+    def _default_step(self) -> float:
+        """The setpoint step, in the system's unit, of a device that doesn't tell its own."""
+        return 0.5 if is_celsius(self.hass) else 1.0
+
+    def _took(self, key: str, reported: Any, value: Any) -> bool:
+        """Whether a device reports what it was sent.
+
+        On a Fahrenheit system, a device that works in °C rounds the setpoint to
+        its own step, and Home Assistant rounds what it shows: up to 1 °F off.
+        """
+        if reported == value:
+            return True
+        if key != ATTR_TEMPERATURE or reported is None or is_celsius(self.hass):
+            return False
+        return abs(reported - value) <= FAHRENHEIT_ROUNDING
 
     def _ac_reported(self) -> dict[str, Any]:
         """The A/C's attributes as it reports them now."""
@@ -1604,7 +1624,10 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
             state = self.hass.states.get(trv)
             if state is None or state.state in _INACTIVE:
                 continue
-            mode, setpoint = trv_command(heat, self._trv_setpoint(), dict(state.attributes))
+            mode, setpoint = trv_command(
+                heat, to_system(self.hass, self._trv_setpoint()), dict(state.attributes),
+                to_system(self.hass, TRV_FLOOR_TEMP), self._default_step,
+            )
             sent = self._trv_sent.setdefault(trv, {})
             verify = self._trv_verify.setdefault(trv, {})
             entity = {ATTR_ENTITY_ID: trv}
@@ -1676,7 +1699,9 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         ac_state = self.hass.states.get(self._ac) if self._ac else None
         # The setpoint the A/C got from here: one changed on its remote is not
         # followed, or the feedback would cancel that change.
-        setpoint = self._ac_sent.get(ATTR_TEMPERATURE)
+        setpoint = from_system(self.hass, self._ac_sent.get(ATTR_TEMPERATURE))
+        if setpoint is not None and not is_celsius(self.hass):
+            setpoint = round(setpoint * 2) / 2  # an A/C with iFeel works in °C, in whole or half degrees
         if (
             not may_command
             or self._ac_mode not in (HVACMode.HEAT, HVACMode.COOL)
@@ -1854,7 +1879,8 @@ class MagnoliaThermostat(ClimateEntity, RestoreEntity):
         # Setpoint and fan: sent when the mode changes or when they change, so
         # a change made on the A/C itself lasts until the next change here.
         setpoint = ac_setpoint(
-            self._target() if ac_mode == HVACMode.HEAT else self._cool_target(), attributes
+            to_system(self.hass, self._target() if ac_mode == HVACMode.HEAT else self._cool_target()),
+            attributes, self._default_step,
         )
         # The A/C's state is read again for each check: a pause may have passed.
         # After a restart, nothing is sent that the A/C already reports, even

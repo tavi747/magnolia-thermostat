@@ -5,7 +5,8 @@ are averaged over the last CONF_OUTDOOR_AVERAGE_DAYS days (see average.py): the
 own outdoor sensor, and the weather service while it has no reading. The
 recorder's history fills the average in when Home Assistant starts or the
 setting is turned on, so it is right at once; after that every change of a
-sensor is added as it comes. Thermostats then decide heating and cooling from
+sensor is added as it comes. Each reading is converted to °C from the unit it
+was recorded with. Thermostats then decide heating and cooling from
 the average instead of the reading of the moment, so a warm afternoon in
 winter doesn't switch the A/C to cooling.
 
@@ -35,6 +36,7 @@ from .const import (
     SIGNAL_SCHEDULE,
 )
 from .data import hub_entry
+from .units import sensor_celsius
 
 _LOGGER = logging.getLogger(__name__)
 _KEY = f"{DOMAIN}_outdoor_average"
@@ -129,7 +131,7 @@ class OutdoorAverageTracker:
         # Whatever the sensors report now, in case it is newer than the history.
         for entity_id, key in ((main, "main"), (fallback, "fallback")):
             if entity_id and (state := self.hass.states.get(entity_id)) is not None:
-                average.feed(max(now, state.last_changed), **{key: state.state})
+                average.feed(max(now, state.last_changed), **{key: sensor_celsius(state)})
         self._average = average
         ids = [e for e in (main, fallback) if e]
         self._unsubs.append(async_track_state_change_event(self.hass, ids, self._sensor_changed))
@@ -139,7 +141,7 @@ class OutdoorAverageTracker:
     async def _async_history(
         self, entity_ids: list[str], start: datetime, end: datetime
     ) -> dict[str, list[tuple[datetime, Any]]]:
-        """The sensors' states between start and end, from the recorder (empty without it)."""
+        """The sensors' temperatures (°C) between start and end, from the recorder (empty without it)."""
         if "recorder" not in self.hass.config.components:
             return {}
         try:
@@ -149,13 +151,11 @@ class OutdoorAverageTracker:
         out: dict[str, list[tuple[datetime, Any]]] = {}
         for entity_id in entity_ids:
             try:
-                states = await get_instance(self.hass).async_add_executor_job(
+                out[entity_id] = await get_instance(self.hass).async_add_executor_job(
                     _states_during, history, self.hass, start, end, entity_id
                 )
             except Exception:  # noqa: BLE001 - a broken history must not stop the thermostats
                 _LOGGER.warning("Could not read the history of %s for the outdoor average", entity_id, exc_info=True)
-                continue
-            out[entity_id] = [(max(s.last_changed, start), s.state) for s in states]
         return out
 
     # ---------------------------------------------------------------- live
@@ -166,7 +166,7 @@ class OutdoorAverageTracker:
             return
         main, fallback, _days = self._config
         new = event.data["new_state"]
-        state = new.state if new is not None else None
+        state = sensor_celsius(new)
         when = new.last_changed if new is not None else dt_util.utcnow()
         if event.data["entity_id"] == main:
             self._average.feed(when, main=state)
@@ -186,7 +186,9 @@ class OutdoorAverageTracker:
             async_dispatcher_send(self.hass, SIGNAL_OUTDOOR_AVERAGE)
 
 
-def _states_during(history: Any, hass: HomeAssistant, start: datetime, end: datetime, entity_id: str) -> list[Any]:
-    """Runs in the recorder's executor: the entity's state changes, with the one in effect at the start."""
+def _states_during(
+    history: Any, hass: HomeAssistant, start: datetime, end: datetime, entity_id: str
+) -> list[tuple[datetime, float | None]]:
+    """Runs in the recorder's executor: the entity's changes in °C, with the one in effect at the start."""
     result = history.state_changes_during_period(hass, start, end, entity_id, include_start_time_state=True)
-    return list(result.get(entity_id, []))
+    return [(max(s.last_changed, start), sensor_celsius(s)) for s in result.get(entity_id, [])]
