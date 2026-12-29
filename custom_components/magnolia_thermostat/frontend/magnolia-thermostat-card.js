@@ -1046,7 +1046,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const st = this._hass.states[this._config.entity];
       const a = (st && st.attributes) || {};
       const active = this._config.show_presence !== false && isKnown(st) && st.state !== "off";
-      const setback = num(a.presence_setback) || 0, set = num(a.temperature);
+      const setback = this._degrees(num(a.presence_setback) || 0), set = num(a.temperature);
       const lowered = active && setback > 0 && set != null;
       const when = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d : null; };
       const at = active && !lowered ? when(a.presence_setback_at) : null;
@@ -1057,7 +1057,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const hhmm = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       if (low) {
         const cools = st.state === "cool" || a.hvac_action === "cooling";
-        const target = cools ? num(a.cool_target) ?? set + setback : Math.max(set - setback, num(a.min_temp) ?? 5);
+        const target = cools ? this._fromC(num(a.cool_target)) ?? set + setback : Math.max(set - setback, num(a.min_temp) ?? this._fromC(5));
         const text = `${target.toFixed(1)}°`;
         el.emptyIcon.setAttribute("icon", cools ? "mdi:thermometer-chevron-up" : "mdi:thermometer-chevron-down");
         el.emptyText.textContent = text;
@@ -1434,6 +1434,20 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       return d == null ? 2 : clamp(Math.round(d), 0, 2);
     }
 
+    // The card shows the unit system's unit, as Home Assistant does for the climate entity's
+    // temperatures. The thermostat's own attributes and settings are in °C.
+    _unit() {
+      const h = this._hass;
+      return (h && h.config && h.config.unit_system && h.config.unit_system.temperature) || "°C";
+    }
+    _fromC(v) {
+      return v == null || this._unit() !== "°F" ? v : v * 1.8 + 32;
+    }
+    // A number of degrees, such as a deviation.
+    _degrees(v) {
+      return v == null || this._unit() !== "°F" ? v : v * 1.8;
+    }
+
     _number(v, minDigits = 0) {
       const max = this._decimals();
       const opts = { minimumFractionDigits: Math.min(minDigits, max), maximumFractionDigits: max };
@@ -1511,7 +1525,7 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       const id = this._config.entity;
       const st = h.states[id];
       const a = (st && st.attributes) || {};
-      const unit = (h.config && h.config.unit_system && h.config.unit_system.temperature) || "°C";
+      const unit = this._unit();
       const temp = (v) => (v == null ? "—" : `${this._number(Number(v), 1)} ${unit}`);
       switch (f) {
         case "temperature":
@@ -1581,17 +1595,17 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
           return { show: !!a.ac_entity, id: a.ac_entity, value, cls: running && fan ? "on" : "", icon: running ? "mdi:fan" : "mdi:fan-off" };
         }
         case "outdoor":
-          return { show: a.outdoor_temperature != null, id, value: temp(num(a.outdoor_temperature)) };
+          return { show: a.outdoor_temperature != null, id, value: temp(this._fromC(num(a.outdoor_temperature))) };
         case "outdoor_average": {
           // "21.0 °C / 3 days", under the label "Outside average".
           const days = num(a.outdoor_average_days);
           return { show: a.outdoor_average != null && days != null, id,
-            value: `${temp(num(a.outdoor_average))} / ${days} ${days === 1 ? "day" : "days"}` };
+            value: `${temp(this._fromC(num(a.outdoor_average)))} / ${days} ${days === 1 ? "day" : "days"}` };
         }
         case "thresholds": {
           const d = this._st("deviation");
           const t = this._targetValue();
-          const dv = d && num(d.state);
+          const dv = d && this._degrees(num(d.state));
           return { show: !!d, id: d && d.entity_id, value: dv == null || t == null ? "—" : `${this._number(t - dv, 1)} – ${this._number(t + dv, 1)}` };
         }
         default:
@@ -1613,8 +1627,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       this._el.set.classList.toggle("pending", this._pending != null);
       const st = this._hass.states[this._config.entity];
       const a = (st && st.attributes) || {};
-      const min = num(a.min_temp) ?? 5;
-      const max = num(a.max_temp) ?? 35;
+      const min = num(a.min_temp) ?? this._fromC(5);
+      const max = num(a.max_temp) ?? this._fromC(35);
       if (isKnown(st) && t != null) {
         const locked = this._locked();
         this._el.minus.disabled = locked || t <= min;
@@ -1730,8 +1744,8 @@ ha-card{height:100%;box-sizing:border-box;overflow:hidden;container-type:inline-
       if (!isKnown(st)) return;
       const a = st.attributes;
       const step = num(this._config.step) || num(a.target_temp_step) || 0.5;
-      const cur = this._targetValue() ?? 21;
-      const next = clamp(Math.round((cur + dir * step) / step) * step, num(a.min_temp) ?? 5, num(a.max_temp) ?? 35);
+      const cur = this._targetValue() ?? this._fromC(21);
+      const next = clamp(Math.round((cur + dir * step) / step) * step, num(a.min_temp) ?? this._fromC(5), num(a.max_temp) ?? this._fromC(35));
       this._pending = Math.round(next * 10) / 10;
       this._showTarget();
       if (this._scene) this._scene.set(this._sceneState());

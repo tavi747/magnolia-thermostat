@@ -133,6 +133,7 @@ test("with no device checked, the page explains and offers to delete the thermos
     await shot(nd, "no-devices");
     await nd.locator('[data-act="delete"]').click();
     assert.match(await root.locator("#sheetTitle").innerText(), /Delete this thermostat/);
+    assert.match(await root.locator(".sheet").innerText(), /The relay is switched off\. Your input entities are not touched/);
     await root.locator('.sheet [data-act="sheet-close"]').click();
     await root.locator("#dv-trv_enabled").check();
     assert.equal(await nd.isHidden(), true);

@@ -106,7 +106,7 @@ Turn iFeel on in the A/C with its remote first, then take the remote's batteries
 
 #### iFeel remotes
 
-**Settings → iFeel remotes** lists the remotes that the rooms can choose from. A Gree remote is built in. For another one, select **Learn a remote** and follow the steps: you press buttons on the A/C's own remote, pointed at an infrared receiver in Home Assistant, and enter what it shows. Nothing is sent to the A/C while learning, unless you try it at the end. You can leave the page and come back for up to 2 hours.
+**Settings → iFeel remotes** lists the remotes that the rooms can choose from. A Gree remote is built in. For another one, select **Learn a remote** and follow the steps: you press buttons on the A/C's own remote, pointed at an infrared receiver in Home Assistant, and enter what it shows. If the remote shows °F, set it to °C while learning, because the temperatures are entered in °C. Nothing is sent to the A/C while learning, unless you try it at the end. You can leave the page and come back for up to 2 hours.
 
 <img src="docs/images/settings-remotes.png" alt="Settings, iFeel remotes tab: the built-in Gree remote and a learned TCL remote, with Learn a remote and Import a remote">
 
@@ -314,7 +314,9 @@ Each thermostat has these fields:
 | A/C: Power, Current, Voltage, Energy today, Energy this month (optional) | The same measurements for the A/C. |
 | Totals (checkbox), then Power, Current, Energy today, Energy this month (optional) | For a room with more than one heating device, such as underfloor heating and an A/C: turn on **Totals** and choose your own helpers that add up the devices' measurements (for example a sum helper of the two power sensors). They appear as *Total* sensors, and the dashboard card's Power, Current, Energy and Cost tiles use them. While Totals is off, their sensors are removed and the chosen helpers are kept. |
 
-A measurement or temperature input accepts a sensor with the matching device class, or a sensor with no device class whose unit fits (for example W or kW for power, kWh for energy). Helpers that add up sensors often have no device class.
+A measurement or temperature input accepts a sensor with the matching device class, or a sensor with no device class whose unit fits (for example W or kW for power, kWh for energy). Helpers that add up sensors often have no device class. A temperature sensor may report °C, °F or K; without a unit its value counts as °C.
+
+Home Assistant may be set to °C or °F. The thermostat works in °C and converts what it reads from and sends to the A/C and the radiator valves. Its page, its settings and its own attributes (such as `cool_target` and `outdoor_temperature`) are always in °C; the climate entity's temperatures and the dashboard card follow Home Assistant's unit.
 
 To change any of these later (except the name and area), open the entry and select **Configure**, or use the **Thermostats** page in the sidebar.
 

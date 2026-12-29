@@ -2,14 +2,16 @@
 
 from dataclasses import replace
 import json
+import threading
 
 import pytest
 
+from custom_components.magnolia_thermostat.ir import learner
 from custom_components.magnolia_thermostat.ir.protocol.codec import decode, encode
 from custom_components.magnolia_thermostat.ir.protocol.profile import GREE
 
 from .helpers import AC, EMITTER, IFEEL, RECEIVER, TEMPERATURE, add_room, set_ac
-from .test_ir_protocol import bits, gree_remote, inside_remote, state, sum_remote, table_remote, tcl_remote
+from .test_ir_protocol import bits, gree_remote, inside_remote, msb, seg, state, sum_remote, table_remote, tcl_remote
 
 
 async def test_admins_only(hass, api):
@@ -339,6 +341,78 @@ async def test_no_rule_and_a_table(api, ir):
         answer = await remote.press("ifeel", state(t, 21))
     assert (answer["step"], answer["command"]["temperatures"]) == ("room", [22, 23, 24, 25, 26])
     assert (await remote.press("room", state(25, 24)))["step"] == "options"
+
+
+def coded_report_remote(s):
+    """The report of the room temperature follows no rule."""
+    codes = dict(zip(range(18, 30), (0x31, 0x5C, 0x07, 0xE2, 0x9A, 0x44, 0xD8, 0x16, 0x6B, 0xF1, 0x2D, 0x83)))
+    sent = gree_remote(s)
+    return [*sent[:-1], seg(msb(0xB9, codes[int(s.room)], 0x5A))] if s.ifeel else sent
+
+
+@pytest.fixture
+def searches(monkeypatch):
+    """The searches the learner does, each checked to run outside of the event loop."""
+    done = []
+
+    def watch(name):
+        search = getattr(learner, name)
+
+        def watched(*args, **kwargs):
+            done.append((name, threading.current_thread() is threading.main_thread()))
+            return search(*args, **kwargs)
+
+        monkeypatch.setattr(learner, name, watched)
+
+    for name in ("learn_command", "learn_report", "find_room_inside"):
+        watch(name)
+    return done
+
+
+async def polls(api, searches):
+    """The page asks every second: the answer is ready, and nothing is searched for it."""
+    before = len(searches)
+    answers = [await api("GET", "learn") for _ in range(3)]
+    assert len(searches) == before
+    assert searches
+    assert not any(on_the_loop for _name, on_the_loop in searches)
+    return answers[-1]
+
+
+async def test_asking_while_there_is_no_rule_searches_nothing(api, ir, searches):
+    _, receiver = ir
+    await api("POST", "learn", START)
+    remote = Remote(api, receiver, table_remote)
+    for t in range(22, 27):
+        await remote.press("set", state(t))
+    answer = await polls(api, searches)
+    assert (answer["problem"], answer["can_use_table"]) == ("no_rule", True)
+    # The step again: nothing is known about it until it is analyzed.
+    answer = await api("POST", "learn/go", {"step": "set"})
+    assert (answer["problem"], answer["can_use_table"]) == (None, False)
+    assert (await api("POST", "learn/analyze", {}))["can_use_table"] is True
+    # A press that is taken away leaves too few.
+    answer = await api("GET", "learn")
+    answer = await api("POST", "learn/forget", {"id": answer["presses"][0]["id"]})
+    assert (answer["needed"], answer["problem"], answer["can_use_table"]) == (1, None, False)
+    await remote.press("set", state(22))
+    answer = await api("POST", "learn/skip_command", {})
+    assert (answer["step"], answer["can_use_table"]) == ("ifeel", False)
+
+
+async def test_asking_while_the_room_is_not_found_searches_nothing(api, ir, searches):
+    _, receiver = ir
+    await api("POST", "learn", START)
+    remote = Remote(api, receiver, coded_report_remote)
+    answer = await remote.set_and_ifeel()
+    assert (answer["step"], answer["problem"], answer["can_use_table"]) == ("room", None, False)
+    for t, room in ((27, 23), (26, 25), (25, 28)):
+        answer = await remote.press("room", state(t, room))
+    answer = await polls(api, searches)
+    assert (answer["step"], answer["problem"], answer["can_use_table"]) == ("room", "not_found", True)
+    answer = await api("POST", "learn/use_table", {})
+    assert (answer["step"], answer["problem"], answer["can_use_table"]) == ("options", None, False)
+    assert answer["profile"]["temperatures"] == [21, 23, 25, 28]
 
 
 async def test_only_the_room_temperature(api, ir):

@@ -1,6 +1,7 @@
 """The average outdoor temperature over the last days, kept in hourly buckets.
 
-Kept free of Home Assistant imports so the logic is easy to test.
+Kept free of Home Assistant imports so the logic is easy to test: it is fed
+temperatures that are in °C already (see units.py).
 
 The outdoor temperature in effect at any moment is the own outdoor sensor's
 reading, or the weather service's while the own sensor has none. Each reading
@@ -20,7 +21,7 @@ HOUR = timedelta(hours=1)
 
 
 def reading(value: Any) -> float | None:
-    """A sensor state as a temperature, or None (unavailable, unknown, not a number)."""
+    """A state or attribute as a temperature, or None (unavailable, unknown, not a number)."""
     if value is None or isinstance(value, bool):
         return None
     try:
