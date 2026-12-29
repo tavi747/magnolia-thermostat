@@ -140,6 +140,7 @@ A room can have thermostatic radiator valves (TRVs): any valve Home Assistant sh
 
 <img src="docs/images/panel-valves.png" alt="Two radiator valves on the Inputs tab, each with its live state" width="560">
 
+## Installation
 
 ### HACS
 
